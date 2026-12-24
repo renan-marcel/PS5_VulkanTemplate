@@ -22,6 +22,7 @@ pub const ENTRY: Entry = Entry {
     title: "Bindless textures",
     about: "One array of textures, indexed in the shader",
     needs: |extras| extras.indexing,
+    whole_pad: false,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick turns, right stick zooms, Circle resets the camera",

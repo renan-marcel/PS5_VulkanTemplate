@@ -17,12 +17,16 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | | `pbrtexture` | Roda no PS5 |
 | 4. Amostras avançadas | `descriptorindexing`, `meshshader`, `rayquery` | Rodam no PS5 |
 | 5. Menu | Escolha das amostras no console | Roda no PS5 |
+| 6. Interfaces | `uiscreen`: tela inicial de um console, com o kit de interfaces | Roda no PS5 |
+| | `uioverlay`, `imgui`, `uikit` | A fazer |
 
 ## Estrutura
 
 | Pasta | Conteúdo |
 | --- | --- |
 | `crates/app` | As amostras e o laço de quadros. Não depende de plataforma. |
+| `crates/kit` | O kit de interfaces: movimento, texto, formas e telas completas. Só escreve listas de desenho. |
+| `shaders/kit` | Os shaders do kit, em GLSL e compilados. |
 | `crates/ps5` | O título: entrada, memória, log, arquivos e controle do console. |
 | `crates/host` | Roda uma amostra no PC, sem janela, e salva a imagem. |
 | `tools` | Checagens, ligação do título e comparação de imagens. |
@@ -33,6 +37,9 @@ Decisões:
   título (`app_crt.cpp`) vem do PS5_Vulkan sem mudanças.
 - **Objetos Vulkan** (memória, imagens, descritores) ficam em `ps5-vulkan`, que
   cuida da vida deles. As amostras gravam comandos em blocos `unsafe` pequenos.
+- **O kit de interfaces** é o
+  [PS5_VKHomebrewUI](https://github.com/mihawk-99/PS5_VKHomebrewUI) traduzido para
+  Rust, com os mesmos módulos e nomes. `crates/app/src/ui` desenha as listas dele.
 - **A licença** desta pasta é GPL-3.0-or-later, a mesma da camada Vulkan.
 - **O título nunca retorna.** Ele pede ao sistema para ser fechado, porque o
   console acusa erro em um título que termina sozinho.
@@ -42,7 +49,7 @@ Decisões:
 O título abre em um menu: os botões direcionais ou o analógico esquerdo escolhem,
 Cross abre a amostra e Options sai.
 
-Em todas as amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
+Nas amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
 e Options volta ao menu. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
 Na `deferred`, na `indirectdraw`, na `texturemipmapgen` e na `pbrtexture`, o
 esquerdo anda e o direito olha em volta.
@@ -61,6 +68,11 @@ esquerdo anda e o direito olha em volta.
 | `rayquery` | Para a luz | | |
 | `computeparticles` | Ponto segue o analógico esquerdo | | |
 | `foundation` | Cor do quadrado | | |
+| `uiscreen` | Abre o título escolhido | | Marca como favorito |
+
+As telas do kit, como a `uiscreen`, usam o controle inteiro: L1 e R1 são delas, e
+Options só volta ao menu depois de um segundo. Circle também volta, quando a tela
+não tem o que fechar.
 
 O demo em C++ mostra essas opções em uma janela. Aqui elas ficam nos botões. Na
 `foundation`, que só testa a tela e o controle, o analógico esquerdo move o

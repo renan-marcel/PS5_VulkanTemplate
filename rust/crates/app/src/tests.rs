@@ -15,14 +15,37 @@ pub struct Desk {
     time: Cell<u64>,
     lines: RefCell<Vec<String>>,
     files: RefCell<Vec<(String, usize)>>,
-    /// Press Options at this question to the controller, and after every eight
-    /// more: the first goes to the menu, and the second leaves it.
+    /// Hold Options for [`HELD`] questions to the controller from this one on, and
+    /// again after every [`CYCLE`]: the first goes to the menu, and the second
+    /// leaves it.
     leave: Option<u32>,
     /// Hold these buttons at every fourth question before that.
     often: u32,
     asked: Cell<u32>,
     full: bool,
     model: Option<String>,
+}
+
+/// Longer than the second that leaves an interface.
+const HELD: u32 = 70;
+const CYCLE: u32 = 80;
+
+/// A font whose letters are all the same box.
+fn letters() -> Vec<u8> {
+    let characters = 32..127_u32;
+    let mut file = Vec::new();
+    let mut words = |words: &[u32]| file.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+    let real = f32::to_bits;
+    // The mark, the version and the size of the picture, 4 by 4.
+    words(&[u32::from_le_bytes(*b"PZPF"), 1, 4 | 4 << 16]);
+    words(&[32.0, 4.0, 30.0, -8.0, 0.0].map(real));
+    words(&[characters.len() as u32, 0]);
+    for character in characters {
+        words(&[character, 1 | 1 << 16, 2 | 2 << 16]);
+        words(&[0.0, -20.0, 18.0].map(real));
+    }
+    file.extend([200; 16]);
+    file
 }
 
 impl Desk {
@@ -59,6 +82,7 @@ impl Platform for Desk {
             "ktx" if path.contains("cube") => include_bytes!("../fixtures/small-cube.ktx"),
             "ktx" if path.contains("rough") => include_bytes!("../fixtures/small-grey.ktx"),
             "ktx" => include_bytes!("../fixtures/small.ktx"),
+            "huifont" => return Some(letters()),
             "png" => include_bytes!("../fixtures/small.png"),
             _ => return None,
         };
@@ -76,7 +100,7 @@ impl Platform for Desk {
         samples[0] = PadSample {
             buttons: if self
                 .leave
-                .is_some_and(|at| n >= at && (n - at).is_multiple_of(8))
+                .is_some_and(|at| n >= at && (n - at) % CYCLE < HELD)
             {
                 button::OPTIONS
             } else if n % 4 == 3 && self.leave.is_none_or(|at| n < at) {
@@ -187,8 +211,9 @@ fn shoulder_buttons_change_the_sample() {
     };
     let all: Vec<_> = samples::ALL.iter().map(|e| e.name).collect();
     let count = all.len();
-    let mut forward = all.clone();
-    forward.push(all[0]);
+    // The first complete interface uses these buttons itself.
+    let first = samples::ALL.iter().position(|e| e.whole_pad).unwrap();
+    let forward = &all[..=first];
     assert_eq!(names(button::R1, count as u32 * 4 + 1), forward);
     assert_eq!(names(button::L1, 5), [all[0], all[count - 1]]);
 }
@@ -203,6 +228,7 @@ fn every_button_is_safe() {
             button::TRIANGLE,
             button::CIRCLE,
             button::DOWN,
+            button::RIGHT,
         ] {
             let desk = Desk {
                 often,

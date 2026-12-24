@@ -22,6 +22,7 @@ pub const ENTRY: Entry = Entry {
     title: "Mipmaps made at run time",
     about: "Smaller copies of a texture made with blits, and how filters use them",
     needs: |_| true,
+    whole_pad: false,
     frames: 299,
     controls: "left stick walks, right stick looks, Cross changes the filter (none, smaller \
                levels, steep surfaces too), Triangle and Square blur more and less, Circle \

@@ -10,6 +10,7 @@ pub const ENTRY: Entry = Entry {
     title: "Foundation",
     about: "The screen and the controller, without any shader",
     needs: |_| true,
+    whole_pad: false,
     frames: 60,
     controls: "left stick moves the square, Cross changes its color",
     create: |context| {

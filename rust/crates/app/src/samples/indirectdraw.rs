@@ -23,6 +23,7 @@ pub const ENTRY: Entry = Entry {
     title: "Indirect drawing",
     about: "Draw calls that the GPU reads from a buffer",
     needs: |_| true,
+    whole_pad: false,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick walks, right stick looks, Circle resets the camera",

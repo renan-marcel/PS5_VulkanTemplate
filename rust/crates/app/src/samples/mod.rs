@@ -20,6 +20,7 @@ mod rayquery;
 mod shadowmapping;
 mod starter;
 mod texturemipmapgen;
+mod uiscreen;
 
 /// A sample that can be created.
 pub struct Entry {
@@ -31,6 +32,9 @@ pub struct Entry {
     pub about: &'static str,
     /// Whether a GPU can run it.
     pub needs: fn(&Extras) -> bool,
+    /// Whether every button is the sample's. Then it says itself when the user
+    /// left ([`Sample::left`]).
+    pub whole_pad: bool,
     /// A counted run of this length ends at the same moment as the picture of
     /// the original demo in `ps5/reference`.
     pub frames: u32,
@@ -58,6 +62,7 @@ pub const ALL: &[Entry] = &[
     meshshader::ENTRY,
     rayquery::ENTRY,
     foundation::ENTRY,
+    uiscreen::ENTRY,
 ];
 
 /// The samples that this GPU can run.

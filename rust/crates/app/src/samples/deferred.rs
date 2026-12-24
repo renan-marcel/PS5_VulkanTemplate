@@ -23,6 +23,7 @@ pub const ENTRY: Entry = Entry {
     title: "Deferred shading",
     about: "Positions, normals and colors in several targets, then the lights in one pass",
     needs: |_| true,
+    whole_pad: false,
     frames: 299,
     controls: "left stick walks, right stick looks, Cross shows the next image (positions, \
                normals, colors, reflections), Circle resets the camera",

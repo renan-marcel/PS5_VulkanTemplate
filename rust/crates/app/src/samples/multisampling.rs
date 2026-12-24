@@ -20,6 +20,7 @@ pub const ENTRY: Entry = Entry {
     title: "Multisampling",
     about: "Smooth edges from several samples per pixel",
     needs: |_| true,
+    whole_pad: false,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick turns, right stick zooms, Cross also smooths the inside of the \

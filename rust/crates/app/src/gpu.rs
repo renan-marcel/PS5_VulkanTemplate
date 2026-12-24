@@ -35,14 +35,18 @@ pub const fn words<const N: usize>(file: &[u8]) -> [u32; N] {
     out
 }
 
-/// Include a compiled shader of the repository.
+/// Include a compiled shader of the repository. Those of the interface kit are
+/// in `rust/shaders`.
 macro_rules! shader {
-    ($path:literal) => {{
-        const FILE: &[u8] = include_bytes!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../shaders/glsl/",
-            $path
-        ));
+    (kit $path:literal) => {
+        $crate::gpu::shader!(in "/../../shaders/kit/", $path)
+    };
+    ($path:literal) => {
+        $crate::gpu::shader!(in "/../../../shaders/glsl/", $path)
+    };
+    (in $folder:literal, $path:literal) => {{
+        const FILE: &[u8] =
+            include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), $folder, $path));
         static WORDS: [u32; FILE.len() / 4] = $crate::gpu::words(FILE);
         &WORDS
     }};
@@ -230,18 +234,29 @@ pub fn read(context: &Context<'_>, path: &str, shape: Shape) -> Result<Image> {
 
 /// Make a texture, with all of its smaller levels if `reduce` is set.
 pub fn texture(context: &Context<'_>, picture: &Picture, reduce: bool) -> Result<Image> {
-    let device = context.device;
+    let extent = vk::Extent2D {
+        width: picture.width,
+        height: picture.height,
+    };
     let format = vk::Format::R8G8B8A8_UNORM;
+    upload(context, format, extent, &picture.pixels, reduce)
+}
+
+/// Make a texture of any color format, from rows without gaps.
+pub fn upload(
+    context: &Context<'_>,
+    format: vk::Format,
+    extent: vk::Extent2D,
+    pixels: &[u8],
+    reduce: bool,
+) -> Result<Image> {
+    let device = context.device;
     let wanted = vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR
         | vk::FormatFeatureFlags::BLIT_SRC
         | vk::FormatFeatureFlags::BLIT_DST;
     if !device.format_features(format).contains(wanted) {
         return Err(Error::Unsupported("texture format").into());
     }
-    let extent = vk::Extent2D {
-        width: picture.width,
-        height: picture.height,
-    };
     let info = ImageInfo {
         format,
         extent,
@@ -257,8 +272,8 @@ pub fn texture(context: &Context<'_>, picture: &Picture, reduce: bool) -> Result
         aspect: vk::ImageAspectFlags::COLOR,
     };
     let image = Image::new(device, &info)?;
-    let staging = Buffer::with(device, &picture.pixels, vk::BufferUsageFlags::TRANSFER_SRC)?;
-    // The picture has four bytes per pixel, and nothing else uses the objects.
+    let staging = Buffer::with(device, pixels, vk::BufferUsageFlags::TRANSFER_SRC)?;
+    // The caller gives every pixel, and nothing else uses the objects.
     unsafe {
         device.run(WAIT_NS, |api, commands| {
             fill(api, commands, &staging, &image);

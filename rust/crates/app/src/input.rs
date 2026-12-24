@@ -9,6 +9,10 @@ pub mod button {
     pub const UP: u32 = 0x10;
     /// Down on the directional buttons.
     pub const DOWN: u32 = 0x40;
+    /// Right on the directional buttons.
+    pub const RIGHT: u32 = 0x20;
+    /// Left on the directional buttons.
+    pub const LEFT: u32 = 0x80;
     /// L1. Shows the previous sample.
     pub const L1: u32 = 0x400;
     /// R1. Shows the next sample.
@@ -74,6 +78,12 @@ pub struct Input {
     pub left: [f32; 2],
     /// Right stick, from -1 to 1. Down and right are positive.
     pub right: [f32; 2],
+    /// Both sticks as the console gives them, without their middle.
+    pub sticks: [i8; 4],
+    /// How far L2 and R2 are pressed.
+    pub triggers: [u8; 2],
+    /// Whether there is a controller.
+    pub connected: bool,
 }
 
 impl Input {
@@ -94,6 +104,8 @@ impl Input {
             }
             self.pressed |= sample.buttons & !self.held;
             self.held = sample.buttons;
+            self.sticks = sample.sticks.map(|v| (i16::from(v) - 128) as i8);
+            (self.triggers, self.connected) = (sample.triggers, true);
             let [lx, ly, rx, ry] = sample.sticks.map(stick);
             (self.left, self.right) = ([lx, ly], [rx, ry]);
         }
@@ -159,6 +171,14 @@ mod tests {
         let mut input = Input::default();
         input.update(&[sample(button::OPTIONS | button::INTERCEPTED)]);
         assert_eq!(input, Input::default());
+        let moved = PadSample {
+            sticks: [0, 128, 255, 129],
+            triggers: [7, 0],
+            ..sample(0)
+        };
+        input.update(&[moved]);
+        assert_eq!((input.sticks, input.triggers), ([-128, 0, 127, 1], [7, 0]));
+        assert!(input.connected);
         input.update(&[sample(button::CROSS)]);
         input.update(&[PadSample::default()]);
         assert_eq!(input, Input::default());

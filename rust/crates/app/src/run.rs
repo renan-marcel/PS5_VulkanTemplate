@@ -40,6 +40,16 @@ pub(crate) const WAIT_NS: u64 = match cfg!(target_os = "freebsd") {
 };
 /// Time step of counted runs, which must draw the same every time.
 const STEP: f32 = 1.0 / 60.0;
+/// A controller that nobody touches.
+const STILL: Input = Input {
+    held: 0,
+    pressed: 0,
+    left: [0.0; 2],
+    right: [0.0; 2],
+    sticks: [0; 4],
+    triggers: [0; 2],
+    connected: true,
+};
 /// A pause of the system must not make the scene jump.
 const LONGEST_STEP: f32 = 0.1;
 const REPORT_NS: u64 = 10_000_000_000;
@@ -81,6 +91,11 @@ pub trait Sample {
     /// The place of the sample that the user chose, if this is the menu.
     fn opened(&self) -> Option<usize> {
         None
+    }
+
+    /// Whether the user left a sample that has the whole controller.
+    fn left(&self) -> bool {
+        false
     }
 
     /// The color behind the scene.
@@ -518,14 +533,15 @@ fn play(
         if input.pressed != 0 {
             platform.log(format_args!("pressed {:#x}", input.pressed));
         }
-        if input.pressed(button::OPTIONS) {
+        // Counted runs draw the same with any controller, but Options ends them.
+        let owned = limit.is_none() && entry.whole_pad;
+        if !owned && input.pressed(button::OPTIONS) {
             platform.log(format_args!("the user leaves"));
             end = End::Leave;
             break;
         }
-        // Counted runs draw the same with any controller.
         let menu = entry.name == samples::menu::ENTRY.name;
-        if limit.is_none() && !menu && input.pressed(button::L1 | button::R1) {
+        if limit.is_none() && !owned && !menu && input.pressed(button::L1 | button::R1) {
             end = End::Move(match input.pressed(button::R1) {
                 true => 1,
                 false => context.choices.len() - 1,
@@ -541,8 +557,14 @@ fn play(
         let passed = (now.saturating_sub(last) as f32 / 1e9).min(LONGEST_STEP);
         last = now;
         match limit {
-            Some(_) => sample.step(&Input::default(), STEP),
+            Some(_) => sample.step(&STILL, STEP),
             None => sample.step(&input, passed),
+        }
+        if sample.left() {
+            platform.log(format_args!("the user leaves"));
+            slots[slot] = Some(Slot::Rest(frame));
+            end = End::Leave;
+            break;
         }
         if let Some(at) = sample.opened() {
             slots[slot] = Some(Slot::Rest(frame));
@@ -572,7 +594,7 @@ fn play(
         let (width, height) = (width as usize, height as usize);
         let frame = Frame::new(device, width * height)?;
         let slot = frames as usize % SLOTS;
-        sample.step(&Input::default(), STEP);
+        sample.step(&STILL, STEP);
         let frame = screen
             .show(frame, &mut *sample, smooth, slot, true, true)?
             .wait(WAIT_NS)

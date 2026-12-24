@@ -23,6 +23,7 @@ pub const ENTRY: Entry = Entry {
     title: "Physically based rendering",
     about: "Metal and roughness maps lit by a photographed sky",
     needs: |_| true,
+    whole_pad: false,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick walks, right stick looks, Cross shows and hides the sky, Triangle and \
