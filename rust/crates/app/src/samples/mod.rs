@@ -20,6 +20,7 @@ mod rayquery;
 mod shadowmapping;
 mod starter;
 mod texturemipmapgen;
+mod uioverlay;
 mod uiscreen;
 
 /// A sample that can be created.
@@ -63,6 +64,7 @@ pub const ALL: &[Entry] = &[
     rayquery::ENTRY,
     foundation::ENTRY,
     uiscreen::ENTRY,
+    uioverlay::ENTRY,
 ];
 
 /// The samples that this GPU can run.

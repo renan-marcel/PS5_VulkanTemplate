@@ -473,6 +473,14 @@ impl Target {
     /// # Safety
     /// No other pass may be open. Close it with [`Target::end`].
     pub unsafe fn begin(&self, frame: &mut Recording) {
+        unsafe { self.begin_over(frame, [0.0; 4]) };
+    }
+
+    /// The same, with a color behind the scene.
+    ///
+    /// # Safety
+    /// As for [`Target::begin`].
+    pub unsafe fn begin_over(&self, frame: &mut Recording, background: [f32; 4]) {
         for image in self.colors.iter().chain(&self.depth) {
             frame.keep(image);
         }
@@ -500,8 +508,15 @@ impl Target {
                 .load_op(vk::AttachmentLoadOp::CLEAR)
                 .store_op(vk::AttachmentStoreOp::STORE)
         };
+        let background = vk::ClearValue {
+            color: vk::ClearColorValue {
+                float32: background,
+            },
+        };
         let colors: Vec<_> = (self.colors.iter())
-            .map(|image| attachment(image, Layout::COLOR_ATTACHMENT_OPTIMAL))
+            .map(|image| {
+                attachment(image, Layout::COLOR_ATTACHMENT_OPTIMAL).clear_value(background)
+            })
             .collect();
         let mut info = vk::RenderingInfo::default()
             .render_area(self.extent.into())

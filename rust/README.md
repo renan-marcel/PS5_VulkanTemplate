@@ -18,7 +18,8 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | 4. Amostras avançadas | `descriptorindexing`, `meshshader`, `rayquery` | Rodam no PS5 |
 | 5. Menu | Escolha das amostras no console | Roda no PS5 |
 | 6. Interfaces | `uiscreen`: tela inicial de um console, com o kit de interfaces | Roda no PS5 |
-| | `uioverlay`, `imgui`, `uikit` | A fazer |
+| | `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D | Roda no PS5 |
+| | `imgui`, `uikit` | A fazer |
 
 ## Estrutura
 
@@ -69,10 +70,11 @@ esquerdo anda e o direito olha em volta.
 | `computeparticles` | Ponto segue o analógico esquerdo | | |
 | `foundation` | Cor do quadrado | | |
 | `uiscreen` | Abre o título escolhido | | Marca como favorito |
+| `uioverlay` | Escolhe no menu de pausa | | |
 
-As telas do kit, como a `uiscreen`, usam o controle inteiro: L1 e R1 são delas, e
-Options só volta ao menu depois de um segundo. Circle também volta, quando a tela
-não tem o que fechar.
+As telas do kit (`uiscreen` e `uioverlay`) usam o controle inteiro: L1 e R1 são
+delas, e Options só volta ao menu depois de um segundo. Circle também volta, quando a
+tela não tem o que fechar. Na `uioverlay`, um toque em Options pausa.
 
 O demo em C++ mostra essas opções em uma janela. Aqui elas ficam nos botões. Na
 `foundation`, que só testa a tela e o controle, o analógico esquerdo move o
@@ -118,7 +120,8 @@ outra duração, use `frames N` e, se quiser a imagem, `screenshot`. O passo de 
 é fixo e o controle é ignorado, menos Options. **O título fecha sozinho no fim.**
 
 O título grava `test-results.txt` e uma imagem por amostra em `screenshots`, com
-metade do tamanho da tela. Compare sem a janela que o demo em C++ desenha à esquerda:
+metade do tamanho da tela. Compare sem a janela que o demo em C++ desenha à esquerda (as telas do kit não
+têm essa janela, então dispensam `--box`):
 
 ```bash
 python tools/compare.py bloom.ppm ../ps5/reference/bloom.png --box 15 0 85 100 --tolerance 1
@@ -129,8 +132,9 @@ Diferenças médias medidas no PS5 em 4K, de 0 a 255:
 | Amostra | Diferença |
 | --- | --- |
 | `starter`, `gltfloading`, `dynamicrendering`, `descriptorindexing` | 0,00 |
-| `bloom`, `multisampling`, `meshshader` | 0,01 |
+| `bloom`, `multisampling`, `meshshader`, `uioverlay` | 0,01 |
 | `computeparticles` | 0,03 |
+| `uiscreen` | 0,06 |
 | `rayquery` | 0,10 |
 | `shadowmapping` | 0,11 |
 | `indirectdraw`, `texturemipmapgen` | 0,12 |
