@@ -23,7 +23,8 @@ use kit::{
     },
 };
 
-pub use paint::{GLASS, Layer, Paint};
+pub use kit::gfx::layer::Layer;
+pub use paint::{GLASS, Paint};
 
 /// In the order of [`Fonts`].
 const FACES: [&str; 6] = [
@@ -69,6 +70,8 @@ pub struct Kit {
     rate: (f32, u16),
     /// Show the same numbers every time.
     fixed: bool,
+    /// Steps since the start.
+    steps: u32,
 }
 
 impl Kit {
@@ -113,6 +116,7 @@ impl Kit {
             time: 0.0,
             rate: (0.0, 0),
             fixed: context.reference,
+            steps: 0,
         })
     }
 
@@ -120,11 +124,9 @@ impl Kit {
     pub fn step(&mut self, input: &Input, seconds: f32) -> (InputFrame, f32) {
         self.time += f64::from(seconds);
         self.measure(seconds);
-        if self.context.settings_changed.take() {
-            let mut settings = self.tracker.settings();
-            settings.swap_confirm = self.context.settings.get().swap_confirm;
-            self.tracker.set_settings(settings);
-        }
+        let mut settings = self.tracker.settings();
+        settings.swap_confirm = self.context.settings.get().swap_confirm;
+        self.tracker.set_settings(settings);
         let now = (self.time * 1e6) as u64;
         let [left_x, left_y, right_x, right_y] = input.sticks.map(|v| (i16::from(v) + 128) as u8);
         let sample = |buttons| PadSample {
@@ -161,8 +163,14 @@ impl Kit {
         (numbers.draw_calls, numbers.instances) = (draws, shapes);
         numbers.uptime = self.time;
         if self.fixed {
-            numbers.push(16.7);
+            // Those of the original's test runs.
+            let step = self.steps;
+            self.steps += 1;
+            let jitter = (step * 7919 % 97) as f32 / 97.0;
+            let slow = if step.is_multiple_of(211) { 5.5 } else { 0.0 };
+            numbers.push(16.3 + jitter * 0.8 + slow);
             (numbers.fps, numbers.average_ms) = (59.9, 16.7);
+            numbers.voices = (step / 40 % 4) as i32;
             return;
         }
         numbers.push(seconds * 1000.0);

@@ -925,7 +925,7 @@ impl Concept for Aurora {
             id: "aurora",
             name: "Aurora Shelf",
             tagline: "A console home screen: hero panel, cover shelves, frosted details",
-            source: "src/concepts/aurora.cpp",
+            source: "src/concepts/aurora.rs",
             sounds: SoundSet::Glass,
             accent: Color::rgb(0x7ff0d8, 1.0),
             techniques: &TECHNIQUES,

@@ -75,10 +75,13 @@ impl Sample for Screen {
         self.plate.clear();
         let fonts = &self.kit.context.fonts;
         self.leave.draw(&self.plate, fonts, ui::theme());
-        let below = [Layer::Backdrop(&shown.backdrop), Layer::List(&shown.scene)];
+        let below = [
+            Layer::Backdrop(&shown.backdrop, 1.0),
+            Layer::List(&shown.scene),
+        ];
         let above = [
             Layer::List(&shown.overlay),
-            Layer::Backdrop(&shown.post),
+            Layer::Backdrop(&shown.post, 1.0),
             Layer::List(&self.plate),
         ];
         let glass = shown.glass.then_some(Layer::Glass);

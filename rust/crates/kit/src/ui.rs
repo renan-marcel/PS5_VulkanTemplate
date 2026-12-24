@@ -1,4 +1,5 @@
 pub mod components;
+pub mod confetti;
 pub mod feedback;
 pub mod fonts;
 pub mod glyphs;

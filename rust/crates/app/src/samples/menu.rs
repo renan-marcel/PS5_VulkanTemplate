@@ -32,7 +32,7 @@ const LEFT: f32 = 110.0;
 const RIGHT: f32 = 930.0;
 const ROOM: f32 = 860.0;
 const TOP: f32 = 200.0;
-const ROW: f32 = 42.0;
+const ROW: f32 = 40.0;
 
 const WHITE: Color = [0.93, 0.95, 1.0];
 const SOFT: Color = [0.60, 0.67, 0.80];

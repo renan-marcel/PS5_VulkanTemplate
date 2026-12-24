@@ -20,7 +20,8 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | 6. Interfaces | `uiscreen`: tela inicial de um console, com o kit de interfaces | Roda no PS5 |
 | | `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D | Roda no PS5 |
 | | `imgui`: janelas de ajustes sobre uma cena 3D | Roda no PS5 |
-| | `uikit` | A fazer |
+| | `uikit`: 20 telas completas do kit, com troca e painel de informações | Roda no PS5 |
+| | `uikit`: biblioteca de componentes (a 21ª tela), sons, música e vibração | A fazer |
 
 ## Estrutura
 
@@ -73,10 +74,15 @@ esquerdo anda e o direito olha em volta.
 | `uiscreen` | Abre o título escolhido | | Marca como favorito |
 | `uioverlay` | Escolhe no menu de pausa | | |
 | `imgui` | Usa o item escolhido | Dobra a janela | |
+| `uikit` | Depende da tela | Depende da tela | Depende da tela |
 
-As telas do kit (`uiscreen` e `uioverlay`) usam o controle inteiro: L1 e R1 são
-delas, e Options só volta ao menu depois de um segundo. Circle também volta, quando a
-tela não tem o que fechar. Na `uioverlay`, um toque em Options pausa.
+As telas do kit (`uiscreen`, `uioverlay` e `uikit`) usam o controle inteiro: L1 e R1
+são delas, e Options só volta ao menu depois de um segundo. Circle também volta, quando
+a tela não tem o que fechar. Na `uioverlay`, um toque em Options pausa.
+
+Na `uikit`, L1 e R1 trocam de tela, e o touchpad abre um painel que explica a tela e diz
+onde está o código dela. Os outros botões são da tela, e ela mostra o que fazem. Os
+ajustes feitos na tela de configurações valem até sair da amostra: ainda não são salvos.
 
 Na `imgui`, os botões direcionais escolhem um item, Circle volta e L1 e R1 trocam
 de janela. As janelas são uma versão pequena da Dear ImGui 1.65, escrita em Rust
@@ -123,6 +129,9 @@ sample all
 reference
 ```
 
+`sample uikit.aurora` abre a `uikit` em uma tela e segue o roteiro dela, a entrada com que
+o original fez as imagens. `all` inclui todas essas telas.
+
 `reference` desenha até o momento da imagem do demo em C++ e salva o quadro. Para
 outra duração, use `frames N` e, se quiser a imagem, `screenshot`. O passo de tempo
 é fixo e o controle é ignorado, menos Options. **O título fecha sozinho no fim.**
@@ -149,6 +158,7 @@ Diferenças médias medidas no PS5 em 4K, de 0 a 255:
 | `pbrtexture` | 0,14 |
 | `instancing` | 0,15 |
 | `deferred` | 0,18 |
+| `uikit`, nas 20 telas | 0,02 a 0,28 |
 
 As imagens do demo em C++ foram reduzidas com o filtro Lanczos, e `compare.py` usa o
 mesmo. Outro filtro muda o granulado fino e parece um erro de desenho.

@@ -59,9 +59,12 @@ case $part in
                 python3 tools/compare.py "$out/screenshots/$sample.ppm" "$reference" \
                     --box "${box[@]}" --tolerance 1
         }
+        samples=$(grep -ho 'name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2)
+        designs=$(sed -n '/VARIANTS/,/^\];/s/^ *"\([a-z]*\)",/uikit.\1/p' crates/app/src/samples/uikit.rs)
         # Independent processes, so they may share the machine.
         jobs=()
-        for sample in $(grep -ho 'name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2); do
+        for sample in $samples $designs; do
+            while (($(jobs -pr | wc -l) >= ${JOBS:-20})); do sleep 0.1; done
             check "$sample" &
             jobs+=($!)
         done
