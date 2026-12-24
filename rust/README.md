@@ -169,11 +169,6 @@ Diferenças médias medidas no PS5 em 4K, de 0 a 255:
 As imagens do demo em C++ foram reduzidas com o filtro Lanczos, e `compare.py` usa o
 mesmo. Outro filtro muda o granulado fino e parece um erro de desenho.
 
-Na `rayquery`, o demo em C++ mostra a luz do quadro anterior: os dois conjuntos de
-descritores leem o mesmo buffer (`uniformBuffers[currentBuffer]` em vez de
-`uniformBuffers[i]`, em `setupDescriptors`). A versão em Rust não tem esse atraso, e
-por isso a comparação usa um quadro a menos.
-
 As amostras avançadas pedem recursos opcionais da GPU. Sem eles, a amostra sai da
 lista e as outras continuam funcionando.
 
