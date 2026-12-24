@@ -17,11 +17,15 @@ pub struct Settings {
     pub brief: bool,
     /// Draw 3840x2160 pixels without a display.
     pub large: bool,
+    /// Measure the frames of a counted run, and log a summary.
+    pub measure: bool,
+    /// Also show the measurements over the picture. Never for comparisons.
+    pub overlay: bool,
 }
 
 impl Settings {
     /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot`,
-    /// `reference`, `brief` or `large` per line. Lines that start with `#` are comments.
+    /// `reference`, `brief`, `large`, `measure` or `overlay` per line. Lines that start with `#` are comments.
     pub fn parse(text: &[u8]) -> Result<Self> {
         let text = core::str::from_utf8(text).map_err(|_| Error::Data("test run is not text"))?;
         let mut settings = Self::default();
@@ -39,6 +43,8 @@ impl Settings {
                 ("reference", "") => settings.reference = true,
                 ("brief", "") => settings.brief = true,
                 ("large", "") => settings.large = true,
+                ("measure", "") => settings.measure = true,
+                ("overlay", "") => settings.overlay = true,
                 _ => return Err(Error::Data("line of the test run")),
             }
         }
@@ -53,6 +59,12 @@ impl Settings {
         }
         if settings.brief && !settings.counted() {
             return Err(Error::Data("brief without an end"));
+        }
+        if settings.measure && !settings.counted() {
+            return Err(Error::Data("measure without an end"));
+        }
+        if settings.overlay && !settings.measure {
+            return Err(Error::Data("overlay without measure"));
         }
         Ok(settings)
     }
@@ -91,6 +103,8 @@ mod tests {
             b"reference\nframes 3",
             b"sample all",
             b"brief",
+            b"measure",
+            b"frames 3\noverlay",
             b"other",
             b"\xff",
         ] {

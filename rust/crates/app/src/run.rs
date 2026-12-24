@@ -4,6 +4,7 @@ use crate::{
     Error, Platform, Result, SLOTS, Settings,
     draw::{depth_aspect, view_all},
     input::{Input, PadSample, button},
+    metrics::{Hud, Meter, Pass},
     picture, samples,
 };
 use alloc::{format, vec::Vec};
@@ -52,6 +53,8 @@ const STILL: Input = Input {
 };
 /// A pause of the system must not make the scene jump.
 const LONGEST_STEP: f32 = 0.1;
+/// Frames that the measurements on the screen are made of.
+const MEASURED: usize = 240;
 const REPORT_NS: u64 = 10_000_000_000;
 
 /// What a sample can use while it is created.
@@ -122,6 +125,12 @@ pub trait Sample {
     /// Whether the GPU also moves the scene, so no frame can be left out.
     fn moves_on_gpu(&self) -> bool {
         false
+    }
+
+    /// The passes that the last [`Sample::prepare`] recorded, each with a
+    /// `Recording::mark` at its end, in that order.
+    fn passes(&self) -> Vec<Pass> {
+        Vec::new()
     }
 
     /// Record passes of its own, before the one of the screen.
@@ -433,8 +442,32 @@ impl Screen {
         }
     }
 
+    /// Draw the measurements over the finished picture.
+    fn cover(&self, frame: &mut Recording, index: usize, hud: &Hud, slot: usize) {
+        let color = [vk::RenderingAttachmentInfo::default()
+            .image_view(self.views[index].raw())
+            .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+            .load_op(vk::AttachmentLoadOp::LOAD)
+            .store_op(vk::AttachmentStoreOp::STORE)];
+        let info = vk::RenderingInfo::default()
+            .render_area(self.extent.into())
+            .layer_count(1)
+            .color_attachments(&color);
+        // The frame keeps the view since its first pass.
+        unsafe {
+            frame.transition(ImageUse::Color, ImageUse::Color);
+            let (api, commands) = frame.raw();
+            api.cmd_begin_rendering(commands, &info);
+            view_all(frame, self.extent);
+            hud.draw(frame, slot);
+            let (api, commands) = frame.raw();
+            api.cmd_end_rendering(commands);
+        }
+    }
+
     /// Draw and show one frame. `copy` also reads the picture back. Without
     /// `draw`, only the background is shown.
+    #[allow(clippy::too_many_arguments)]
     fn show(
         &self,
         frame: Frame,
@@ -443,12 +476,21 @@ impl Screen {
         slot: usize,
         draw: bool,
         copy: bool,
+        context: &Context<'_>,
+        meter: Option<&mut Meter>,
+        hud: Option<&mut Hud>,
     ) -> Result<Pending> {
+        let now = || context.platform.now();
+        let before = now();
         let acquired = frame.acquire(&self.chain, WAIT_NS)?;
+        let mut waited = now().saturating_sub(before);
         let index = acquired.index();
         let mut frame = acquired.begin()?;
         // One pass over the frame's own image. The caller waited for `slot`.
         unsafe {
+            if let Some(clock) = meter.as_ref().and_then(|m| m.clock(slot)) {
+                frame.start_clock(clock);
+            }
             sample.prepare(&mut frame, slot)?;
             self.begin(&mut frame, index, sample.background(), smooth);
             if draw {
@@ -456,6 +498,11 @@ impl Screen {
             }
             let (api, commands) = frame.raw();
             api.cmd_end_rendering(commands);
+            frame.mark();
+            if let (Some(hud), Some(meter)) = (hud, &meter) {
+                hud.prepare(&mut frame, slot, context, meter)?;
+                self.cover(&mut frame, index, hud, slot);
+            }
             if copy {
                 let region = vk::BufferImageCopy::default()
                     .image_subresource(vk::ImageSubresourceLayers {
@@ -472,7 +519,19 @@ impl Screen {
             }
         }
         let mut pending = frame.finish()?.submit()?;
+        let before = now();
         pending.present()?;
+        if let Some(meter) = meter {
+            let now = now();
+            waited += now.saturating_sub(before);
+            meter.waited(waited);
+            let screen = Pass {
+                name: "screen",
+                extent: self.extent,
+            };
+            meter.name(sample.passes().into_iter().chain([screen]).collect());
+            meter.end(slot, now);
+        }
         Ok(pending)
     }
 }
@@ -535,6 +594,18 @@ fn play(
         slots.push(Some(Slot::Rest(Frame::new(device, 1)?)));
     }
 
+    let mut meter = match (context.live, settings.measure) {
+        (true, _) => Some(Meter::new(device, MEASURED)?),
+        // A picture has a frame of its own, which is not measured.
+        (_, true) => Some(Meter::new(device, limit.unwrap_or(0) as usize)?),
+        _ => None,
+    };
+    let mut hud = match settings.overlay {
+        true => Some(Hud::new(context)?),
+        false => None,
+    };
+    let mut shown = hud.is_some();
+
     let start = platform.now();
     let loading = start.saturating_sub(created) / 1_000_000;
     platform.log(format_args!("loaded in {loading} ms"));
@@ -570,12 +641,24 @@ fn play(
             });
             break;
         }
+        if limit.is_none() && !owned && input.pressed(button::R3) {
+            shown = !shown;
+            if hud.is_none() {
+                hud = Some(Hud::new(context)?);
+            }
+        }
         let slot = frames as usize % SLOTS;
         let Some(frame) = slots[slot].take() else {
             return Err(Error::Data("frame slot"));
         };
+        let before = platform.now();
         let frame = frame.rest()?;
         let now = platform.now();
+        if let Some(meter) = &mut meter {
+            meter.finish(slot, &frame)?;
+            meter.begin(before);
+            meter.waited(now.saturating_sub(before));
+        }
         let passed = (now.saturating_sub(last) as f32 / 1e9).min(LONGEST_STEP);
         last = now;
         match limit {
@@ -602,7 +685,18 @@ fn play(
             slots[slot] = Some(Slot::Rest(frame));
             continue;
         }
-        let pending = screen.show(frame, &mut *sample, smooth, slot, draw, false)?;
+        let hud = hud.as_mut().filter(|_| shown);
+        let pending = screen.show(
+            frame,
+            &mut *sample,
+            smooth,
+            slot,
+            draw,
+            false,
+            context,
+            meter.as_mut(),
+            hud,
+        )?;
         slots[slot] = Some(Slot::Busy(pending));
         frames += 1;
         if now.saturating_sub(report) >= REPORT_NS {
@@ -611,8 +705,18 @@ fn play(
             (report, reported) = (now, frames);
         }
     }
-    for slot in slots.into_iter().flatten() {
-        slot.rest()?;
+    // The oldest one first.
+    for at in frames as usize..frames as usize + SLOTS {
+        let slot = at % SLOTS;
+        if let Some(frame) = slots[slot].take() {
+            let frame = frame.rest()?;
+            if let Some(meter) = &mut meter {
+                meter.finish(slot, &frame)?;
+            }
+        }
+    }
+    if let Some(meter) = meter.as_ref().filter(|_| settings.measure) {
+        meter.report(context, platform);
     }
     if screenshot && normal == Some(steps) {
         let vk::Extent2D { width, height } = screen.extent;
@@ -621,7 +725,18 @@ fn play(
         let slot = frames as usize % SLOTS;
         sample.step(&STILL, STEP);
         let frame = screen
-            .show(frame, &mut *sample, smooth, slot, true, true)?
+            .show(
+                frame,
+                &mut *sample,
+                smooth,
+                slot,
+                true,
+                true,
+                context,
+                // Only for the numbers: nobody reads this frame's times.
+                meter.as_mut().filter(|_| settings.overlay),
+                hud.as_mut(),
+            )?
             .wait(WAIT_NS)
             .map_err(Error::from)?;
         frames += 1;
@@ -633,7 +748,7 @@ fn play(
     }
     let seconds = platform.now().saturating_sub(start) as f64 / 1e9;
     device.wait_idle()?;
-    drop(sample);
+    drop((sample, hud));
     platform.log(format_args!(
         "sample {name}: ok, {frames} frames in {seconds:.1} s, {:.1} fps",
         frames as f64 / seconds.max(1e-9)

@@ -2,6 +2,7 @@
 //! What the samples draw with: pipelines, meshes and passes off the screen.
 use crate::{
     Context, Result, gpu,
+    metrics::Pass,
     model::{Model, Part, Picture, Vertex},
 };
 use alloc::vec::Vec;
@@ -397,6 +398,14 @@ pub struct Target {
 }
 
 impl Target {
+    /// How a pass over the whole target is measured.
+    pub fn pass(&self, name: &'static str) -> Pass {
+        Pass {
+            name,
+            extent: self.extent,
+        }
+    }
+
     /// Make a square target. Without colors, the depth can be read.
     pub fn new(
         context: &Context<'_>,

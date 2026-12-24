@@ -3,6 +3,8 @@
 
 /// Button bits.
 pub mod button {
+    /// Pressing the right stick. Shows the measurements.
+    pub const R3: u32 = 0x4;
     /// Goes back to the menu, and leaves the program from there.
     pub const OPTIONS: u32 = 0x8;
     /// Up on the directional buttons.

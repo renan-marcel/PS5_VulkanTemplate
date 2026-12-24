@@ -37,7 +37,8 @@ case $part in
         export VK_LOADER_DEBUG=layer
         check() {
             local sample=$1 log=$out/$1.log
-            local settings=(brief)
+            # Measuring must not change the pictures.
+            local settings=(brief measure)
             # Fine details depend on the size, and the original drew at 3840x2160.
             case $sample in computeparticles|imgui|indirectdraw) settings+=(large) ;; esac
             "$bin" "$sample" "$out" "${settings[@]}" >"$log" 2>&1 || { cat "$log"; return 1; }
@@ -61,6 +62,15 @@ case $part in
         }
         samples=$(grep -ho 'name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2)
         designs=$(sed -n '/VARIANTS/,/^\];/s/^ *"\([a-z]*\)",/uikit.\1/p' crates/app/src/samples/uikit.rs)
+        # The measurements over a picture, which is not compared.
+        cover() {
+            local log=$out/overlay.log
+            mkdir -p "$out/overlay"
+            "$bin" bloom "$out/overlay" brief measure overlay >"$log" 2>&1 &&
+                grep -q '^GPU: [0-9.]* ms' "$log" &&
+                ! grep -E 'VUID|SYNC-HAZARD|Validation (Error|Warning)' "$log"
+        }
+        cover || { cat "$out/overlay.log"; exit 1; }
         # Independent processes, so they may share the machine.
         jobs=()
         for sample in $samples $designs; do

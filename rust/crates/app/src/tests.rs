@@ -289,6 +289,7 @@ fn every_button_is_safe() {
             button::CIRCLE,
             button::DOWN,
             button::RIGHT,
+            button::R3,
         ] {
             let desk = Desk {
                 often,
@@ -422,6 +423,77 @@ fn the_menu_remembers_the_page() {
     assert_eq!(ran(&desk), expected);
 }
 
+/// Measured runs log each pass. The driver's passes take 1 ms each.
+#[test]
+fn frames_are_measured() {
+    let settings = Settings::parse(b"sample bloom\nframes 9\nmeasure\noverlay").unwrap();
+    let run = |plan| {
+        let desk = Desk::default();
+        assert_eq!(go(plan, &desk, Output::Display, &settings), Ok(()));
+        clean("measured");
+        desk.lines.take()
+    };
+    let has = |lines: &[String], start: &str| lines.iter().any(|l| l.starts_with(start));
+    let lines = run(Plan::default());
+    for line in [
+        "glow: 1.000 ms, p95 1.000",
+        "blur down: 1.000 ms",
+        "screen: 1.000 ms",
+        "GPU: 3.000 ms",
+        "frame: ",
+        "CPU: ",
+        "waiting: ",
+        "memory: ",
+    ] {
+        assert!(has(&lines, line), "{line} {lines:?}");
+    }
+    // Without a clock the times are absent, not zero.
+    let lines = run(Plan {
+        timeless: true,
+        ..Plan::default()
+    });
+    for line in ["glow: unavailable", "GPU: unavailable"] {
+        assert!(has(&lines, line), "{line} {lines:?}");
+    }
+    assert!(has(&lines, "CPU: ") && !has(&lines, "CPU: unavailable"));
+}
+
+/// Steps without a frame count for the time between frames.
+#[test]
+fn brief_runs_are_measured() {
+    let settings = Settings::parse(b"sample starter\nframes 40\nbrief\nmeasure").unwrap();
+    let desk = Desk::default();
+    let result = go(Plan::default(), &desk, Output::Display, &settings);
+    assert_eq!(result, Ok(()));
+    let lines = desk.lines.borrow();
+    let line = lines.iter().find(|l| l.starts_with("frame: ")).unwrap();
+    let middle = line["frame: ".len()..].split(' ').next().unwrap();
+    // The clock of the desk advances 16.7 ms at least once per step.
+    assert!(middle.parse::<f64>().unwrap() > 160.0, "{line}");
+}
+
+/// Marks and passes are as many in every sample, with any button.
+#[test]
+fn every_pass_has_a_name() {
+    for entry in everything() {
+        let name = entry.name;
+        let text = format!("sample {name}\nframes 5\nmeasure");
+        let settings = Settings::parse(text.as_bytes()).unwrap();
+        let desk = Desk::default();
+        let result = go(Plan::default(), &desk, Output::Display, &settings);
+        assert_eq!(result, Ok(()), "{name}");
+        let lines = desk.lines.borrow();
+        let time = |line: &String| {
+            let (_, rest) = line.split_once(": ")?;
+            rest.split_once(" ms, p95")?.0.parse::<f64>().ok()
+        };
+        let at = lines.iter().position(|l| l.starts_with("GPU: ")).unwrap();
+        let passes: Vec<_> = lines[at + 1..].iter().map_while(time).collect();
+        assert_eq!(time(&lines[at]), Some(passes.iter().sum()), "{name}");
+        assert!(passes.iter().all(|&ms| ms == 1.0), "{name} {passes:?}");
+    }
+}
+
 /// Holding Options since before the first frame is not a press.
 #[test]
 fn old_presses_are_ignored() {
@@ -468,7 +540,12 @@ fn options_leaves() {
 #[test]
 fn every_call_can_fail() {
     for entry in everything() {
-        let settings = counted(entry.name, 3, true);
+        let settings = Settings {
+            measure: true,
+            // The same for all, so once is enough.
+            overlay: entry.name == samples::ALL[0].name,
+            ..counted(entry.name, 3, true)
+        };
         let desk = Desk::default();
         go(Plan::default(), &desk, Output::Display, &settings).unwrap();
         let calls = report().calls;

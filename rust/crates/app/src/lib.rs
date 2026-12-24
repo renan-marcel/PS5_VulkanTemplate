@@ -17,6 +17,7 @@ mod gpu;
 mod gui;
 pub mod input;
 mod ktx;
+mod metrics;
 mod model;
 mod picture;
 mod random;
