@@ -39,7 +39,7 @@ case $part in
             local sample=$1 log=$out/$1.log
             local settings=(brief)
             # Fine details depend on the size, and the original drew at 3840x2160.
-            case $sample in computeparticles|indirectdraw) settings+=(large) ;; esac
+            case $sample in computeparticles|imgui|indirectdraw) settings+=(large) ;; esac
             "$bin" "$sample" "$out" "${settings[@]}" >"$log" 2>&1 || { cat "$log"; return 1; }
             grep -E '^(sample|GPU|screen)' "$log"
             # A missing layer would be as silent as a correct program.
@@ -54,7 +54,7 @@ case $part in
             # pictures, and fine textures differ a little.
             local reference=../ps5/reference/$sample.png
             local box=(15 0 85 100)
-            case $sample in ui*) box=(0 0 100 100) ;; esac
+            case $sample in imgui|ui*) box=(0 0 100 100) ;; esac
             [[ ! -f $reference ]] ||
                 python3 tools/compare.py "$out/screenshots/$sample.ppm" "$reference" \
                     --box "${box[@]}" --tolerance 1
