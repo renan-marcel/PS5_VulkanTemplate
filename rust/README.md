@@ -20,8 +20,8 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | 6. Interfaces | `uiscreen`: tela inicial de um console, com o kit de interfaces | Roda no PS5 |
 | | `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D | Roda no PS5 |
 | | `imgui`: janelas de ajustes sobre uma cena 3D | Roda no PS5 |
-| | `uikit`: 20 telas completas do kit, com troca e painel de informações | Roda no PS5 |
-| | `uikit`: biblioteca de componentes (a 21ª tela), sons, música e vibração | A fazer |
+| | `uikit`: 21 telas completas do kit, com troca e painel de informações, e a biblioteca de componentes | Roda no PS5 |
+| | `uikit`: sons, música, vibração e ajustes salvos | A fazer |
 
 ## Estrutura
 
@@ -158,7 +158,7 @@ Diferenças médias medidas no PS5 em 4K, de 0 a 255:
 | `pbrtexture` | 0,14 |
 | `instancing` | 0,15 |
 | `deferred` | 0,18 |
-| `uikit`, nas 20 telas | 0,02 a 0,28 |
+| `uikit`, nas 21 telas | 0,02 a 0,28 |
 
 As imagens do demo em C++ foram reduzidas com o filtro Lanczos, e `compare.py` usa o
 mesmo. Outro filtro muda o granulado fino e parece um erro de desenho.

@@ -333,6 +333,22 @@ impl ListView {
     }
 
     pub fn draw(&self, canvas: &Canvas<'_>) {
+        self.draw_with(
+            canvas,
+            self.content.as_deref(),
+            self.leading.as_deref(),
+            self.trailing.as_deref(),
+        );
+    }
+
+    /// draw() with callbacks for this call only, so they may borrow the caller.
+    pub fn draw_with(
+        &self,
+        canvas: &Canvas<'_>,
+        content: Option<&dyn Fn(&Canvas<'_>, Rect, &ListItem, i32, f32)>,
+        leading: Option<&dyn Fn(&Canvas<'_>, Rect, &ListItem, i32, f32)>,
+        trailing: Option<&dyn Fn(&Canvas<'_>, Rect, &ListItem, i32, f32)>,
+    ) {
         let theme = &self.style.base.theme;
         let list = canvas.list;
         let paint = Painter::new(list, canvas.fonts, theme, canvas.glass);
@@ -453,8 +469,8 @@ impl ListView {
                     .highlight
                     .coverage(Rect::new(0.0, self.row_top(i), in_.w, row.h))
                     * self.active_amount.value;
-                if self.content.is_some() {
-                    (self.content.as_ref().unwrap())(canvas, row, item, i, focus);
+                if let Some(content) = content {
+                    content(canvas, row, item, i, focus);
                 } else {
                     // Rows without a surface of their own sit on the page, and a
                     // theme may use other text colours there.
@@ -485,8 +501,8 @@ impl ListView {
                     let mut left = row.x + self.style.padding;
                     let mut right = row.x + row.w - self.style.padding;
                     if self.style.leading_width > 0.0 {
-                        if self.leading.is_some() {
-                            (self.leading.as_ref().unwrap())(
+                        if let Some(leading) = leading {
+                            leading(
                                 canvas,
                                 Rect::new(left, row.y, self.style.leading_width, row.h),
                                 item,
@@ -504,8 +520,8 @@ impl ListView {
                     } else {
                         self.style.focus_shift * focus
                     };
-                    if self.trailing.is_some() {
-                        (self.trailing.as_ref().unwrap())(canvas, row, item, i, focus);
+                    if let Some(trailing) = trailing {
+                        trailing(canvas, row, item, i, focus);
                         right -= row.h; // a square at the end is the slot's to use
                     } else {
                         if item.chevron {

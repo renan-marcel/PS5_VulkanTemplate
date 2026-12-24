@@ -324,6 +324,11 @@ impl PauseMenu {
     }
 
     pub fn draw(&self, canvas: &Canvas<'_>) {
+        self.draw_with(canvas, self.side.as_deref());
+    }
+
+    /// draw() with callbacks for this call only, so they may borrow the caller.
+    pub fn draw_with(&self, canvas: &Canvas<'_>, side: Option<&dyn Fn(&Canvas<'_>, Rect, f32)>) {
         if !self.visible() {
             return;
         }
@@ -472,7 +477,7 @@ impl PauseMenu {
         );
         self.list.draw(canvas);
         list.pop_transform();
-        if self.side.is_some() {
+        if let Some(side) = side {
             let beside = self.side_rect();
             if beside.w > 80.0 && beside.h > 80.0 {
                 // The side panel comes from the other edge, a little later.
@@ -506,11 +511,7 @@ impl PauseMenu {
                     self.style.frost,
                     -1.0,
                 );
-                (self.side.as_ref().unwrap())(
-                    canvas,
-                    beside.inset(self.style.padding),
-                    fade * shown,
-                );
+                side(canvas, beside.inset(self.style.padding), fade * shown);
                 list.pop_transform();
                 list.pop_opacity();
             }
