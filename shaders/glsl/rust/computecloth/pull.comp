@@ -1,0 +1,56 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "state.glsl"
+
+// Bring every point back to its distance from its neighbours. They read the old
+// places and write new ones, so their order does not matter.
+void main()
+{
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	if (!inside(at)) {
+		return;
+	}
+	uint i = number(at);
+	vec3 place = now[i].xyz;
+	if (at.x == 0) {
+		next[i] = vec4(place, 0.0);
+		return;
+	}
+	// Along the threads, across them, and two points away against folds.
+	const ivec2 ways[12] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1),
+		ivec2(1, 1), ivec2(-1, 1), ivec2(1, -1), ivec2(-1, -1), ivec2(2, 0), ivec2(-2, 0), ivec2(0, 2), ivec2(0, -2));
+	vec3 sum = vec3(0.0);
+	float weights = 0.0;
+	for (int n = 0; n < 12; n++) {
+		ivec2 other = at + ways[n];
+		if (!inside(other)) {
+			continue;
+		}
+		vec3 way = now[number(other)].xyz - place;
+		float size = max(length(way), 1e-6);
+		float rest = length(vec2(ways[n]) * step_.cell);
+		float strength = n < 4 ? 1.0 : n < 8 ? 0.4 : 0.12;
+		// Tied points do not move, so their neighbours go the whole way.
+		float part = other.x == 0 ? 1.0 : 0.5;
+		sum += way * (1.0 - rest / size) * part * strength;
+		weights += strength;
+	}
+	place += sum / weights * 1.6;
+	// Threads do not get longer than they are.
+	vec3 tied = now[number(ivec2(0, at.y))].xyz;
+	vec3 way = place - tied;
+	float most = float(at.x) * step_.cell.x * 1.01;
+	float size = length(way);
+	if (size > most) {
+		place = tied + way * (most / size);
+	}
+	vec3 out_ = place - step_.ball.xyz;
+	float away = length(out_);
+	if (away < step_.ball.w) {
+		place = step_.ball.xyz + out_ * (step_.ball.w / max(away, 1e-6));
+		if (step_.last != 0) {
+			atomicAdd(touched, 1);
+		}
+	}
+	next[i] = vec4(place, 0.0);
+}

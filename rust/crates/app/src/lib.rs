@@ -15,6 +15,7 @@ mod camera;
 mod cascades;
 mod checks;
 mod clock;
+mod cloth;
 mod culling;
 mod draw;
 mod gpu;

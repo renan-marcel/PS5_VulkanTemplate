@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 26 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 27 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -31,7 +31,7 @@ Tudo abaixo roda no PS5.
 | Reflexos | `planarreflections` |
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
 | Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade` |
-| Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecullandlod` |
+| Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
 | Interfaces | `uiscreen`: tela inicial de um console. `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D. `uikit`: 21 telas completas e a biblioteca de componentes |
@@ -98,6 +98,7 @@ esquerdo anda e o direito olha em volta.
 | `rayquery` | Para a luz | | |
 | `computecullandlod` | Descarte | Quantas pedras | Cor de cada nível de detalhe |
 | `computeparticles` | Ponto segue o analógico esquerdo | | |
+| `computecloth` | Pausa | Vento | Recomeça; esquerda e direita mudam a malha |
 | `foundation` | Cor do quadrado | | |
 | `uiscreen` | Abre o título escolhido | | Marca como favorito |
 | `uioverlay` | Escolhe no menu de pausa | | |
@@ -141,8 +142,8 @@ bash tools/check.sh host saida     # precisa de um driver Vulkan e das camadas d
 `test` injeta uma falha em cada chamada Vulkan do programa inteiro e confere que
 nada vaza. `host` desenha cada amostra sob as camadas de validação, até o momento
 da imagem do demo em C++ (`ps5/reference`), e compara as duas. Para ser rápido, ele
-desenha só um quadro a cada dez (`brief`), exceto nas `computeparticles`, que a GPU
-move. `large` desenha em 4K.
+desenha só um quadro a cada dez (`brief`), exceto nas `computeparticles` e no
+`computecloth`, que a GPU move. `large` desenha em 4K.
 
 ## Gerar os títulos
 

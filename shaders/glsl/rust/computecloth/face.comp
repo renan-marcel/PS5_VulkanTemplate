@@ -1,0 +1,20 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "state.glsl"
+
+// What the picture needs of every point.
+void main()
+{
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	if (!inside(at)) {
+		return;
+	}
+	ivec2 last = ivec2(step_.side - 1);
+	vec3 right = now[number(min(at + ivec2(1, 0), last))].xyz - now[number(max(at - ivec2(1, 0), ivec2(0)))].xyz;
+	vec3 up = now[number(min(at + ivec2(0, 1), last))].xyz - now[number(max(at - ivec2(0, 1), ivec2(0)))].xyz;
+	vec3 normal = cross(right, up);
+	float size = length(normal);
+	uint i = number(at);
+	shown[i].place = vec4(now[i].xyz, 1.0);
+	shown[i].normal = vec4(size > 1e-9 ? normal / size : vec3(0.0, 0.0, 1.0), 0.0);
+}
