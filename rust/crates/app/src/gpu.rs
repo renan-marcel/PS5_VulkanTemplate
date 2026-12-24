@@ -191,6 +191,7 @@ pub fn read(context: &Context<'_>, path: &str, shape: Shape) -> Result<Image> {
                 base_array_layer: 0,
                 layer_count: layers,
             })
+            .buffer_row_length(ktx.row(level))
             .image_extent(vk::Extent3D {
                 width: (ktx.width >> level).max(1),
                 height: (ktx.height >> level).max(1),

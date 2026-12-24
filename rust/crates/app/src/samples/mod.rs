@@ -12,6 +12,7 @@ mod gltfloading;
 mod indirectdraw;
 mod instancing;
 mod multisampling;
+mod pbrtexture;
 mod shadowmapping;
 mod starter;
 mod texturemipmapgen;
@@ -40,6 +41,7 @@ pub const ALL: &[Entry] = &[
     indirectdraw::ENTRY,
     multisampling::ENTRY,
     texturemipmapgen::ENTRY,
+    pbrtexture::ENTRY,
     dynamicrendering::ENTRY,
     computeparticles::ENTRY,
     foundation::ENTRY,

@@ -14,7 +14,7 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | 2. `starter` | Modelo 3D com textura, luz e profundidade | Roda no PS5 |
 | 3. Amostras comuns | `gltfloading`, `shadowmapping`, `deferred`, `bloom` | Rodam no PS5 |
 | | `instancing`, `indirectdraw`, `multisampling`, `texturemipmapgen`, `dynamicrendering`, `computeparticles` | Rodam no PS5 |
-| | `pbrtexture` | A fazer |
+| | `pbrtexture` | Roda no PS5 |
 | 4. Amostras avançadas | `descriptorindexing`, `meshshader`, `rayquery` | A fazer |
 | 5. Menu | Escolha das amostras no console | A fazer |
 
@@ -41,8 +41,8 @@ Decisões:
 
 Em todas as amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
 e Options sai. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
-Na `deferred`, na `indirectdraw` e na `texturemipmapgen`, o esquerdo anda e o
-direito olha em volta.
+Na `deferred`, na `indirectdraw`, na `texturemipmapgen` e na `pbrtexture`, o
+esquerdo anda e o direito olha em volta.
 
 | Amostra | Cross | Square | Triangle |
 | --- | --- | --- | --- |
@@ -54,6 +54,7 @@ direito olha em volta.
 | `instancing` | Movimento das pedras | | |
 | `multisampling` | Suaviza também o interior | | |
 | `texturemipmapgen` | Filtro | Menos desfoque | Mais desfoque |
+| `pbrtexture` | Céu | Mais escuro | Mais claro |
 | `computeparticles` | Ponto segue o analógico esquerdo | | |
 | `foundation` | Cor do quadrado | | |
 
@@ -116,6 +117,7 @@ Diferenças médias medidas no PS5 em 4K, de 0 a 255:
 | `computeparticles` | 0,03 |
 | `shadowmapping` | 0,11 |
 | `indirectdraw`, `texturemipmapgen` | 0,12 |
+| `pbrtexture` | 0,14 |
 | `instancing` | 0,15 |
 | `deferred` | 0,18 |
 
