@@ -132,14 +132,18 @@ move. `large` desenha em 4K.
 
 ## Gerar o título
 
-Precisa de um checkout do PS5_Vulkan já compilado, com o RADV de produção. O de depuração
-também serve, mas compila os shaders bem mais devagar:
+Um comando baixa as revisões certas do SDK, do RADV e do PS5_Vulkan, compila tudo e monta o
+`.zip`. Ele roda no Debian 13, com os pacotes de `tools/title-packages.txt`, o LLVM 19 na
+frente do `PATH` e o rustup:
 
 ```bash
-# no PS5_Vulkan
-PS5_MESA_REVISION=1ba9874f478657ccf6da72ce55f0260164cc0bd0 tools/build-radv.sh release
+bash tools/build-title.sh trabalho saida
+```
 
-# nesta pasta
+`trabalho` guarda o driver compilado, então as próximas vezes são rápidas. Para ligar só o
+título a um PS5_Vulkan que você já compilou:
+
+```bash
 python tools/assets.py
 bash tools/check.sh release saida
 bash tools/link-title.sh saida/libsamples_ps5.a ../../PS5_Vulkan \
@@ -149,6 +153,15 @@ bash tools/link-title.sh saida/libsamples_ps5.a ../../PS5_Vulkan \
 As revisões usadas na versão publicada estão em [NOTICE.md](NOTICE.md).
 
 Copie `saida/PPSA99230` para `/data/homebrew` no console.
+
+## Publicar uma versão
+
+1. Em uma branch `release/`, mude a versão em `Cargo.toml`, `Cargo.lock`,
+   `sce_sys/param.json` (`contentVersion`) e `NOTICE.md`, e escreva as notas em
+   `docs/releases/<versão>.md`.
+2. Depois do merge na `main`, crie nela a tag `rust-v<versão>`. O GitHub compila o título e
+   prepara a versão como **rascunho**.
+3. Teste no console o `.zip` do rascunho e só então publique.
 
 ## Execução de teste no console
 

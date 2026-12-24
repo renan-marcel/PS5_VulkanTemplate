@@ -1,0 +1,86 @@
+# Build the Rust title and, for a tag rust-v*, prepare its release as a draft.
+# The owner tries the draft's zip on the console and then publishes it.
+name: Rust release
+
+on:
+  push:
+    tags: ["rust-v*"]
+  pull_request:
+    paths:
+      - .github/workflows/rust-release.yml
+      - rust/tools/build-title.sh
+      - rust/tools/link-title.sh
+      - rust/tools/title-packages.txt
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    # Debian 13, the system that built version 1.0.0.
+    container: rust:1.91-slim-trixie@sha256:f75071363e7f4771769d4cf81b1b7b290e607f4d4459e8731f6abdcee9982dc8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The checkout and the cache need these.
+      - name: Install git
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends git ca-certificates zstd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the tag and the notes
+        if: github.ref_type == 'tag'
+        run: |
+          version=${GITHUB_REF_NAME#rust-v}
+          grep -qx "version = \"$version\"" rust/Cargo.toml
+          test -s "rust/docs/releases/$version.md"
+      - name: Install the compilers
+        run: |
+          xargs apt-get install -y --no-install-recommends < rust/tools/title-packages.txt
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
+      # The driver takes the longest. The scripts check every download's hash.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            work/PS5_Vulkan/.deps/native/radv-release
+            build/ps5/downloads
+          key: title-${{ hashFiles('rust/tools/build-title.sh', 'rust/tools/title-packages.txt', 'rust/tools/assets.py', 'rust/tools/sounds.sha256', 'ps5/assets.json') }}
+      - run: bash rust/tools/build-title.sh work out
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: title
+          path: |
+            out/*.zip
+            out/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: title
+          path: out
+      - name: Prepare the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd out && sha256sum -c SHA256SUMS)
+          version=${GITHUB_REF_NAME#rust-v}
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
+            --title "Vulkan Rust Samples $version" \
+            --notes-file "rust/docs/releases/$version.md" out/*.zip out/SHA256SUMS
