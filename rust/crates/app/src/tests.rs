@@ -88,6 +88,7 @@ impl Platform for Desk {
         let file = match path.rsplit_once('.')?.1 {
             "gltf" => match &self.model {
                 Some(text) => text.as_bytes(),
+                None if path.contains("robot") => include_bytes!("../fixtures/arm.gltf"),
                 None => include_bytes!("../fixtures/small.gltf"),
             },
             "bin" if path.contains("font") => include_bytes!("../fixtures/font.bin"),

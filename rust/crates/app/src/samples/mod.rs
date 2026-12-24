@@ -10,6 +10,7 @@ mod descriptorindexing;
 mod dynamicrendering;
 mod foundation;
 mod gltfloading;
+pub mod gltfskinning;
 mod imgui;
 mod indirectdraw;
 mod instancing;
@@ -95,6 +96,7 @@ pub const ALL: &[Entry] = &[
     pbrtexture::ENTRY,
     parallaxmapping::ENTRY,
     planarreflections::ENTRY,
+    gltfskinning::ENTRY,
     ssao::ENTRY,
     shadowmappingcascade::ENTRY,
     dynamicrendering::ENTRY,
@@ -133,6 +135,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "gltfskinning" => gltfskinning::VARIANTS,
         "ssao" => ssao::VARIANTS,
         "shadowmappingcascade" => shadowmappingcascade::VARIANTS,
         "planarreflections" => planarreflections::VARIANTS,

@@ -4,9 +4,12 @@
 use crate::{Error, Platform, Result};
 use alloc::{format, string::String, vec, vec::Vec};
 use glam::{Mat3, Mat4, Quat, Vec3, Vec4};
-use serde::Deserialize;
+use serde::{Deserialize, de::IgnoredAny};
 use zune_png::PngDecoder;
 use zune_png::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
+
+mod rig;
+pub use rig::{Bones, Pose, Rig, moved};
 
 /// Position, normal, texture coordinates, color and tangent. The color
 /// includes the one of the material.
@@ -47,6 +50,9 @@ pub struct Model {
     pub indices: Vec<u32>,
     pub parts: Vec<Part>,
     pub pictures: Vec<Picture>,
+    /// The joints of each vertex, if the scene has a skin.
+    pub bones: Vec<Bones>,
+    pub rig: Option<Rig>,
 }
 
 #[derive(Deserialize)]
@@ -66,6 +72,10 @@ struct Gltf {
     textures: Vec<Texture>,
     #[serde(default)]
     images: Vec<Source>,
+    #[serde(default)]
+    skins: Vec<rig::Skin>,
+    #[serde(default)]
+    animations: Vec<rig::Animation>,
 }
 
 #[derive(Deserialize)]
@@ -77,6 +87,7 @@ struct Scene {
 #[derive(Deserialize)]
 struct Node {
     mesh: Option<usize>,
+    skin: Option<usize>,
     #[serde(default)]
     children: Vec<usize>,
     matrix: Option<[f32; 16]>,
@@ -123,6 +134,12 @@ struct Attributes {
     color: Option<usize>,
     #[serde(rename = "TANGENT")]
     tangent: Option<usize>,
+    #[serde(rename = "JOINTS_0")]
+    joints: Option<usize>,
+    #[serde(rename = "WEIGHTS_0")]
+    weights: Option<usize>,
+    #[serde(rename = "JOINTS_1")]
+    more_joints: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -135,6 +152,7 @@ struct Accessor {
     count: usize,
     #[serde(rename = "type")]
     kind: String,
+    sparse: Option<IgnoredAny>,
 }
 
 #[derive(Deserialize)]
@@ -192,6 +210,8 @@ struct Reader<'a> {
     known: Vec<Option<usize>>,
     folder: &'a str,
     platform: &'a dyn Platform,
+    /// The skin of the meshes read so far.
+    skin: Option<usize>,
 }
 
 impl Reader<'_> {
@@ -215,6 +235,9 @@ impl Reader<'_> {
         mut each: impl FnMut(&[u8]),
     ) -> Result<()> {
         let short = Error::Data("glTF buffer is too short");
+        if accessor.sparse.is_some() {
+            return Err(Error::Data("sparse glTF accessor"));
+        }
         let view = at(&self.gltf.buffer_views, accessor.buffer_view)?;
         let buffer = at(&self.buffers, view.buffer)?;
         let end = view.byte_offset.checked_add(view.byte_length);
@@ -222,6 +245,9 @@ impl Reader<'_> {
             return Err(short);
         };
         let stride = view.byte_stride.unwrap_or(size);
+        if view.byte_stride.is_some() && (stride < size || !stride.is_multiple_of(4)) {
+            return Err(Error::Data("glTF buffer stride"));
+        }
         for i in 0..accessor.count {
             let start = i
                 .checked_mul(stride)
@@ -238,8 +264,10 @@ impl Reader<'_> {
     fn floats<const N: usize>(&self, index: usize) -> Result<Vec<[f32; N]>> {
         let accessor = at(&self.gltf.accessors, index)?;
         let kind = match N {
+            1 => "SCALAR",
             2 => "VEC2",
             3 => "VEC3",
+            16 => "MAT4",
             _ => "VEC4",
         };
         if accessor.component_type != FLOAT || accessor.kind != kind {
@@ -306,7 +334,7 @@ impl Reader<'_> {
         Ok(Some(index))
     }
 
-    fn primitive(&mut self, primitive: &Primitive, place: Mat4) -> Result<()> {
+    fn primitive(&mut self, primitive: &Primitive, place: Mat4, skin: Option<usize>) -> Result<()> {
         if primitive.mode.is_some_and(|mode| mode != TRIANGLES) {
             return Err(Error::Data("glTF primitive"));
         }
@@ -352,6 +380,10 @@ impl Reader<'_> {
                 }
             }
         }
+        if let Some(skin) = skin {
+            let bones = self.bones(&primitive.attributes, skin, count)?;
+            self.model.bones.extend(bones);
+        }
         let model = &mut self.model;
         let base = model.vertices.len() as u32;
         model.parts.push(Part {
@@ -381,8 +413,15 @@ impl Reader<'_> {
             self.node(child, place, depth + 1)?;
         }
         if let Some(mesh) = node.mesh {
+            // The joints place such a mesh, and its own node does not count.
+            let place = node.skin.map_or(place, |_| Mat4::IDENTITY);
+            if let Some(skin) = node.skin
+                && self.skin.replace(skin).is_some_and(|other| other != skin)
+            {
+                return Err(Error::Data("glTF scene with two skins"));
+            }
             for primitive in &at(&gltf.meshes, mesh)?.primitives {
-                self.primitive(primitive, place)?;
+                self.primitive(primitive, place, node.skin)?;
             }
         }
         Ok(())
@@ -456,7 +495,10 @@ impl Model {
                 indices: Vec::new(),
                 parts: Vec::new(),
                 pictures: Vec::new(),
+                bones: Vec::new(),
+                rig: None,
             },
+            skin: None,
             known: vec![None; gltf.images.len()],
             folder: path.rsplit_once('/').map_or(".", |(folder, _)| folder),
             platform,
@@ -470,6 +512,12 @@ impl Model {
         }
         if reader.model.indices.is_empty() {
             return Err(Error::Data("empty glTF scene"));
+        }
+        if let Some(skin) = reader.skin {
+            if reader.model.bones.len() != reader.model.vertices.len() {
+                return Err(Error::Data("glTF mesh without a skin"));
+            }
+            reader.model.rig = Some(reader.rig(skin)?);
         }
         Ok(reader.model)
     }
@@ -532,11 +580,11 @@ pub fn floats(matrices: &[Mat4], vectors: &[Vec4]) -> Vec<f32> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::tests::Desk;
 
-    const SMALL: &str = include_str!("../fixtures/small.gltf");
+    pub const SMALL: &str = include_str!("../fixtures/small.gltf");
 
     fn read(text: &str) -> Result<Model> {
         Model::read(&Desk::with(text), "models/small.gltf")

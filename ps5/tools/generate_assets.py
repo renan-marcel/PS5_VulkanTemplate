@@ -822,11 +822,269 @@ def gen_lantern(out, download):
     return folder
 
 
+# ------------------------------------------------------------------ the robot
+
+# Name, parent and place of each joint, 1.86 tall and looking along +Z. Its left is +X.
+ROBOT_JOINTS = [("hips", None, (0, 0.95, 0)), ("spine", "hips", (0, 1.08, 0)), ("chest", "spine", (0, 1.26, 0)),
+                ("neck", "chest", (0, 1.50, 0)), ("head", "neck", (0, 1.60, 0))]
+for _side, _x in (("l", 1), ("r", -1)):
+    ROBOT_JOINTS += [(f"arm_{_side}", "chest", (_x * 0.25, 1.42, 0)), (f"elbow_{_side}", f"arm_{_side}", (_x * 0.27, 1.14, 0)),
+                     (f"wrist_{_side}", f"elbow_{_side}", (_x * 0.28, 0.87, 0)), (f"leg_{_side}", "hips", (_x * 0.10, 0.90, 0)),
+                     (f"knee_{_side}", f"leg_{_side}", (_x * 0.105, 0.50, 0)), (f"ankle_{_side}", f"knee_{_side}", (_x * 0.11, 0.10, 0)),
+                     (f"toe_{_side}", f"ankle_{_side}", (_x * 0.11, 0.045, 0.10))]
+ROBOT_NUMBER = {name: i for i, (name, _, _) in enumerate(ROBOT_JOINTS)}
+ROBOT_PLACE = {name: np.array(place, np.float64) for name, _, place in ROBOT_JOINTS}
+ROBOT_PARENT = {name: parent for name, parent, _ in ROBOT_JOINTS}
+
+
+def smooth_step(low, high, x):
+    t = np.clip((x - low) / (high - low), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def rounded(center, half, joint, power=0.6, rings=20, segments=32):
+    """A ball (power 1) or a box with soft edges (less), which one joint moves."""
+    v, u = np.meshgrid(np.linspace(0, math.pi, rings + 1), np.linspace(0, 2 * math.pi, segments + 1), indexing="ij")
+    parts = np.stack([np.sin(v) * np.cos(u), np.cos(v), np.sin(v) * np.sin(u)], -1).reshape(-1, 3)
+    # A superellipsoid, and the slope of its surface
+    ring, turn = v.reshape(-1), u.reshape(-1)
+    bend = lambda x, p: np.sign(x) * np.abs(x) ** p
+    unit = np.stack([bend(np.sin(ring), power) * bend(np.cos(turn), power), bend(np.cos(ring), power),
+                     bend(np.sin(ring), power) * bend(np.sin(turn), power)], -1)
+    slope = np.stack([bend(np.sin(ring), 2 - power) * bend(np.cos(turn), 2 - power), bend(np.cos(ring), 2 - power),
+                      bend(np.sin(ring), 2 - power) * bend(np.sin(turn), 2 - power)], -1) / np.array(half)
+    flat = np.linalg.norm(slope, axis=1) < 1e-9
+    slope[flat] = parts[flat]
+    nrm = slope / np.linalg.norm(slope, axis=1, keepdims=True)
+    weights = np.zeros((len(unit), len(ROBOT_JOINTS)))
+    weights[:, ROBOT_NUMBER[joint]] = 1
+    return unit * np.array(half) + np.array(center), nrm, grid_indices(rings, segments, flip=True), weights
+
+
+def hose(names, radius, ribs, rings=120, segments=26, soft=0.07, last=None):
+    """A ribbed tube through joints one below the other, or one above the other. It bends smoothly at each."""
+    places = [ROBOT_PLACE[n] for n in names] + ([np.array(last, np.float64)] if last else [])
+    high = np.array([p[1] for p in places])
+    if high[0] > high[-1]:
+        names, places, high = names[::-1] if not last else names, places[::-1], high[::-1]
+    y = np.linspace(high[0], high[-1], rings + 1)
+    center = np.stack([np.interp(y, high, [p[a] for p in places]) for a in (0, 2)], -1)
+    wave = 2 * math.pi * ribs / (high[-1] - high[0])
+    size = radius * (1 + 0.09 * np.cos((y - high[0]) * wave))
+    slope = -radius * 0.09 * wave * np.sin((y - high[0]) * wave)
+    turn = np.linspace(0, 2 * math.pi, segments + 1)
+    round_ = np.stack([np.cos(turn), np.zeros_like(turn), np.sin(turn)], -1)
+    pos = round_[None] * size[:, None, None]
+    pos[..., 1] += y[:, None]; pos[..., 0] += center[:, None, 0]; pos[..., 2] += center[:, None, 1]
+    nrm = np.broadcast_to(round_[None], pos.shape).copy()
+    nrm[..., 1] = -slope[:, None]
+    nrm /= np.linalg.norm(nrm, axis=2, keepdims=True)
+    # Joints that point down move what is below them, the others what is above
+    order = sorted(names, key=lambda n: ROBOT_PLACE[n][1])
+    down = ROBOT_PARENT[order[0]] == order[1]
+    chain = order[::-1] if down else order
+    weights = np.zeros((rings + 1, len(ROBOT_JOINTS)))
+    weights[:, ROBOT_NUMBER[chain[0]]] = 1
+    for joint in chain[1:]:
+        at = ROBOT_PLACE[joint][1]
+        moved = smooth_step(at - soft, at + soft, y)
+        moved = 1 - moved if down else moved
+        weights *= (1 - moved)[:, None]
+        weights[:, ROBOT_NUMBER[joint]] += moved
+    weights = np.repeat(weights, segments + 1, axis=0)
+    return pos.reshape(-1, 3), nrm.reshape(-1, 3), grid_indices(rings, segments, flip=True), weights
+
+
+def robot_parts():
+    """Material, color, and the pieces with it."""
+    shell = [rounded((0, 1.335, 0.005), (0.185, 0.15, 0.125), "chest"), rounded((0, 0.95, 0), (0.145, 0.085, 0.105), "hips"),
+             rounded((0, 1.725, 0), (0.135, 0.125, 0.135), "head", 0.55)]
+    rubber = [hose(["hips", "spine", "chest", "neck", "head"], 0.062, 14, last=(0, 1.66, 0), soft=0.05)]
+    accent = [rounded((0, 1.37, 0.118), (0.055, 0.055, 0.022), "chest", 0.9), rounded((0, 1.875, 0), (0.012, 0.05, 0.012), "head", 1.0),
+              rounded((0, 1.935, 0), (0.026, 0.026, 0.026), "head", 1.0)]
+    dark = [rounded((0, 1.735, 0.066), (0.108, 0.062, 0.086), "head", 0.6)]
+    light = [rounded((x, 1.745, 0.147), (0.021, 0.026, 0.012), "head", 0.9, 12, 20) for x in (0.045, -0.045)]
+    for side, x in (("l", 1), ("r", -1)):
+        rubber += [hose([f"arm_{side}", f"elbow_{side}", f"wrist_{side}"], 0.036, 16), hose([f"leg_{side}", f"knee_{side}", f"ankle_{side}"], 0.046, 20)]
+        shell += [rounded((x * 0.261, 1.28, 0), (0.056, 0.105, 0.06), f"arm_{side}", 0.7),
+                  rounded((x * 0.276, 1.00, 0), (0.05, 0.10, 0.054), f"elbow_{side}", 0.7),
+                  rounded((x * 0.103, 0.70, 0), (0.074, 0.145, 0.08), f"leg_{side}", 0.7),
+                  rounded((x * 0.108, 0.30, 0), (0.064, 0.145, 0.07), f"knee_{side}", 0.7),
+                  rounded((x * 0.11, 0.045, 0.02), (0.062, 0.045, 0.095), f"ankle_{side}")]
+        accent += [rounded((x * 0.25, 1.42, 0), (0.074, 0.074, 0.074), f"arm_{side}", 1.0),
+                   rounded((x * 0.105, 0.50, 0.048), (0.045, 0.05, 0.03), f"knee_{side}", 0.8),
+                   rounded((x * 0.142, 1.725, 0), (0.022, 0.045, 0.045), "head", 0.9),
+                   rounded((x * 0.11, 0.036, 0.135), (0.06, 0.036, 0.055), f"toe_{side}")]
+        dark += [rounded((x * 0.283, 0.815, 0.008), (0.032, 0.055, 0.045), f"wrist_{side}", 0.7)]
+    return [("shell", COLORS["white"], shell), ("rubber", (0.10, 0.11, 0.13, 1), rubber), ("accent", COLORS["orange"], accent),
+            ("dark", (0.05, 0.06, 0.08, 1), dark), ("light", (0.35, 0.95, 1.0, 1), light)]
+
+
+def quaternion(turns):
+    """From angles around X, then Y, then Z."""
+    x, y, z = (np.array([math.sin(a / 2) * (axis == i) for i in range(3)] + [math.cos(a / 2)]) for axis, a in enumerate(turns))
+
+    def times(a, b):
+        return np.concatenate([a[3] * b[:3] + b[3] * a[:3] + np.cross(a[:3], b[:3]), [a[3] * b[3] - a[:3] @ b[:3]]])
+    return times(z, times(y, x))
+
+
+def turned(q, v):
+    return v + 2 * np.cross(q[:3], np.cross(q[:3], v) + q[3] * v)
+
+
+def robot_lowest(turns):
+    """Height of the lowest sole when the hips are at zero."""
+    turn, place, low = {}, {}, math.inf
+    for name, parent, _ in ROBOT_JOINTS:
+        q = quaternion(turns.get(name, (0, 0, 0)))
+        if parent is None:
+            turn[name], place[name] = q, np.zeros(3)
+            continue
+        place[name] = place[parent] + turned(turn[parent], ROBOT_PLACE[name] - ROBOT_PLACE[parent])
+        a, b = turn[parent], q
+        turn[name] = np.concatenate([a[3] * b[:3] + b[3] * a[:3] + np.cross(a[:3], b[:3]), [a[3] * b[3] - a[:3] @ b[:3]]])
+        soles = {"ankle": (-0.06, 0.08), "toe": (-0.03, 0.08)}.get(name[:-2], ())
+        for z in soles:
+            sole = np.array([0, -ROBOT_PLACE[name][1], z])
+            low = min(low, (place[name] + turned(turn[name], sole))[1])
+    return low
+
+
+def gait(t, stride, lean, lift, elbow, swing):
+    """The angles of a step, which repeats after t = 1."""
+    turns = {"spine": (lean, 0, 0)}
+    for side, ahead in (("l", 0.0), ("r", 0.5)):
+        phase = 2 * math.pi * (t + ahead)
+        leg = stride[0] * math.cos(phase) + stride[1]
+        knee = lift[0] + lift[1] * max(0.0, -math.sin(phase + 0.25)) ** 1.5
+        turns[f"leg_{side}"] = (-leg, 0, 0)
+        turns[f"knee_{side}"] = (knee, 0, 0)
+        turns[f"ankle_{side}"] = (0.75 * (leg - knee), 0, 0)
+        turns[f"toe_{side}"] = (-0.45 * max(0.0, math.sin(phase - 1.9)) ** 2, 0, 0)
+        outside = 0.09 if side == "l" else -0.09
+        turns[f"arm_{side}"] = (swing * math.cos(phase), 0, outside)
+        turns[f"elbow_{side}"] = (elbow - 0.3 * swing * (1 - math.cos(phase)) / 2, 0, 0)
+    twist = 0.16 * stride[0] * math.cos(2 * math.pi * t)
+    turns["hips"], turns["chest"], turns["head"] = (0, -twist, 0), (0, 2.2 * twist, 0), (-lean * 0.8, -1.2 * twist, 0)
+    return turns
+
+
+def robot_idle(t):
+    slow, fast = math.sin(2 * math.pi * t), math.sin(4 * math.pi * t)
+    turns = {"spine": (0.02 + 0.015 * fast, 0, 0.025 * slow), "hips": (0, 0, -0.02 * slow), "leg_l": (0, 0, 0.02 * slow), "leg_r": (0, 0, 0.02 * slow),
+             "head": (0.05 * fast, 0.55 * math.sin(2 * math.pi * t) ** 3, 0.06 * slow)}
+    for side, x in (("l", 1), ("r", -1)):
+        turns[f"arm_{side}"] = (0.05 + 0.04 * fast, 0, x * (0.12 + 0.02 * fast))
+        turns[f"elbow_{side}"] = (-0.28 - 0.05 * fast, 0, 0)
+    return turns, 0.0, 1 + 0.018 * (1 + fast)
+
+
+def robot_jump(t):
+    down = np.interp(t, [0, 0.22, 0.32, 0.62, 0.72, 1], [0, 1, 0, 0, 0.8, 0])
+    down = down * down * (3 - 2 * down)
+    fly = np.clip((t - 0.32) / 0.30, 0, 1)
+    air = 4 * fly * (1 - fly)
+    arms = np.interp(t, [0, 0.2, 0.36, 0.6, 0.76, 1], [0, 0.9, -2.5, -1.6, 0.3, 0])
+    turns = {"spine": (0.35 * down, 0, 0), "chest": (0.2 * down, 0, 0), "head": (-0.4 * down, 0, 0)}
+    for side, x in (("l", 1), ("r", -1)):
+        leg = 0.95 * down + 0.35 * air
+        turns[f"leg_{side}"] = (-leg, 0, 0)
+        turns[f"knee_{side}"] = (1.8 * down + 0.75 * air, 0, 0)
+        turns[f"ankle_{side}"] = (-0.85 * down + 0.45 * air, 0, 0)
+        turns[f"arm_{side}"] = (arms, 0, x * 0.14)
+        turns[f"elbow_{side}"] = (-0.35 - 0.5 * down, 0, 0)
+    return turns, 0.55 * air, 1.0
+
+
+ROBOT_CLIPS = [("idle", 4.0, 60, robot_idle),
+               ("walk", 1.0, 30, lambda t: (gait(t, (0.42, 0.04), 0.04, (0.10, 0.95), -0.25, 0.40), 0.0, 1.0)),
+               ("run", 0.66, 24, lambda t: (gait(t, (0.72, 0.16), 0.22, (0.30, 1.35), -1.45, 0.80), 0.07 * abs(math.sin(2 * math.pi * t)), 1.0)),
+               ("jump", 1.8, 54, robot_jump)]
+
+
+def gen_robot(out, _):
+    """A robot with 19 joints, four clips and up to four weights for each vertex."""
+    blob, views, accessors = bytearray(), [], []
+
+    def add(array, kind, target=None, limits=False):
+        array = np.ascontiguousarray(array)
+        blob.extend(b"\0" * (-len(blob) % 4))
+        view = {"buffer": 0, "byteOffset": len(blob), "byteLength": array.nbytes}
+        views.append(dict(view, target=target) if target else view)
+        blob.extend(array.tobytes())
+        codes = {"uint8": 5121, "uint32": 5125, "float32": 5126}
+        accessor = {"bufferView": len(views) - 1, "componentType": codes[array.dtype.name], "count": len(array), "type": kind}
+        if limits:
+            flat = array.reshape(len(array), -1)
+            accessor.update(min=[float(v) for v in flat.min(0)], max=[float(v) for v in flat.max(0)])
+        accessors.append(accessor)
+        return len(accessors) - 1
+
+    materials, primitives = [], []
+    for name, color, pieces in robot_parts():
+        base, places, normals, indices, weights = 0, [], [], [], []
+        for pos, nrm, idx, weight in pieces:
+            places.append(pos); normals.append(nrm); indices.append(idx + base); weights.append(weight)
+            base += len(pos)
+        weights = np.concatenate(weights)
+        joints = np.argsort(-weights, axis=1, kind="stable")[:, :4]
+        weights = np.take_along_axis(weights, joints, axis=1)
+        weights /= weights.sum(axis=1, keepdims=True)
+        joints[weights == 0] = 0
+        attributes = {"POSITION": add(np.concatenate(places).astype(np.float32), "VEC3", 34962, True),
+                      "NORMAL": add(np.concatenate(normals).astype(np.float32), "VEC3", 34962),
+                      "JOINTS_0": add(joints.astype(np.uint8), "VEC4", 34962), "WEIGHTS_0": add(weights.astype(np.float32), "VEC4", 34962)}
+        primitives.append({"attributes": attributes, "indices": add(np.concatenate(indices).astype(np.uint32), "SCALAR", 34963), "material": len(materials)})
+        materials.append({"name": name, "pbrMetallicRoughness": {"baseColorFactor": [float(c) for c in color], "metallicFactor": 0.0, "roughnessFactor": 0.6}})
+
+    nodes = []
+    for name, parent, _ in ROBOT_JOINTS:
+        place = ROBOT_PLACE[name] - (ROBOT_PLACE[parent] if parent else 0)
+        node = {"name": name, "translation": [round(float(v), 6) for v in place]}
+        children = [ROBOT_NUMBER[n] for n, p, _ in ROBOT_JOINTS if p == name]
+        nodes.append(dict(node, children=children) if children else node)
+    # Column by column, as glTF wants
+    binds = np.tile(np.eye(4), (len(nodes), 1, 1))
+    binds[:, 3, :3] = [-ROBOT_PLACE[name] for name, _, _ in ROBOT_JOINTS]
+    nodes.append({"name": "robot", "mesh": 0, "skin": 0})
+    skin = {"inverseBindMatrices": add(binds.astype(np.float32).reshape(-1, 16), "MAT4"), "joints": list(range(len(ROBOT_JOINTS))), "skeleton": 0}
+
+    animations = []
+    for clip, seconds, steps, pose in ROBOT_CLIPS:
+        times = add((np.arange(steps + 1) / steps * seconds).astype(np.float32), "SCALAR", limits=True)
+        frames = [pose(i / steps) for i in range(steps)]
+        frames.append(frames[0])
+        channels, samplers = [], []
+
+        def track(joint, path, values, kind):
+            channels.append({"sampler": len(samplers), "target": {"node": ROBOT_NUMBER[joint], "path": path}})
+            samplers.append({"input": times, "output": add(np.array(values, np.float32), kind), "interpolation": "LINEAR"})
+        for joint, _, _ in ROBOT_JOINTS:
+            if any(any(turns.get(joint, ())) for turns, _, _ in frames):
+                track(joint, "rotation", [quaternion(turns.get(joint, (0, 0, 0))) for turns, _, _ in frames], "VEC4")
+        # The lowest sole touches the ground, unless the robot flies
+        track("hips", "translation", [(0, up - robot_lowest(turns), 0) for turns, up, _ in frames], "VEC3")
+        if any(scale != 1 for _, _, scale in frames):
+            track("chest", "scale", [(1, 1, scale) for _, _, scale in frames], "VEC3")
+        animations.append({"name": clip, "channels": channels, "samplers": samplers})
+
+    gltf = {"asset": {"version": "2.0", "generator": "PS5 Vulkan Template, ps5/tools/generate_assets.py"},
+            "scene": 0, "scenes": [{"nodes": [0, len(nodes) - 1]}], "nodes": nodes, "skins": [skin], "animations": animations,
+            "meshes": [{"name": "robot", "primitives": primitives}], "materials": materials, "accessors": accessors,
+            "bufferViews": views, "buffers": [{"uri": "robot.bin", "byteLength": len(blob)}]}
+    path = out / "models/ps5/robot.gltf"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.with_suffix(".bin").write_bytes(bytes(blob))
+    path.write_text(json.dumps(gltf, indent=1) + "\n")
+    return path
+
+
 GENERATORS = {
     "cube": gen_cube, "tunnel": gen_tunnel, "shadow_scenes": gen_shadow_scenes, "imgui_scene": gen_imgui_scene,
     "instancing": gen_instancing, "indirectdraw": gen_indirectdraw, "deferred_floor": gen_deferred_floor,
     "metal_plate": gen_metal_plate, "particles": gen_particles, "space_cubemap": gen_space_cubemap,
-    "hdri_cube": gen_hdri_cube, "pbr_camera": gen_pbr_camera, "lantern": gen_lantern,
+    "hdri_cube": gen_hdri_cube, "pbr_camera": gen_pbr_camera, "lantern": gen_lantern, "robot": gen_robot,
 }
 
 # The downloads (URL, SHA-256): CC0, Poly Haven and Khronos (ps5/assets.json)

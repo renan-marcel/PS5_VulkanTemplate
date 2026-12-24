@@ -4,9 +4,13 @@
 use crate::{
     Context, Error, Result,
     gpu::{self, shader},
+    model::moved,
     run::WAIT_NS,
+    samples::gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
 };
 use alloc::{format, vec, vec::Vec};
+use core::f32::consts::FRAC_PI_2;
+use glam::Quat;
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, ImagePart, Pipeline,
     PipelineLayout, Role, Slot, Stage, ash, levels, vk,
@@ -17,6 +21,7 @@ type Check = fn(&Context<'_>) -> Result<()>;
 const ALL: &[(&str, Check)] = &[
     ("storage images", storage_images),
     ("image parts", image_parts),
+    ("skins", skins),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
@@ -321,6 +326,74 @@ fn image_parts(context: &Context<'_>) -> Result<()> {
             );
             let width = part.extent().width;
             compare(context, &what, &words(seen)?, width, color(*seed))?;
+        }
+    }
+    Ok(())
+}
+
+/// Move every vertex of the robot, and do the same on the CPU.
+fn skins(context: &Context<'_>) -> Result<()> {
+    let (model, rig) = gltfskinning::robot(context)?;
+    let bones: Vec<_> = model.bones.iter().map(|b| b.words()).collect();
+    let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+    let vertices = gpu::buffer(context, gpu::bytes(&model.vertices), usage)?;
+    let bones = gpu::buffer(context, gpu::bytes(&bones), usage)?;
+    let usage = vk::BufferUsageFlags::UNIFORM_BUFFER;
+    let joints = Buffer::with(context.device, &vec![0; UNIFORM], usage)?;
+    let count = model.vertices.len() as u32;
+    let size = |width| vk::Extent2D { width, height: 1 };
+    let seen = paper(context, size(count * 6))?;
+    let storage = vk::DescriptorType::STORAGE_BUFFER;
+    let resources = [
+        (
+            vk::DescriptorType::UNIFORM_BUFFER,
+            Binding::Uniform(&joints),
+        ),
+        (storage, Binding::Storage(&vertices)),
+        (storage, Binding::Storage(&bones)),
+        (storage, Binding::Storage(&seen)),
+    ];
+    let skin = Work::new(context, shader!("rust/checks/skin.comp.spv"), &resources)?;
+
+    // At rest, with an elbow and the other knee at a right angle, and in the
+    // middle of every movement.
+    let mut bent = rig.rest();
+    for joint in [6, 16] {
+        if let Some(pose) = bent.get_mut(joint) {
+            pose.turn = Quat::from_rotation_x(FRAC_PI_2);
+        }
+    }
+    let mut poses = vec![rig.rest(), bent];
+    for (at, clip) in rig.clips.iter().enumerate() {
+        poses.extend([0.13, 0.4, 0.77].map(|part| rig.pose(at, clip.length * part)));
+    }
+    for (at, pose) in poses.iter().enumerate() {
+        let palette = rig.palette(pose);
+        let values: Vec<_> = palette.iter().map(|m| m.to_cols_array()).collect();
+        // Each run ends before the next one starts.
+        unsafe {
+            joints.write(BEFORE_JOINTS * 4, gpu::bytes(&values))?;
+            context.device.run(WAIT_NS, |api, commands| {
+                skin.record(api, commands, count, size(count));
+                show(api, commands);
+            })
+        }?;
+        let found = words(&seen)?;
+        let mut most = 0.0_f32;
+        let all = found.chunks_exact(6).zip(&model.vertices);
+        for ((found, vertex), bones) in all.zip(&model.bones) {
+            let (place, normal) = moved(vertex, bones, &palette);
+            let expected = place.to_array().into_iter().chain(normal.to_array());
+            for (&found, expected) in found.iter().zip(expected) {
+                let away = (f32::from_bits(found) - expected).abs();
+                // Not a number is wrong too.
+                most = most.max(if away.is_nan() { f32::INFINITY } else { away });
+            }
+        }
+        if most > 1e-5 {
+            let what = format_args!("pose {at}: a vertex is {most} away");
+            context.platform.log(what);
+            return Err(Error::Data("what the GPU wrote"));
         }
     }
     Ok(())
