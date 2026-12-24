@@ -64,6 +64,8 @@ pub struct Look<'a> {
     pub records: Option<Records<'a>>,
     pub shape: vk::PrimitiveTopology,
     pub mode: vk::PolygonMode,
+    /// Corners of each patch, for tessellation.
+    pub points: u32,
     pub cull: vk::CullModeFlags,
     /// Whether what came before can hide it.
     pub hidden: bool,
@@ -87,6 +89,7 @@ impl Look<'_> {
         records: None,
         shape: vk::PrimitiveTopology::TRIANGLE_LIST,
         mode: vk::PolygonMode::FILL,
+        points: 0,
         cull: vk::CullModeFlags::NONE,
         hidden: true,
         hides: true,
@@ -145,6 +148,8 @@ impl Look<'_> {
             .vertex_binding_descriptions(&bindings)
             .vertex_attribute_descriptions(&attributes);
         let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(self.shape);
+        let patches =
+            vk::PipelineTessellationStateCreateInfo::default().patch_control_points(self.points);
         let viewport = vk::PipelineViewportStateCreateInfo::default()
             .viewport_count(1)
             .scissor_count(1);
@@ -186,7 +191,7 @@ impl Look<'_> {
         let mut rendering = vk::PipelineRenderingCreateInfo::default()
             .color_attachment_formats(self.colors)
             .depth_attachment_format(self.depth);
-        let info = vk::GraphicsPipelineCreateInfo::default()
+        let mut info = vk::GraphicsPipelineCreateInfo::default()
             .vertex_input_state(&input)
             .input_assembly_state(&assembly)
             .viewport_state(&viewport)
@@ -196,6 +201,9 @@ impl Look<'_> {
             .color_blend_state(&blend)
             .dynamic_state(&dynamic)
             .push_next(&mut rendering);
+        if self.points > 0 {
+            info = info.tessellation_state(&patches);
+        }
         Ok(unsafe { Pipeline::graphics(layout, self.shaders, info) }?)
     }
 }
