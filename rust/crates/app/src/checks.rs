@@ -1,0 +1,246 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! What the GPU really does, compared with what the CPU expects. For the parts
+//! that have no picture. A test run with `check` runs all of them.
+use crate::{
+    Context, Error, Result,
+    gpu::{self, shader},
+    run::WAIT_NS,
+};
+use alloc::{format, vec, vec::Vec};
+use ps5_vulkan::{
+    Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, Pipeline, PipelineLayout,
+    Role, Slot, Stage, ash, vk,
+};
+
+type Check = fn(&Context<'_>) -> Result<()>;
+
+const ALL: &[(&str, Check)] = &[("storage images", storage_images)];
+
+/// Run every check. The log has one line for each, and the first one that fails
+/// ends the program.
+pub fn run(context: &Context<'_>) -> Result<()> {
+    for (name, check) in ALL {
+        match check(context) {
+            Ok(()) => context.platform.log(format_args!("check {name}: ok")),
+            Err(error) => {
+                context.platform.log(format_args!("check {name}: {error}"));
+                return Err(error);
+            }
+        }
+    }
+    Ok(())
+}
+
+const COMPUTE: vk::ShaderStageFlags = vk::ShaderStageFlags::COMPUTE;
+const CANVAS: vk::Format = vk::Format::R8G8B8A8_UNORM;
+
+/// A compute shader with one set of resources.
+struct Work {
+    set: DescriptorSet,
+    layout: PipelineLayout,
+    pipeline: Pipeline,
+}
+
+impl Work {
+    fn new(
+        context: &Context<'_>,
+        code: &[u32],
+        resources: &[(vk::DescriptorType, Binding<'_>)],
+    ) -> Result<Self> {
+        let slots: Vec<_> = (0..)
+            .zip(resources)
+            .map(|(binding, (kind, _))| Slot::new(binding, *kind, COMPUTE))
+            .collect();
+        let slots = DescriptorLayout::new(context.device, &slots)?;
+        let bindings: Vec<_> = resources.iter().map(|(_, binding)| *binding).collect();
+        let set = DescriptorSet::new(&slots, &bindings)?;
+        let words = vk::PushConstantRange::default()
+            .stage_flags(COMPUTE)
+            .size(4);
+        let layout = PipelineLayout::new(context.device, &[&slots], &[words])?;
+        // The checks' shaders have these resources and at most this constant.
+        let pipeline = unsafe { Pipeline::compute(&layout, &Stage::new(COMPUTE, code)) }?;
+        Ok(Self {
+            set,
+            layout,
+            pipeline,
+        })
+    }
+
+    /// Run it once for every pixel, in groups of 8x8.
+    ///
+    /// # Safety
+    /// The images must be in the layouts of their bindings.
+    unsafe fn record(
+        &self,
+        api: &ash::Device,
+        commands: vk::CommandBuffer,
+        word: u32,
+        size: vk::Extent2D,
+    ) {
+        let point = vk::PipelineBindPoint::COMPUTE;
+        let (layout, sets) = (self.layout.raw(), [self.set.raw()]);
+        unsafe {
+            api.cmd_bind_pipeline(commands, point, self.pipeline.raw());
+            api.cmd_bind_descriptor_sets(commands, point, layout, 0, &sets, &[]);
+            api.cmd_push_constants(commands, layout, COMPUTE, 0, &word.to_ne_bytes());
+            api.cmd_dispatch(commands, size.width.div_ceil(8), size.height.div_ceil(8), 1);
+        }
+    }
+}
+
+/// Let the CPU read what these stages wrote to buffers.
+unsafe fn show(api: &ash::Device, commands: vk::CommandBuffer) {
+    let shown = vk::MemoryBarrier::default()
+        .src_access_mask(vk::AccessFlags::SHADER_WRITE | vk::AccessFlags::TRANSFER_WRITE)
+        .dst_access_mask(vk::AccessFlags::HOST_READ);
+    unsafe {
+        api.cmd_pipeline_barrier(
+            commands,
+            vk::PipelineStageFlags::COMPUTE_SHADER | vk::PipelineStageFlags::TRANSFER,
+            vk::PipelineStageFlags::HOST,
+            vk::DependencyFlags::empty(),
+            &[shown],
+            &[],
+            &[],
+        );
+    }
+}
+
+/// Memory for one word per pixel, all wrong until something writes it.
+fn paper(context: &Context<'_>, size: vk::Extent2D) -> Result<Buffer> {
+    let words = vec![0xdead_beef_u32; (size.width * size.height) as usize];
+    let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_DST;
+    Ok(Buffer::with(context.device, gpu::bytes(&words), usage)?)
+}
+
+/// The words of a buffer that the GPU finished.
+fn words(buffer: &Buffer) -> Result<Vec<u32>> {
+    let mut bytes = vec![0; buffer.size()];
+    unsafe { buffer.read(0, &mut bytes) }?;
+    let words = bytes.chunks_exact(4);
+    Ok(words
+        .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        .collect())
+}
+
+/// Every pixel must be `color(x, y)`.
+fn compare(
+    context: &Context<'_>,
+    what: &str,
+    found: &[u32],
+    width: u32,
+    color: impl Fn(u32, u32) -> u32,
+) -> Result<()> {
+    let wrong = |(at, &word): (u32, &u32)| {
+        let (x, y) = (at % width, at / width);
+        (word != color(x, y)).then_some((x, y, word))
+    };
+    let mut wrong = (0..).zip(found).filter_map(wrong);
+    let Some((x, y, word)) = wrong.next() else {
+        return Ok(());
+    };
+    let (expected, more) = (color(x, y), wrong.count());
+    context.platform.log(format_args!(
+        "{what}: {word:#010x} at {x},{y} instead of {expected:#010x}, and {more} more"
+    ));
+    Err(Error::Data("what the GPU wrote"))
+}
+
+/// Paint two images in turn. Copies and shaders must find the same colors.
+fn storage_images(context: &Context<'_>) -> Result<()> {
+    let device = context.device;
+    let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
+    let exact = gpu::sampler(context, vk::Filter::NEAREST, edge, 1.0)?;
+    for (width, height) in [(256, 256), (257, 259)] {
+        let extent = vk::Extent2D { width, height };
+        let info = ImageInfo {
+            format: CANVAS,
+            extent,
+            levels: 1,
+            samples: vk::SampleCountFlags::TYPE_1,
+            usage: vk::ImageUsageFlags::STORAGE
+                | vk::ImageUsageFlags::SAMPLED
+                | vk::ImageUsageFlags::TRANSFER_SRC,
+            aspect: vk::ImageAspectFlags::COLOR,
+        };
+        // One for each frame in flight.
+        let mut slots = Vec::new();
+        for _ in 0..crate::SLOTS {
+            let image = Image::new(device, &info)?;
+            let (copied, seen) = (paper(context, extent)?, paper(context, extent)?);
+            let kind = vk::DescriptorType::STORAGE_IMAGE;
+            let resources = [(kind, Binding::StorageImage(&image))];
+            let paint = Work::new(context, shader!("rust/checks/paint.comp.spv"), &resources)?;
+            let resources = [
+                (
+                    vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                    Binding::Texture(&image, &exact),
+                ),
+                (vk::DescriptorType::STORAGE_BUFFER, Binding::Storage(&seen)),
+            ];
+            let look = Work::new(context, shader!("rust/checks/look.comp.spv"), &resources)?;
+            slots.push((image, copied, seen, paint, look));
+        }
+        let mut painted = [0; crate::SLOTS];
+        for seed in 1..=4 {
+            let slot = seed as usize % crate::SLOTS;
+            let (image, copied, _, paint, look) = &slots[slot];
+            let region = vk::BufferImageCopy::default()
+                .image_subresource(vk::ImageSubresourceLayers {
+                    aspect_mask: vk::ImageAspectFlags::COLOR,
+                    layer_count: 1,
+                    ..Default::default()
+                })
+                .image_extent(extent.into());
+            // Each run ends before the next one starts.
+            unsafe {
+                device.run(WAIT_NS, |api, commands| {
+                    image.change(api, commands, Role::NEW, Role::COMPUTE_STORAGE);
+                    paint.record(api, commands, seed * 40, extent);
+                    let (painted, read) = (Role::COMPUTE_STORAGE, Role::COMPUTE_TEXTURE);
+                    image.change(api, commands, painted, read);
+                    look.record(api, commands, 0, extent);
+                    image.change(api, commands, read, Role::COPY_SOURCE);
+                    let layout = Role::COPY_SOURCE.layout;
+                    let (from, to) = (image.raw(), copied.raw());
+                    api.cmd_copy_image_to_buffer(commands, from, layout, to, &[region]);
+                    show(api, commands);
+                })
+            }?;
+            painted[slot] = seed * 40;
+            // The other image must still have its own colors.
+            for ((_, copied, seen, ..), seed) in slots.iter().zip(painted) {
+                if seed == 0 {
+                    continue;
+                }
+                let color = |x: u32, y: u32| {
+                    (x & 255) | (y & 255) << 8 | (x >> 8 | (y >> 8) << 4) << 16 | seed << 24
+                };
+                for (how, buffer) in [("copied", copied), ("read", seen)] {
+                    let what = format!("{how} {width}x{height}");
+                    compare(context, &what, &words(buffer)?, width, color)?;
+                }
+            }
+        }
+    }
+    // The driver says which formats work, and the others are refused.
+    let format = vk::Format::R8G8B8A8_SRGB;
+    let can = device.format_features(format);
+    let can = can.contains(vk::FormatFeatureFlags::STORAGE_IMAGE);
+    let info = ImageInfo {
+        format,
+        extent: vk::Extent2D {
+            width: 8,
+            height: 8,
+        },
+        levels: 1,
+        samples: vk::SampleCountFlags::TYPE_1,
+        usage: vk::ImageUsageFlags::STORAGE,
+        aspect: vk::ImageAspectFlags::COLOR,
+    };
+    if Image::new(device, &info).is_ok() != can {
+        return Err(Error::Data("storage image of another format"));
+    }
+    Ok(())
+}
