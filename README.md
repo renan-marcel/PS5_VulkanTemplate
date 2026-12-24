@@ -222,8 +222,12 @@ through the capture card.
 program, a title of its own (PPSA99230, **Vulkan Rust Samples**) that installs beside
 Vulkan Template. It renders at 3840 x 2160 through the same RADV, with the kit's sounds,
 music, rumble and light bar, and its pictures are compared with the C++ samples'. Code
-in that folder is GPL-3.0-or-later. Ready to copy to the console:
-[Rust samples 1.0.0](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.0.0).
+in that folder is GPL-3.0-or-later.
+
+Both titles, ready to copy to the console, are in the
+[latest release](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/latest). The
+[project's page](https://renan-marcel.github.io/PS5_VulkanTemplate/) (in Portuguese)
+compares their pictures side by side.
 
 ## Quick start
 

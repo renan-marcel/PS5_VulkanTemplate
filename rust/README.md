@@ -130,18 +130,19 @@ da imagem do demo em C++ (`ps5/reference`), e compara as duas. Para ser rápido,
 desenha só um quadro a cada dez (`brief`), exceto nas `computeparticles`, que a GPU
 move. `large` desenha em 4K.
 
-## Gerar o título
+## Gerar os títulos
 
-Um comando baixa as revisões certas do SDK, do RADV e do PS5_Vulkan, compila tudo e monta o
-`.zip`. Ele roda no Debian 13, com os pacotes de `tools/title-packages.txt`, o LLVM 19 na
-frente do `PATH` e o rustup:
+Um comando baixa as revisões certas do SDK, do RADV e do PS5_Vulkan, compila tudo e monta
+um `.zip` para cada versão, em Rust e em C++. Ele roda no Debian 13, com os pacotes de
+`tools/title-packages.txt`, o LLVM 19 na frente do `PATH` e o rustup:
 
 ```bash
 bash tools/build-title.sh trabalho saida
 ```
 
-`trabalho` guarda o driver compilado, então as próximas vezes são rápidas. Para ligar só o
-título a um PS5_Vulkan que você já compilou:
+`trabalho` guarda o driver compilado, então as próximas vezes são rápidas. O título em C++ sai
+do último commit, porque registra a revisão do próprio código. Para ligar só o título em Rust
+a um PS5_Vulkan que você já compilou:
 
 ```bash
 python tools/assets.py
@@ -157,11 +158,13 @@ Copie `saida/PPSA99230` para `/data/homebrew` no console.
 ## Publicar uma versão
 
 1. Em uma branch `release/`, mude a versão em `Cargo.toml`, `Cargo.lock`,
-   `sce_sys/param.json` (`contentVersion`) e `NOTICE.md`, e escreva as notas em
-   `docs/versions/<versão>.md`.
-2. Depois do merge na `main`, crie nela a tag `rust-v<versão>`. O GitHub compila o título e
-   prepara a versão como **rascunho**.
-3. Teste no console o `.zip` do rascunho e só então publique.
+   `NOTICE.md` e no `contentVersion` dos dois `param.json` (`rust/sce_sys` e `ps5/sce_sys`), e
+   escreva as notas em `docs/versions/<versão>.md`.
+2. Depois do merge na `main`, crie nela a tag `rust-v<versão>`. O GitHub compila os dois títulos
+   e prepara a versão como **rascunho**.
+3. Teste no console os dois `.zip` do rascunho e só então publique. A
+   [página do projeto](https://renan-marcel.github.io/PS5_VulkanTemplate/) passa a apontar para
+   eles sozinha. O texto e as imagens dela ficam em `site/`.
 
 ## Execução de teste no console
 

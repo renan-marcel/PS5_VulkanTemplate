@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build the published title from nothing: the SDK, RADV, the samples and the zip.
+# Build the two published titles, in Rust and in C++, from nothing: the SDK, RADV,
+# the samples and the zips.
 #
 #   build-title.sh WORK OUT
 #
 # WORK  keeps the downloaded sources and the built driver for the next time
-# OUT   gets the title's folder, its zip and SHA256SUMS
+# OUT   gets the Rust title's folder, both zips and SHA256SUMS
+#
+# The C++ title is built from the last commit, because it names its source.
 #
 # Runs on Debian 13 with the packages of title-packages.txt, LLVM 19 first in the
 # PATH and rustup. The release workflow does the same.
@@ -13,6 +16,7 @@ set -euo pipefail
 work=$(mkdir -p "${1:?work folder}" && realpath "$1")
 out=$(mkdir -p "${2:?output folder}" && realpath "$2")
 rust=$(realpath "$(dirname "$0")/..")
+root=$(dirname "$rust")
 owner=https://github.com/renan-marcel
 
 # NOTICE.md names these for the people who receive the title.
@@ -25,24 +29,34 @@ version=$(sed -n '/^\[workspace.package\]/,/^$/s/^version = "\(.*\)"/\1/p' "$rus
 fail() { echo "$*" >&2; exit 2; }
 [[ $version =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || fail "version $version"
 content=$(printf '%02d.%03d.%03d' "${BASH_REMATCH[@]:1}")
-grep -q "\"contentVersion\": \"$content\"" "$rust/sce_sys/param.json" ||
-    fail "param.json's contentVersion is not $content"
+for param in "$rust/sce_sys/param.json" "$root/ps5/sce_sys/param.json"; do
+    grep -q "\"contentVersion\": \"$content\"" "$param" || fail "$param is not of version $content"
+done
 grep -q "version $version" "$rust/NOTICE.md" || fail "NOTICE.md is not of version $version"
 for revision in "$vulkan_revision" "$mesa_revision" "$sdk_revision" "$crate_revision"; do
     grep -q "$revision" "$rust/NOTICE.md" || fail "NOTICE.md does not name $revision"
 done
 
-# One revision of a repository, without its history.
+# The C++ title pins its own SDK and UI kit.
+cpp_sdk_revision=$(sed -n 's/^sdk_revision=//p' "$root/ps5/tools/setup-sdk.sh")
+kit_revision=$(sed -n 's/^revision=//p' "$root/ps5/ui/setup-kit.sh")
+
+# fetch NAME REPOSITORY REVISION...  without their history
 fetch() {
-    local folder=$work/$1 revision=$2
+    local folder=$work/$1 from=$2 revision
+    shift 2
     [[ -d $folder/.git ]] || git init --quiet "$folder"
-    git -C "$folder" cat-file -e "$revision^{commit}" 2>/dev/null ||
-        git -C "$folder" fetch --quiet --depth 1 "$owner/$1" "$revision"
+    git -C "$folder" config remote.origin.url "$from"
+    for revision in "$@"; do
+        git -C "$folder" cat-file -e "$revision^{commit}" 2>/dev/null ||
+            git -C "$folder" fetch --quiet --depth 1 "$from" "$revision"
+    done
 }
-fetch PS5_Vulkan "$vulkan_revision" &
-fetch PS5_Mesa "$mesa_revision" &
-fetch PS5_PayloadSDK "$sdk_revision" &
-for _ in 1 2 3; do wait -n; done
+fetch PS5_Vulkan "$owner/PS5_Vulkan" "$vulkan_revision" &
+fetch PS5_Mesa "$owner/PS5_Mesa" "$mesa_revision" &
+fetch PS5_PayloadSDK "$owner/PS5_PayloadSDK" "$sdk_revision" "$cpp_sdk_revision" &
+fetch PS5_VKHomebrewUI https://github.com/mihawk-99/PS5_VKHomebrewUI "$kit_revision" &
+for _ in 1 2 3 4; do wait -n; done
 vulkan=$work/PS5_Vulkan
 git -C "$vulkan" -c advice.detachedHead=false checkout --quiet "$vulkan_revision"
 
@@ -91,7 +105,29 @@ with zipfile.ZipFile(package) as archive:
     for name, sha256 in sums.items():
         if hashlib.sha256(archive.read(f"{folder.name}/{name}")).hexdigest() != sha256:
             sys.exit(f"{name} changed in the zip")
-sha256 = hashlib.sha256(package.read_bytes()).hexdigest()
-(out / "SHA256SUMS").write_text(f"{sha256}  {package.name}\n", encoding="utf-8")
-print(f"{package.name}: {len(sums)} files, {package.stat().st_size / 1e6:.0f} MB, {sha256}")
+print(f"{package.name}: {len(sums)} files, {package.stat().st_size / 1e6:.0f} MB")
 PY
+
+# The C++ title looks for the other repositories beside its own, so it gets a
+# checkout there. Its tools refuse to package anything that is not committed.
+cpp=$work/PS5_VulkanTemplate
+commit=$(git -C "$root" rev-parse HEAD)
+[[ -d $cpp/.git ]] || git init --quiet "$cpp"
+git -C "$cpp" fetch --quiet --depth 1 "$root" "$commit"
+git -C "$cpp" config remote.origin.url "$owner/PS5_VulkanTemplate"
+git -C "$cpp" -c advice.detachedHead=false checkout --quiet "$commit"
+git -C "$cpp" submodule --quiet update --init --depth 1 external/glm
+# One folder of downloads for both titles.
+mkdir -p "$root/build/ps5/downloads" "$cpp/build/ps5"
+ln -sfn "$root/build/ps5/downloads" "$cpp/build/ps5/downloads"
+# The notices carry LLVM's licence when they find it here.
+licence=$work/PS5_LLVM/llvm/LICENSE.TXT
+mkdir -p "$(dirname "$licence")"
+curl -fsSL https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-19.1.7/llvm/LICENSE.TXT -o "$licence"
+echo "8d85c1057d742e597985c7d4e6320b015a9139385cff4cbae06ffc0ebe89afee  $licence" | sha256sum --check --quiet
+PS5_VULKAN_DIR=$vulkan bash "$cpp/ps5/tools/build.sh"
+python3 "$cpp/ps5/tools/package-release.py" "v$version" --date "$(git -C "$cpp" log -1 --format=%cs)"
+title=$(sed -n 's/.*"titleId": "\(PPSA[0-9]*\)".*/\1/p' "$root/ps5/sce_sys/param.json")
+cp "$cpp/dist/release-v$version/PS5_VulkanTemplate-v$version.zip" "$out/$title-cpp-v$version.zip"
+
+(cd "$out" && sha256sum ./*-"v$version.zip" | sed 's|\./||' | tee SHA256SUMS)
