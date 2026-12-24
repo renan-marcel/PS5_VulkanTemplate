@@ -342,7 +342,7 @@ public:
 			VkDescriptorImageInfo texDescriptorFire = vks::initializers::descriptorImageInfo(textures.particles.sampler, textures.particles.fire.view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 
 			writeDescriptorSets = {
-				vks::initializers::writeDescriptorSet(buffer.particlesDescriptor, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 0, &uniformBuffers[currentBuffer].particles.descriptor),
+				vks::initializers::writeDescriptorSet(buffer.particlesDescriptor, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 0, &buffer.particles.descriptor),
 				vks::initializers::writeDescriptorSet(buffer.particlesDescriptor, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, &texDescriptorSmoke),
 				vks::initializers::writeDescriptorSet(buffer.particlesDescriptor, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2, &texDescriptorFire)
 			};
@@ -351,7 +351,7 @@ public:
 			// Environment
 			VK_CHECK_RESULT(vkAllocateDescriptorSets(device, &allocInfo, &buffer.environmentDescriptor));
 			writeDescriptorSets = {
-				vks::initializers::writeDescriptorSet(buffer.environmentDescriptor, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 0, &uniformBuffers[currentBuffer].environment.descriptor),
+				vks::initializers::writeDescriptorSet(buffer.environmentDescriptor, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 0, &buffer.environment.descriptor),
 				vks::initializers::writeDescriptorSet(buffer.environmentDescriptor, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, &textures.floor.colorMap.descriptor),
 				vks::initializers::writeDescriptorSet(buffer.environmentDescriptor, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 2, &textures.floor.normalMap.descriptor),
 			};
