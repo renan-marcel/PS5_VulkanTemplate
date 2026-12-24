@@ -3,6 +3,7 @@ build-essential
 ca-certificates
 clang-19
 clang-tools-19
+cmake
 curl
 flex
 git
