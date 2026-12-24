@@ -7,7 +7,7 @@ use crate::{
 use alloc::vec::Vec;
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, Pipeline, PipelineLayout,
-    Recording, Sampler, Stage,
+    Recording, Sampler, Stage, ash,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stages},
 };
 
@@ -300,6 +300,10 @@ impl Mesh {
         frame.keep(&self.vertices);
         frame.keep(&self.indices);
         let (api, commands) = frame.raw();
+        unsafe { self.attach(api, commands) };
+    }
+
+    unsafe fn attach(&self, api: &ash::Device, commands: vk::CommandBuffer) {
         unsafe {
             api.cmd_bind_vertex_buffers(commands, 0, &[self.vertices.raw()], &[0]);
             api.cmd_bind_index_buffer(commands, self.indices.raw(), 0, vk::IndexType::UINT32);
@@ -318,6 +322,17 @@ impl Mesh {
                 let (api, commands) = frame.raw();
                 api.cmd_draw_indexed(commands, part.count, 1, part.first, 0, 0);
             }
+        }
+    }
+
+    /// Bind and draw everything once, outside of a frame.
+    ///
+    /// # Safety
+    /// As for [`Mesh::draw`]. The mesh must live until the GPU is done.
+    pub unsafe fn draw_raw(&self, api: &ash::Device, commands: vk::CommandBuffer) {
+        unsafe {
+            self.attach(api, commands);
+            api.cmd_draw_indexed(commands, self.count, 1, 0, 0, 0);
         }
     }
 
@@ -511,11 +526,19 @@ impl Target {
 /// # Safety
 /// `frame` must be recording.
 pub unsafe fn view_all(frame: &Recording, extent: vk::Extent2D) {
+    let (api, commands) = frame.raw();
+    unsafe { view(api, commands, extent) };
+}
+
+/// Set the viewport and the scissor to the corner of a pass.
+///
+/// # Safety
+/// `commands` must be recording.
+pub unsafe fn view(api: &ash::Device, commands: vk::CommandBuffer, extent: vk::Extent2D) {
     let viewport = vk::Viewport::default()
         .width(extent.width as f32)
         .height(extent.height as f32)
         .max_depth(1.0);
-    let (api, commands) = frame.raw();
     unsafe {
         api.cmd_set_viewport(commands, 0, &[viewport]);
         api.cmd_set_scissor(commands, 0, &[extent.into()]);

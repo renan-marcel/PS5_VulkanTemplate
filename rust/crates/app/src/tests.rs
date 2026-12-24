@@ -55,6 +55,7 @@ impl Platform for Desk {
             "ktx" if path.contains("array") => include_bytes!("../fixtures/small-array.ktx"),
             "ktx" if path.contains("hdr") => include_bytes!("../fixtures/small-hdr.ktx"),
             "ktx" if path.contains("cube") => include_bytes!("../fixtures/small-cube.ktx"),
+            "ktx" if path.contains("rough") => include_bytes!("../fixtures/small-grey.ktx"),
             "ktx" => include_bytes!("../fixtures/small.ktx"),
             "png" => include_bytes!("../fixtures/small.png"),
             _ => return None,

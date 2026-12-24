@@ -9,6 +9,7 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod bake;
 mod camera;
 mod clock;
 mod draw;
