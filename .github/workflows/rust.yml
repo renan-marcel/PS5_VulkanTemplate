@@ -32,6 +32,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
           echo "VK_DRIVER_FILES=$(ls /usr/share/vulkan/icd.d/lvp*.json)" >> "$GITHUB_ENV"
+      - name: Download the models
+        if: matrix.part == 'host'
+        run: python3 tools/assets.py
       - run: bash tools/check.sh ${{ matrix.part }} output
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: matrix.part == 'host'

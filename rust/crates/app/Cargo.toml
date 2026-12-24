@@ -6,6 +6,10 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
+glam.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+zune-png.workspace = true
 ps5-vulkan.workspace = true
 
 [dev-dependencies]

@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Compare two pictures of a sample.
 
-    compare.py A B [--tolerance MEAN] [--png FOLDER]
+    compare.py A B [--box X Y WIDTH HEIGHT] [--tolerance MEAN] [--png FOLDER]
 
 Reads PPM files of the samples, or 8-bit PNG files. The larger one is reduced to
 the size of the other by averaging blocks. Prints the mean difference from 0 to
-255, and fails above the tolerance. --png saves both and their difference.
+255, and fails above the tolerance. --box keeps only a part, in percent of the
+picture: an empty background would hide a difference in the middle. --png saves both and their difference.
 """
 import argparse
 import struct
@@ -80,6 +81,13 @@ def shrink(picture, width, height):
     return width, height, bytes(out)
 
 
+def cut(picture, box):
+    width, height, pixels = picture
+    x, y, w, h = (n * size // 100 for n, size in zip(box, (width, height) * 2))
+    rows = (pixels[(row * width + x) * 3:(row * width + x + w) * 3] for row in range(y, y + h))
+    return w, h, b"".join(rows)
+
+
 def save(path, picture):
     width, height, pixels = picture
     rows = b"".join(b"\0" + pixels[y * width * 3:(y + 1) * width * 3] for y in range(height))
@@ -96,11 +104,13 @@ def main():
     parser.add_argument("a")
     parser.add_argument("b")
     parser.add_argument("--tolerance", type=float, default=12.0)
+    parser.add_argument("--box", type=int, nargs=4, default=(0, 0, 100, 100))
     parser.add_argument("--png", type=Path)
     args = parser.parse_args()
     a, b = read(args.a), read(args.b)
     width, height = min(a[0], b[0]), min(a[1], b[1])
-    a, b = shrink(a, width, height), shrink(b, width, height)
+    a, b = (cut(shrink(p, width, height), args.box) for p in (a, b))
+    width, height, _ = a
     difference = bytes(abs(x - y) for x, y in zip(a[2], b[2]))
     if args.png:
         args.png.mkdir(parents=True, exist_ok=True)

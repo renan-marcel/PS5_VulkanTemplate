@@ -13,6 +13,11 @@ app = { path = "crates/app" }
 # The safe Vulkan layer. Change both revisions together.
 ps5-vulkan = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "0974961857524ebc0cd24dc352be9d5df363fb3a" }
 mock-driver = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "0974961857524ebc0cd24dc352be9d5df363fb3a" }
+# All without the standard library.
+glam = { version = "0.30", default-features = false, features = ["libm"] }
+serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
+serde_json = { version = "1", default-features = false, features = ["alloc"] }
+zune-png = { version = "0.4", default-features = false }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

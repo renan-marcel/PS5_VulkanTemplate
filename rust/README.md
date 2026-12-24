@@ -11,7 +11,7 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | Etapa | Conteúdo | Estado |
 | --- | --- | --- |
 | 1. Fundação | Tela, controle, saída correta, testes | Roda no PS5 |
-| 2. `starter` | Modelo 3D com textura, luz e profundidade | A fazer |
+| 2. `starter` | Modelo 3D com textura, luz e profundidade | Roda no PS5 |
 | 3. Amostras comuns | glTF, sombras, deferred, bloom e outras | A decidir |
 | 4. Amostras avançadas | Compute, mesh shader, ray query | A decidir |
 | 5. Menu | Escolha das amostras no console | A decidir |
@@ -35,16 +35,31 @@ Decisões:
 - **O título nunca retorna.** Ele pede ao sistema para ser fechado, porque o
   console acusa erro em um título que termina sozinho.
 
+## Controles do `starter`
+
+| Controle | Efeito |
+| --- | --- |
+| Analógico esquerdo | Gira a câmera |
+| Analógico direito | Aproxima e afasta |
+| Cross | Liga e desliga o giro do modelo |
+| Square | Liga e desliga o movimento da luz |
+| Triangle | Mostra só as linhas |
+| Circle | Volta a câmera ao início |
+| Options | Sai |
+
+O demo em C++ mostra essas opções em uma janela. Aqui elas ficam nos botões.
+
 ## Checagens no PC
 
 ```bash
+python tools/assets.py             # baixa o modelo, uma vez
 bash tools/check.sh lint
 bash tools/check.sh test
 bash tools/check.sh host saida     # precisa de um driver Vulkan e das camadas de validação
 ```
 
 `test` injeta uma falha em cada chamada Vulkan do programa inteiro e confere que
-nada vaza. `host` desenha 300 quadros de cada amostra sob as camadas de validação.
+nada vaza. `host` desenha 359 quadros de cada amostra sob as camadas de validação.
 
 ## Gerar o título
 
@@ -62,17 +77,20 @@ Copie `saida/PPSA99230` para `/data/homebrew` no console.
 Um arquivo `test-run.txt` na pasta do título define a execução:
 
 ```text
-sample foundation
-frames 300
+sample starter
+frames 359
 screenshot
 ```
 
 O passo de tempo é fixo e o controle é ignorado, menos Options. O título grava
-`test-results.txt` e `screenshots/foundation.ppm`, com metade do tamanho da tela.
-Compare a imagem com a do PC:
+`test-results.txt` e `screenshots/starter.ppm`, com metade do tamanho da tela.
+Compare com a imagem do demo em C++, só na área do modelo:
 
 ```bash
-python tools/compare.py foundation.ppm saida/screenshots/foundation.ppm
+python tools/compare.py starter.ppm ../ps5/reference/starter.png --box 38 10 26 72 --tolerance 2
 ```
+
+São 359 quadros porque a referência em C++ tem 300, e o primeiro deles avança a
+cena em 1 s inteiro. No PS5, a diferença média medida foi de 0,23 em 255.
 
 O fluxo de branches está em [docs/GITFLOW.md](docs/GITFLOW.md).
