@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Log, files, time and controller of the console.
+use crate::speaker::Speaker;
 use alloc::{ffi::CString, format, vec::Vec};
-use app::{Platform, input::PadSample};
+use app::{Fill, Platform, input::PadSample};
+use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_long, c_void};
 use core::fmt;
 
@@ -17,6 +19,9 @@ unsafe extern "C" {
     fn scePadOpen(user: i32, kind: i32, index: i32, options: *const c_void) -> c_int;
     fn scePadGetHandle(user: i32, kind: i32, index: i32) -> c_int;
     fn scePadRead(handle: i32, samples: *mut PadSample, capacity: i32) -> c_int;
+    fn scePadSetVibration(handle: i32, motors: *const [u8; 2]) -> c_int;
+    fn scePadSetLightBar(handle: i32, color: *const [u8; 4]) -> c_int;
+    fn scePadResetLightBar(handle: i32) -> c_int;
     fn scePadClose(handle: i32) -> c_int;
     fn clock_gettime(clock: c_int, time: *mut [i64; 2]) -> c_int;
     fn fopen(path: *const c_char, mode: *const c_char) -> *mut c_void;
@@ -56,6 +61,7 @@ pub struct Console {
     pad: Option<i32>,
     /// Copy of the log for test runs, because the kernel log may be out of reach.
     report: Option<File>,
+    speaker: Cell<Option<Speaker>>,
 }
 
 impl Console {
@@ -74,6 +80,7 @@ impl Console {
         Self {
             pad: pad.ok(),
             report: None,
+            speaker: Cell::new(None),
         }
     }
 
@@ -203,5 +210,43 @@ impl Platform for Console {
         let capacity = samples.len().min(64) as i32;
         let count = unsafe { scePadRead(handle, samples.as_mut_ptr(), capacity) };
         usize::try_from(count).unwrap_or(0)
+    }
+
+    fn play(&self, fill: Fill) -> bool {
+        // The port of an older sound must close first.
+        self.speaker.set(None);
+        match Speaker::open(fill) {
+            Ok(speaker) => {
+                self.speaker.set(Some(speaker));
+                true
+            }
+            Err((what, code)) => {
+                print(format_args!("no sound: {what} {code:#010x}"));
+                false
+            }
+        }
+    }
+
+    fn vibrate(&self, motors: [u8; 2]) {
+        if let Some(handle) = self.pad {
+            unsafe { scePadSetVibration(handle, &motors) };
+        }
+    }
+
+    fn light(&self, color: Option<[u8; 3]>) {
+        let Some(handle) = self.pad else { return };
+        match color {
+            Some([r, g, b]) => unsafe { scePadSetLightBar(handle, &[r, g, b, 0]) },
+            None => unsafe { scePadResetLightBar(handle) },
+        };
+    }
+
+    fn quiet(&self) {
+        if let Some(speaker) = self.speaker.take() {
+            let (seconds, refused) = speaker.report();
+            self.log(format_args!("{seconds:.1} s of sound, {refused} refused"));
+        }
+        self.vibrate([0; 2]);
+        self.light(None);
     }
 }

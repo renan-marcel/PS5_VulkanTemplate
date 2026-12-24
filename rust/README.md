@@ -21,7 +21,7 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | | `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D | Roda no PS5 |
 | | `imgui`: janelas de ajustes sobre uma cena 3D | Roda no PS5 |
 | | `uikit`: 21 telas completas do kit, com troca e painel de informações, e a biblioteca de componentes | Roda no PS5 |
-| | `uikit`: sons, música, vibração e ajustes salvos | A fazer |
+| | `uikit`, `uiscreen` e `uioverlay`: sons, música, vibração, barra de luz e ajustes salvos | Roda no PS5 |
 
 ## Estrutura
 
@@ -82,7 +82,13 @@ a tela não tem o que fechar. Na `uioverlay`, um toque em Options pausa.
 
 Na `uikit`, L1 e R1 trocam de tela, e o touchpad abre um painel que explica a tela e diz
 onde está o código dela. Os outros botões são da tela, e ela mostra o que fazem. Os
-ajustes feitos na tela de configurações valem até sair da amostra: ainda não são salvos.
+ajustes feitos na tela de configurações e a última tela aberta ficam salvos em
+`ui-settings.bin`, na pasta do título.
+
+As três têm sons e música. O controle vibra nos erros, e na `uikit` e na `uiscreen` a
+barra de luz tem a cor da tela. Quem mistura os sons é o kit (`crates/kit/src/audio`), que
+também decodifica as músicas em OGG Vorbis. As execuções de teste não têm som e não leem
+nem gravam os ajustes.
 
 Na `imgui`, os botões direcionais escolhem um item, Circle volta e L1 e R1 trocam
 de janela. As janelas são uma versão pequena da Dear ImGui 1.65, escrita em Rust
@@ -97,7 +103,7 @@ quadrado.
 ## Checagens no PC
 
 ```bash
-python tools/assets.py             # baixa e gera os modelos, uma vez (numpy e Pillow)
+python tools/assets.py             # baixa os modelos e os sons, uma vez (numpy e Pillow)
 bash tools/check.sh lint
 bash tools/check.sh test
 bash tools/check.sh host saida     # precisa de um driver Vulkan e das camadas de validação

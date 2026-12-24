@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Put the samples' models and textures into rust/assets. Needs no arguments.
+"""Put the samples' models, textures and sounds into rust/assets. Needs no arguments.
 
 Uses the original demo's list (ps5/assets.json), which pins every download by
 its SHA-256 and names each license. Some files are generated, and that needs
 numpy and Pillow. NOTICES.txt beside the assets lists what is there.
 """
+import hashlib
 import importlib.util
 import sys
+import tarfile
+import urllib.request
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
 ASSETS = ROOT / "rust" / "assets"
 SAMPLES = {"gltfloading", "shadowmapping", "deferred", "bloom", "instancing", "indirectdraw",
            "imgui", "multisampling", "texturemipmapgen", "dynamicrendering", "computeparticles",
@@ -18,8 +22,8 @@ SAMPLES = {"gltfloading", "shadowmapping", "deferred", "bloom", "instancing", "i
 # These samples read only the base colors of a model.
 UNUSED = ("ormal", "occlusion", "screenshot", "README")
 # The interface kit's files, of the revision that ps5/ui/setup-kit.sh pins.
-KIT = ("https://raw.githubusercontent.com/mihawk-99/PS5_VKHomebrewUI/"
-       "2188642afbcc8d84d36149124f3d9e39dc1b1a05/")
+KIT_REVISION = "2188642afbcc8d84d36149124f3d9e39dc1b1a05"
+KIT = f"https://raw.githubusercontent.com/mihawk-99/PS5_VKHomebrewUI/{KIT_REVISION}/"
 KIT_FILES = {
     "DejaVu-LICENSE.txt": "63d3ba759d12804c5b31a9d5940d855c1820d1f5999e6b0872eb1c7ff045fbc9",
     "Inter-LICENSE.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
@@ -44,7 +48,7 @@ spec = importlib.util.spec_from_file_location("builder", ROOT / "ps5" / "tools" 
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 manifest = builder.load_manifest()
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(HERE))
 import font  # noqa: E402
 
 
@@ -57,6 +61,25 @@ def lantern_files():
         ("Lantern_baseColor.png", "a2d6aa660f0b9ce46b3863e955248454e73be96063218b799af9f750e0f7be71"))}
 
 
+def fetch_kit(hashes):
+    """Get the kit's files at once: the server refuses that many downloads."""
+    if all((builder.DOWNLOADS / sha256).is_file() for sha256 in hashes):
+        return
+    url = f"https://codeload.github.com/mihawk-99/PS5_VKHomebrewUI/tar.gz/{KIT_REVISION}"
+    print(f"download {url}")
+    builder.DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(url, timeout=120) as response:
+        with tarfile.open(fileobj=response, mode="r|gz") as archive:
+            for member in archive:
+                if member.isfile():
+                    data = archive.extractfile(member).read()
+                    sha256 = hashlib.sha256(data).hexdigest()
+                    if sha256 in hashes:
+                        (builder.DOWNLOADS / sha256).write_bytes(data)
+
+
+sounds = [line.split() for line in (HERE / "sounds.sha256").read_text().splitlines()]
+fetch_kit({*KIT_FILES.values(), *(sha256 for sha256, _ in sounds)})
 wanted = [dict(LANTERN, files=lantern_files())]
 for asset in manifest["assets"]:
     if SAMPLES.intersection(asset["used_by"]):
@@ -78,10 +101,18 @@ for asset in manifest["assets"]:
             file = builder.download(KIT + source, KIT_FILES[name])
             builder.copy_asset(file, ASSETS / (target or f"LICENSES/{name}"))
         wanted.append(asset)
+# The kit's sounds, and their names for a program that cannot list a folder.
+for sha256, name in sounds:
+    file = builder.download(f"{KIT}assets/audio/{name}", sha256)
+    builder.copy_asset(file, ASSETS / "hui" / "audio" / name)
+names = "".join(f"{name}\n" for _, name in sounds)
+(ASSETS / "hui" / "audio" / "index.txt").write_text(names, encoding="utf-8", newline="\n")
+wanted += [asset for asset in manifest["assets"] if asset["path"].startswith("hui/audio/")]
 letters = next(asset for asset in manifest["assets"] if asset["path"] == "Roboto-Medium.ttf")
 font.bake(builder.source_path(letters, manifest), ASSETS / "menu")
 wanted.append(dict(letters, path="menu/font.ktx", changes="its letters drawn into a picture"))
-builder.copy_asset(ROOT / "ps5" / letters["licence_file"], ASSETS / "LICENSES" / "Apache-2.0.txt")
+for licence in ("Apache-2.0.txt", "GPL-3.0.txt"):
+    builder.copy_asset(ROOT / "ps5" / "licenses" / licence, ASSETS / "LICENSES" / licence)
 (ASSETS / "NOTICES.txt").write_text(builder.notices_text(wanted), encoding="utf-8")
 size = sum(f.stat().st_size for f in ASSETS.rglob("*") if f.is_file())
 print(f"{len(wanted)} assets, {size / 1e6:.1f} MB in {ASSETS}")

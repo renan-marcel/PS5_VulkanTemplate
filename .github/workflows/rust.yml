@@ -41,7 +41,7 @@ jobs:
         if: matrix.part == 'host'
         with:
           path: build/ps5/downloads
-          key: models-${{ hashFiles('ps5/assets.json', 'rust/tools/assets.py') }}
+          key: models-${{ hashFiles('ps5/assets.json', 'rust/tools/assets.py', 'rust/tools/sounds.sha256') }}
           restore-keys: models-
       - name: Download the models
         if: matrix.part == 'host'

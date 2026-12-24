@@ -19,6 +19,7 @@ samples in the rest of this repository stay under the MIT License.
 | Knight model | CC-BY-3.0, piacenti (OpenGameArt), converted by Sascha Willems | https://opengameart.org/content/knight-2 |
 | Retro UFO models | CC-BY-3.0, Sascha Willems | https://github.com/SaschaWillems/Vulkan-Assets |
 | Cobblestone textures | CC0-1.0, Rob Tuytel (Poly Haven), converted to KTX | https://polyhaven.com/a/cobblestone_floor_01 |
+| Interface kit (`crates/kit`), its sounds and its music | GPL-3.0-or-later, BlackBearReloaded | https://github.com/blackbearreloaded/ps5-homebrew-ui |
 | Shadow scenes, floor, sky cube and stars | MIT, Mihawk | https://github.com/mihawk-99/PS5_VulkanTemplate |
 
 `assets/NOTICES.txt` has the same list by file.

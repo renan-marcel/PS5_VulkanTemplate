@@ -3,14 +3,14 @@
 //! pause menu.
 use super::{Entry, starter::Scene};
 use crate::{
-    Context, Result, Sample,
+    Context, Platform, Result, Sample,
     draw::Target,
     input::Input,
     ui::{self, GLASS, Kit, Layer, Leave},
 };
 use alloc::{boxed::Box, string::String};
 use kit::{
-    audio::cues::Cue,
+    audio::cues::{Cue, SoundSet},
     core::input::Action,
     gfx::draw_list::{Color, DrawList, FULL_UV, Rect, VIRTUAL_HEIGHT, VIRTUAL_WIDTH},
     ui::{
@@ -221,6 +221,12 @@ impl Sample for Overlay {
         self.objectives.update(seconds);
         self.toasts.update(seconds, &mut self.feedback);
         self.pause.update(seconds);
+    }
+
+    fn act(&mut self, platform: &dyn Platform) {
+        let design = (SoundSet::Glass, None);
+        let leaving = self.leave.done;
+        self.kit.act(platform, &self.feedback, design, leaving);
     }
 
     fn left(&self) -> bool {

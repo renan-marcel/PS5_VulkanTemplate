@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What the samples with full-screen interfaces share.
+mod effects;
 mod paint;
 
-use crate::{Context, Error, Result, input::Input};
+use crate::{Context, Error, Platform, Result, input::Input};
 use alloc::{format, rc::Rc, vec::Vec};
 use core::{array, cell::Cell, f32::consts::TAU};
 use kit::{
     app::concept,
+    audio::cues::SoundSet,
     core::{
         input::{InputFrame, InputTracker, PadSample},
         settings::Settings,
@@ -17,12 +19,14 @@ use kit::{
         font::{Align, Font},
     },
     ui::{
+        feedback::Feedback,
         fonts::{FontRef, Fonts, text},
         glyphs::{Button, GlyphStyle, button_width, draw_button},
         theme::{Theme, themes},
     },
 };
 
+use effects::Effects;
 pub use kit::gfx::layer::Layer;
 pub use paint::{GLASS, Paint};
 
@@ -61,11 +65,13 @@ pub struct Kit {
     pub paint: Paint,
     /// What a design receives.
     pub context: concept::Context,
+    effects: Effects,
     tracker: InputTracker,
     /// Buttons that were held in the last step.
     held: Option<u32>,
-    /// Seconds since the start.
+    /// Seconds since the start, and in the last step.
     time: f64,
+    passed: f32,
     /// Seconds and frames since the rate was measured.
     rate: (f32, u16),
     /// Show the same numbers every time.
@@ -111,9 +117,11 @@ impl Kit {
                 settings: Rc::new(Cell::new(Settings::default())),
                 ..Default::default()
             },
+            effects: Effects::new(context),
             tracker: InputTracker::default(),
             held: None,
             time: 0.0,
+            passed: 0.0,
             rate: (0.0, 0),
             fixed: context.reference,
             steps: 0,
@@ -123,6 +131,7 @@ impl Kit {
     /// Move the time and the controller, and return them for the kit.
     pub fn step(&mut self, input: &Input, seconds: f32) -> (InputFrame, f32) {
         self.time += f64::from(seconds);
+        self.passed = seconds;
         self.measure(seconds);
         let mut settings = self.tracker.settings();
         settings.swap_confirm = self.context.settings.get().swap_confirm;
@@ -156,6 +165,30 @@ impl Kit {
         (frame, seconds.min(LONGEST_STEP))
     }
 
+    /// Use the saved settings, and save their changes. Test runs always start
+    /// with the same ones.
+    pub fn open_settings(&mut self, context: &Context<'_>) {
+        if context.live {
+            let settings = self.effects.open_settings(context.platform);
+            self.context.settings.set(settings);
+        }
+    }
+
+    /// Play the sounds of the last step in a set, and do the rest that it asked
+    /// for. The controller's light gets the accent.
+    pub fn act(
+        &mut self,
+        platform: &dyn Platform,
+        feedback: &Feedback,
+        design: (SoundSet, Option<Color>),
+        leaving: bool,
+    ) {
+        let settings = self.context.settings.get();
+        let time = (self.passed, leaving);
+        self.effects
+            .step(platform, &settings, feedback, design, time);
+    }
+
     /// Note how long the frames take, for designs that show it.
     fn measure(&mut self, seconds: f32) {
         let mut numbers = self.context.telemetry.borrow_mut();
@@ -173,6 +206,7 @@ impl Kit {
             numbers.voices = (step / 40 % 4) as i32;
             return;
         }
+        numbers.voices = self.effects.voices() as i32;
         numbers.push(seconds * 1000.0);
         let (time, frames) = (self.rate.0 + seconds, self.rate.1 + 1);
         self.rate = (time, frames);
