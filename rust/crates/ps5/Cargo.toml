@@ -1,0 +1,19 @@
+[package]
+name = "samples-ps5"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lib]
+name = "samples_ps5"
+crate-type = ["staticlib"]
+test = false
+doctest = false
+
+[dependencies]
+app.workspace = true
+ps5-vulkan.workspace = true
+
+[lints]
+workspace = true

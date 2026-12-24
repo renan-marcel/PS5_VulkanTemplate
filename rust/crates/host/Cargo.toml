@@ -1,0 +1,13 @@
+[package]
+name = "host"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+app.workspace = true
+ps5-vulkan.workspace = true
+
+[lints]
+workspace = true
