@@ -39,7 +39,7 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#rust-v}
           grep -qx "version = \"$version\"" rust/Cargo.toml
-          test -s "rust/docs/releases/$version.md"
+          test -s "rust/docs/versions/$version.md"
       - name: Install the compilers
         run: |
           xargs apt-get install -y --no-install-recommends < rust/tools/title-packages.txt
@@ -83,4 +83,4 @@ jobs:
           version=${GITHUB_REF_NAME#rust-v}
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag \
             --title "Vulkan Rust Samples $version" \
-            --notes-file "rust/docs/releases/$version.md" out/*.zip out/SHA256SUMS
+            --notes-file "rust/docs/versions/$version.md" out/*.zip out/SHA256SUMS

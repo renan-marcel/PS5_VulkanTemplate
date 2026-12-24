@@ -158,7 +158,7 @@ Copie `saida/PPSA99230` para `/data/homebrew` no console.
 
 1. Em uma branch `release/`, mude a versão em `Cargo.toml`, `Cargo.lock`,
    `sce_sys/param.json` (`contentVersion`) e `NOTICE.md`, e escreva as notas em
-   `docs/releases/<versão>.md`.
+   `docs/versions/<versão>.md`.
 2. Depois do merge na `main`, crie nela a tag `rust-v<versão>`. O GitHub compila o título e
    prepara a versão como **rascunho**.
 3. Teste no console o `.zip` do rascunho e só então publique.
