@@ -19,6 +19,7 @@ unsafe extern "C" {
     fn scePadOpen(user: i32, kind: i32, index: i32, options: *const c_void) -> c_int;
     fn scePadGetHandle(user: i32, kind: i32, index: i32) -> c_int;
     fn scePadRead(handle: i32, samples: *mut PadSample, capacity: i32) -> c_int;
+    fn scePadSetVibrationMode(handle: i32, mode: i32) -> c_int;
     fn scePadSetVibration(handle: i32, motors: *const [u8; 2]) -> c_int;
     fn scePadSetLightBar(handle: i32, color: *const [u8; 4]) -> c_int;
     fn scePadResetLightBar(handle: i32) -> c_int;
@@ -35,6 +36,8 @@ unsafe extern "C" {
 }
 
 const CLOCK_MONOTONIC: c_int = 4;
+/// The motors of the controller turn only in this mode.
+const TWO_MOTORS: i32 = 2;
 const SEEK_SET: c_int = 0;
 const SEEK_END: c_int = 2;
 const PREFIX: &CStr = c"[Vulkan Rust Samples] ";
@@ -81,6 +84,14 @@ impl Console {
             pad: pad.ok(),
             report: None,
             speaker: Cell::new(None),
+        }
+    }
+
+    /// Make the controller obey [`Platform::vibrate`].
+    pub fn prepare_vibration(&self) {
+        if let Some(handle) = self.pad {
+            let status = unsafe { scePadSetVibrationMode(handle, TWO_MOTORS) };
+            self.log(format_args!("vibration mode: {status:#x}"));
         }
     }
 
@@ -229,7 +240,10 @@ impl Platform for Console {
 
     fn vibrate(&self, motors: [u8; 2]) {
         if let Some(handle) = self.pad {
-            unsafe { scePadSetVibration(handle, &motors) };
+            let status = unsafe { scePadSetVibration(handle, &motors) };
+            if status < 0 {
+                self.log(format_args!("no vibration: {status:#010x}"));
+            }
         }
     }
 

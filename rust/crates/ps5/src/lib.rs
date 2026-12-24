@@ -33,6 +33,7 @@ extern "C" fn main(_: c_int, _: *const *const c_char) -> c_int {
         }
         None => Ok(Settings::default()),
     };
+    console.prepare_vibration();
     // The driver is part of the title.
     let result = settings.and_then(|settings| unsafe {
         app::run(
