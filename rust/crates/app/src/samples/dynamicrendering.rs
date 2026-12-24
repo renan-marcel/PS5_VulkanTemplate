@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A pass without render pass objects. Every sample here works this way. This
 //! one is the smallest of them.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -18,6 +18,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "dynamicrendering",
+    group: Group::Graphics,
     title: "Dynamic rendering",
     about: "Rendering without render pass and framebuffer objects",
     needs: |_| true,

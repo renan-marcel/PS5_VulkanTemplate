@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Cubes in one draw, whose faces choose their picture from an array.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -19,6 +19,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "descriptorindexing",
+    group: Group::Graphics,
     title: "Bindless textures",
     about: "One array of textures, indexed in the shader",
     needs: |extras| extras.indexing,

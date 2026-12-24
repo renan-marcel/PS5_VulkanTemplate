@@ -382,6 +382,46 @@ fn the_menu_opens_samples() {
     assert_eq!(names, ["sample menu", &first, "sample menu"]);
 }
 
+/// A shortcut opens the same sample, and the menu comes back to its page.
+#[test]
+fn the_menu_remembers_the_page() {
+    let desk = Desk {
+        first: &[button::R1, button::CROSS],
+        leave: Some(12),
+        ..Desk::default()
+    };
+    let result = go(
+        Plan::default(),
+        &desk,
+        Output::Display,
+        &Settings::default(),
+    );
+    assert_eq!(result, Ok(()));
+    clean("pages");
+    let ran = |desk: &Desk| {
+        let lines = desk.lines.borrow();
+        let ends = lines.iter().filter_map(|l| l.split_once(": ok"));
+        ends.map(|(name, _)| name.replace("sample ", ""))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ran(&desk), ["menu", "foundation", "menu"]);
+    // Cross opens the shortcut again after Options came back.
+    let desk = Desk {
+        first: &[button::R1, button::CROSS, button::OPTIONS, button::CROSS],
+        leave: Some(20),
+        ..Desk::default()
+    };
+    let result = go(
+        Plan::default(),
+        &desk,
+        Output::Display,
+        &Settings::default(),
+    );
+    assert_eq!(result, Ok(()));
+    let expected = ["menu", "foundation", "menu", "foundation", "menu"];
+    assert_eq!(ran(&desk), expected);
+}
+
 /// Holding Options since before the first frame is not a press.
 #[test]
 fn old_presses_are_ignored() {

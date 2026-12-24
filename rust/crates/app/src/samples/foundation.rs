@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Display and controller only: a square that follows the left stick.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{Result, Sample, input::Input, input::button};
 use alloc::boxed::Box;
 use ps5_vulkan::{Recording, vk};
 
 pub const ENTRY: Entry = Entry {
     name: "foundation",
+    group: Group::Graphics,
     title: "Foundation",
     about: "The screen and the controller, without any shader",
     needs: |_| true,
