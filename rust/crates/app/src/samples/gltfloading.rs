@@ -19,6 +19,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "gltfloading",
+    needs: |_| true,
     frames: 299,
     controls: "left stick turns, right stick zooms, Triangle shows the lines, Circle resets the \
                camera",

@@ -19,6 +19,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "texturemipmapgen",
+    needs: |_| true,
     frames: 299,
     controls: "left stick walks, right stick looks, Cross changes the filter (none, smaller \
                levels, steep surfaces too), Triangle and Square blur more and less, Circle \

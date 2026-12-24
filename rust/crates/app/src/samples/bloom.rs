@@ -20,6 +20,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "bloom",
+    needs: |_| true,
     frames: 299,
     controls: "left stick turns, right stick zooms, Cross turns the glow on and off, Triangle \
                and Square make it wider and narrower, Circle resets the camera",

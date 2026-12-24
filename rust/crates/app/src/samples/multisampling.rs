@@ -17,6 +17,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "multisampling",
+    needs: |_| true,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick turns, right stick zooms, Cross also smooths the inside of the \

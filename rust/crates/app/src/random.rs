@@ -12,6 +12,11 @@ impl Random {
         Self(1)
     }
 
+    /// Other numbers for each seed. Zero gives those of [`Random::new`].
+    pub fn seeded(seed: u16) -> Self {
+        Self(u32::from(seed) + 1)
+    }
+
     /// From 0 to `LENGTH - 2`.
     fn next(&mut self) -> u32 {
         self.0 = (u64::from(self.0) * 48271 % u64::from(LENGTH)) as u32;

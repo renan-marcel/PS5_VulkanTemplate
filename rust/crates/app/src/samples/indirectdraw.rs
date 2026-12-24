@@ -20,6 +20,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "indirectdraw",
+    needs: |_| true,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick walks, right stick looks, Circle resets the camera",

@@ -7,6 +7,7 @@ use ps5_vulkan::{Recording, vk};
 
 pub const ENTRY: Entry = Entry {
     name: "foundation",
+    needs: |_| true,
     frames: 60,
     controls: "left stick moves the square, Cross changes its color",
     create: |context| {

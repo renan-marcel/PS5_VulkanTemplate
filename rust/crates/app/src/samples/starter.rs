@@ -18,6 +18,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "starter",
+    needs: |_| true,
     // The first frame of the original advances one second.
     frames: 359,
     controls: "left stick turns, right stick zooms, Cross spins the model, Square moves the \
