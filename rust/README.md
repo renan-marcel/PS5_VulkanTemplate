@@ -12,7 +12,8 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | --- | --- | --- |
 | 1. Fundação | Tela, controle, saída correta, testes | Roda no PS5 |
 | 2. `starter` | Modelo 3D com textura, luz e profundidade | Roda no PS5 |
-| 3. Amostras comuns | glTF, sombras, deferred, bloom e outras | A decidir |
+| 3. Amostras comuns | `gltfloading`, `shadowmapping`, `deferred`, `bloom` | Rodam no PS5 |
+| | As outras amostras comuns | A fazer |
 | 4. Amostras avançadas | Compute, mesh shader, ray query | A decidir |
 | 5. Menu | Escolha das amostras no console | A decidir |
 
@@ -35,31 +36,37 @@ Decisões:
 - **O título nunca retorna.** Ele pede ao sistema para ser fechado, porque o
   console acusa erro em um título que termina sozinho.
 
-## Controles do `starter`
+## Controles
 
-| Controle | Efeito |
-| --- | --- |
-| Analógico esquerdo | Gira a câmera |
-| Analógico direito | Aproxima e afasta |
-| Cross | Liga e desliga o giro do modelo |
-| Square | Liga e desliga o movimento da luz |
-| Triangle | Mostra só as linhas |
-| Circle | Volta a câmera ao início |
-| Options | Sai |
+Em todas as amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
+e Options sai. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
+Na `deferred`, o esquerdo anda e o direito olha em volta.
 
-O demo em C++ mostra essas opções em uma janela. Aqui elas ficam nos botões.
+| Amostra | Cross | Square | Triangle |
+| --- | --- | --- | --- |
+| `starter` | Giro do modelo | Movimento da luz | Só as linhas |
+| `gltfloading` | | | Só as linhas |
+| `shadowmapping` | Outra cena | Bordas suaves | Mapa de sombras |
+| `deferred` | Posições, normais, cores, reflexo | | |
+| `bloom` | Brilho | Brilho mais estreito | Brilho mais largo |
+| `foundation` | Cor do quadrado | | |
+
+O demo em C++ mostra essas opções em uma janela. Aqui elas ficam nos botões. Na
+`foundation`, que só testa a tela e o controle, o analógico esquerdo move o
+quadrado.
 
 ## Checagens no PC
 
 ```bash
-python tools/assets.py             # baixa o modelo, uma vez
+python tools/assets.py             # baixa e gera os modelos, uma vez (numpy e Pillow)
 bash tools/check.sh lint
 bash tools/check.sh test
 bash tools/check.sh host saida     # precisa de um driver Vulkan e das camadas de validação
 ```
 
 `test` injeta uma falha em cada chamada Vulkan do programa inteiro e confere que
-nada vaza. `host` desenha 359 quadros de cada amostra sob as camadas de validação.
+nada vaza. `host` desenha cada amostra sob as camadas de validação, até o momento
+da imagem do demo em C++ (`ps5/reference`), e compara as duas.
 
 ## Gerar o título
 
@@ -77,20 +84,25 @@ Copie `saida/PPSA99230` para `/data/homebrew` no console.
 Um arquivo `test-run.txt` na pasta do título define a execução:
 
 ```text
-sample starter
-frames 359
-screenshot
+sample all
+reference
 ```
 
-O passo de tempo é fixo e o controle é ignorado, menos Options. O título grava
-`test-results.txt` e `screenshots/starter.ppm`, com metade do tamanho da tela.
-Compare com a imagem do demo em C++, só na área do modelo:
+`reference` desenha até o momento da imagem do demo em C++ e salva o quadro. Para
+outra duração, use `frames N` e, se quiser a imagem, `screenshot`. O passo de tempo
+é fixo e o controle é ignorado, menos Options. **O título fecha sozinho no fim.**
+
+O título grava `test-results.txt` e uma imagem por amostra em `screenshots`, com
+metade do tamanho da tela. Compare sem a janela que o demo em C++ desenha à esquerda:
 
 ```bash
-python tools/compare.py starter.ppm ../ps5/reference/starter.png --box 38 10 26 72 --tolerance 2
+python tools/compare.py bloom.ppm ../ps5/reference/bloom.png --box 15 0 85 100 --tolerance 2
 ```
 
-São 359 quadros porque a referência em C++ tem 300, e o primeiro deles avança a
-cena em 1 s inteiro. No PS5, a diferença média medida foi de 0,23 em 255.
+Diferenças médias medidas no PS5 em 4K, de 0 a 255:
+
+| `starter` | `gltfloading` | `shadowmapping` | `deferred` | `bloom` |
+| --- | --- | --- | --- | --- |
+| 0,05 | 0,16 | 0,46 | 0,80 | 0,34 |
 
 O fluxo de branches está em [docs/GITFLOW.md](docs/GITFLOW.md).

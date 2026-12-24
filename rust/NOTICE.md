@@ -15,3 +15,10 @@ samples in the rest of this repository stay under the MIT License.
 | `glam`, `serde`, `serde_json` | MIT or Apache-2.0 | https://crates.io |
 | `zune-png` and its parts | MIT, Apache-2.0 or Zlib | https://github.com/etemesi254/zune-image |
 | Lantern model | CC0-1.0, Microsoft (sbtron) | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Lantern |
+| Flight Helmet model | CC0-1.0, Microsoft | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/FlightHelmet |
+| Knight model | CC-BY-3.0, piacenti (OpenGameArt), converted by Sascha Willems | https://opengameart.org/content/knight-2 |
+| Retro UFO models | CC-BY-3.0, Sascha Willems | https://github.com/SaschaWillems/Vulkan-Assets |
+| Cobblestone textures | CC0-1.0, Rob Tuytel (Poly Haven), converted to KTX | https://polyhaven.com/a/cobblestone_floor_01 |
+| Shadow scenes, floor, sky cube and stars | MIT, Mihawk | https://github.com/mihawk-99/PS5_VulkanTemplate |
+
+`assets/NOTICES.txt` has the same list by file.

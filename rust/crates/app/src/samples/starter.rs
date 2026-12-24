@@ -2,27 +2,30 @@
 //! A textured and lit model, the smallest complete 3D scene.
 use super::Entry;
 use crate::{
-    Context, Result, SLOTS, Sample,
+    Context, Result, Sample,
     camera::Camera,
+    draw::{self, Field, Look, Mesh},
     gpu::{self, shader},
     input::{Input, button},
-    model::{Model, Part, Picture, Vertex, floats},
+    model::{Model, Picture, floats},
 };
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3};
 use ps5_vulkan::{
-    Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Place, Recording,
-    Sampler, Slot, vk,
+    Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Recording, Slot,
+    Stage, vk,
 };
 
 pub const ENTRY: Entry = Entry {
     name: "starter",
+    // The first frame of the original advances one second.
+    frames: 359,
     controls: "left stick turns, right stick zooms, Cross spins the model, Square moves the \
                light, Triangle shows the lines, Circle resets the camera",
     create,
 };
 
-const MODEL: &str = "assets/lantern/Lantern.gltf";
+const MODEL: &str = "assets/models/lantern/Lantern.gltf";
 /// Three matrices, the light and the camera.
 const UNIFORM_BYTES: usize = 3 * 64 + 2 * 16;
 const CAMERA: Camera = Camera {
@@ -31,6 +34,7 @@ const CAMERA: Camera = Camera {
     angle: 50.0,
     near: 0.05,
     far: 64.0,
+    ..Camera::ORBIT
 };
 
 /// Uniforms of one frame in flight.
@@ -41,9 +45,7 @@ struct Uniforms {
 
 struct Starter {
     aspect: f32,
-    vertices: Buffer,
-    indices: Buffer,
-    parts: Vec<Part>,
+    mesh: Mesh,
     /// One per picture, and a white one at the end.
     textures: Vec<DescriptorSet>,
     uniforms: Vec<Uniforms>,
@@ -61,6 +63,7 @@ struct Starter {
 fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let device = context.device;
     let mut model = Model::read(context.platform, MODEL)?;
+    model.bake();
     model.fit(1.6)?;
     model.flip();
     context.platform.log(format_args!(
@@ -83,50 +86,47 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let texture_slots = slot(vk::DescriptorType::COMBINED_IMAGE_SAMPLER, fragment);
     let texture_layout = DescriptorLayout::new(device, &texture_slots)?;
 
-    let mut uniforms = Vec::with_capacity(SLOTS);
-    for _ in 0..SLOTS {
-        let usage = vk::BufferUsageFlags::UNIFORM_BUFFER;
-        let buffer = Buffer::new(device, UNIFORM_BYTES, usage, Place::Host)?;
+    let mut uniforms = Vec::new();
+    for buffer in gpu::uniforms(context, UNIFORM_BYTES)? {
         let set = DescriptorSet::new(&frame_layout, &[Binding::Uniform(&buffer)])?;
         uniforms.push(Uniforms { buffer, set });
     }
 
     let repeat = vk::SamplerAddressMode::MIRRORED_REPEAT;
-    let sampler = vk::SamplerCreateInfo::default()
-        .mag_filter(vk::Filter::LINEAR)
-        .min_filter(vk::Filter::LINEAR)
-        .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
-        .address_mode_u(repeat)
-        .address_mode_v(repeat)
-        .address_mode_w(repeat)
-        .anisotropy_enable(context.features.sampler_anisotropy == vk::TRUE)
-        .max_anisotropy(device.properties().limits.max_sampler_anisotropy.min(8.0))
-        .max_lod(vk::LOD_CLAMP_NONE);
-    let sampler = unsafe { Sampler::new(device, &sampler) }?;
-    model.pictures.push(Picture {
-        width: 1,
-        height: 1,
-        pixels: vec![255; 4],
-    });
+    let sampler = gpu::sampler(context, vk::Filter::LINEAR, repeat, 8.0)?;
+    model.pictures.push(Picture::white());
     let mut textures = Vec::with_capacity(model.pictures.len());
     for picture in &model.pictures {
-        let image = gpu::texture(context, picture)?;
+        let image = gpu::texture(context, picture, true)?;
         let binding = [Binding::Texture(&image, &sampler)];
         textures.push(DescriptorSet::new(&texture_layout, &binding)?);
     }
 
     let layout = PipelineLayout::new(device, &[&frame_layout, &texture_layout], &[])?;
-    let solid = pipeline(context, &layout, vk::PolygonMode::FILL)?;
+    // Models are often open, so both sides are drawn.
+    let look = Look {
+        shaders: &[
+            Stage::new(vertex, shader!("starter/model.vert.spv")),
+            Stage::new(fragment, shader!("starter/model.frag.spv")),
+        ],
+        fields: &[Field::Position, Field::Normal, Field::Texture],
+        colors: &[context.color],
+        depth: context.depth,
+        ..Look::DEFAULT
+    };
+    // The shaders read these fields and these two sets.
+    let solid = unsafe { look.build(&layout) }?;
+    let lines = Look {
+        mode: vk::PolygonMode::LINE,
+        ..look
+    };
     let lines = match context.features.fill_mode_non_solid {
-        vk::TRUE => Some(pipeline(context, &layout, vk::PolygonMode::LINE)?),
+        vk::TRUE => Some(unsafe { lines.build(&layout) }?),
         _ => None,
     };
-    let (vertices, indices) = (gpu::bytes(&model.vertices), gpu::bytes(&model.indices));
     Ok(Box::new(Starter {
-        aspect: context.extent.width as f32 / context.extent.height as f32,
-        vertices: gpu::buffer(context, vertices, vk::BufferUsageFlags::VERTEX_BUFFER)?,
-        indices: gpu::buffer(context, indices, vk::BufferUsageFlags::INDEX_BUFFER)?,
-        parts: model.parts,
+        aspect: context.aspect(),
+        mesh: Mesh::new(context, &model)?,
         textures,
         uniforms,
         layout,
@@ -139,76 +139,6 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         move_light: false,
         show_lines: false,
     }))
-}
-
-fn pipeline(
-    context: &Context<'_>,
-    layout: &PipelineLayout,
-    mode: vk::PolygonMode,
-) -> Result<Pipeline> {
-    let shaders: [(_, &[u32]); 2] = [
-        (
-            vk::ShaderStageFlags::VERTEX,
-            shader!("starter/model.vert.spv"),
-        ),
-        (
-            vk::ShaderStageFlags::FRAGMENT,
-            shader!("starter/model.frag.spv"),
-        ),
-    ];
-    let bindings =
-        [vk::VertexInputBindingDescription::default().stride(size_of::<Vertex>() as u32)];
-    let attribute = |location, format, offset| vk::VertexInputAttributeDescription {
-        location,
-        binding: 0,
-        format,
-        offset,
-    };
-    let attributes = [
-        attribute(0, vk::Format::R32G32B32_SFLOAT, 0),
-        attribute(1, vk::Format::R32G32B32_SFLOAT, 12),
-        attribute(2, vk::Format::R32G32_SFLOAT, 24),
-    ];
-    let input = vk::PipelineVertexInputStateCreateInfo::default()
-        .vertex_binding_descriptions(&bindings)
-        .vertex_attribute_descriptions(&attributes);
-    let assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
-        .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
-    let viewport = vk::PipelineViewportStateCreateInfo::default()
-        .viewport_count(1)
-        .scissor_count(1);
-    // Models are often open, and the shader lights both sides.
-    let raster = vk::PipelineRasterizationStateCreateInfo::default()
-        .polygon_mode(mode)
-        .cull_mode(vk::CullModeFlags::NONE)
-        .line_width(1.0);
-    let samples = vk::PipelineMultisampleStateCreateInfo::default()
-        .rasterization_samples(vk::SampleCountFlags::TYPE_1);
-    let depth = vk::PipelineDepthStencilStateCreateInfo::default()
-        .depth_test_enable(true)
-        .depth_write_enable(true)
-        .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
-    let blends = [vk::PipelineColorBlendAttachmentState::default()
-        .color_write_mask(vk::ColorComponentFlags::RGBA)];
-    let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blends);
-    let dynamic = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
-    let dynamic = vk::PipelineDynamicStateCreateInfo::default().dynamic_states(&dynamic);
-    let colors = [context.color];
-    let mut rendering = vk::PipelineRenderingCreateInfo::default()
-        .color_attachment_formats(&colors)
-        .depth_attachment_format(context.depth);
-    let info = vk::GraphicsPipelineCreateInfo::default()
-        .vertex_input_state(&input)
-        .input_assembly_state(&assembly)
-        .viewport_state(&viewport)
-        .rasterization_state(&raster)
-        .multisample_state(&samples)
-        .depth_stencil_state(&depth)
-        .color_blend_state(&blend)
-        .dynamic_state(&dynamic)
-        .push_next(&mut rendering);
-    // The shaders of the repository read this vertex and these two sets.
-    Ok(unsafe { Pipeline::graphics(layout, &shaders, info) }?)
 }
 
 impl Starter {
@@ -245,32 +175,21 @@ impl Sample for Starter {
 
     unsafe fn draw(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
         let uniforms = &self.uniforms[slot];
-        // The GPU finished the last frame of this slot.
-        unsafe { uniforms.buffer.write(0, gpu::bytes(&self.uniforms())) }?;
-        frame.keep(&self.vertices);
-        frame.keep(&self.indices);
-        frame.keep(&uniforms.set);
-        for set in &self.textures {
-            frame.keep(set);
-        }
         let pipeline = match &self.lines {
             Some(lines) if self.show_lines => lines,
             _ => &self.solid,
         };
-        let point = vk::PipelineBindPoint::GRAPHICS;
-        let layout = self.layout.raw();
-        // Everything matches the layout, and the indices are inside the model.
+        // The GPU finished the last frame of this slot, and everything matches
+        // the layout.
         unsafe {
+            uniforms.buffer.write(0, gpu::bytes(&self.uniforms()))?;
             frame.bind_pipeline(pipeline, &[]);
-            let (api, commands) = frame.raw();
-            let set = [uniforms.set.raw()];
-            api.cmd_bind_descriptor_sets(commands, point, layout, 0, &set, &[]);
-            api.cmd_bind_vertex_buffers(commands, 0, &[self.vertices.raw()], &[0]);
-            api.cmd_bind_index_buffer(commands, self.indices.raw(), 0, vk::IndexType::UINT32);
-            for part in &self.parts {
+            draw::bind(frame, &self.layout, 0, &uniforms.set);
+            self.mesh.bind(frame);
+            for part in &self.mesh.parts {
                 let texture = part.picture.unwrap_or(self.textures.len() - 1);
-                let set = [self.textures[texture].raw()];
-                api.cmd_bind_descriptor_sets(commands, point, layout, 1, &set, &[]);
+                draw::bind(frame, &self.layout, 1, &self.textures[texture]);
+                let (api, commands) = frame.raw();
                 api.cmd_draw_indexed(commands, part.count, 1, part.first, 0, 0);
             }
         }

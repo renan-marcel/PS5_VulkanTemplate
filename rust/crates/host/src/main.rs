@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Runs a sample on a PC without a window and saves its last frame.
+//! Runs a sample on a PC without a window, up to the moment of the original
+//! demo's picture, and saves that frame.
 //!
-//! `host SAMPLE FRAMES OUTPUT_FOLDER`, from the `rust` folder.
+//! `host SAMPLE OUTPUT_FOLDER`, from the `rust` folder. `all` runs every sample.
 use app::{Platform, Settings, input::PadSample};
 use ps5_vulkan::{Output, vk};
 use std::{ffi::c_char, fmt, fs, path::PathBuf, process::ExitCode, time::Instant};
@@ -43,11 +44,11 @@ impl Platform for Desk {
 
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    let [sample, frames, output] = &words[..] else {
-        eprintln!("usage: host SAMPLE FRAMES OUTPUT_FOLDER");
+    let [sample, output] = &words[..] else {
+        eprintln!("usage: host SAMPLE OUTPUT_FOLDER");
         return ExitCode::from(2);
     };
-    let settings = format!("sample {sample}\nframes {frames}\nscreenshot");
+    let settings = format!("sample {sample}\nreference");
     let desk = Desk {
         start: Instant::now(),
         output: output.into(),

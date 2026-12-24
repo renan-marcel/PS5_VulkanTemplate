@@ -2,6 +2,7 @@
 //! The display, the frames and the life of one sample.
 use crate::{
     Error, Platform, Result, SLOTS, Settings,
+    draw::{depth_aspect, view_all},
     input::{Input, PadSample, button},
     picture, samples,
 };
@@ -43,18 +44,38 @@ pub struct Context<'a> {
     pub features: vk::PhysicalDeviceFeatures,
 }
 
+impl Context<'_> {
+    /// Width of the screen over its height.
+    pub fn aspect(&self) -> f32 {
+        self.extent.width as f32 / self.extent.height as f32
+    }
+}
+
 /// One scene.
 pub trait Sample {
     /// Move the scene forward.
     fn step(&mut self, input: &Input, seconds: f32);
 
-    /// Record the scene.
+    /// The color behind the scene.
+    fn background(&self) -> [f32; 4] {
+        [0.0; 4]
+    }
+
+    /// Record passes of its own, before the one of the screen.
+    ///
+    /// # Safety
+    /// No pass may be open in `frame`, and the GPU must have finished the
+    /// previous frame with the same `slot`, which is below [`SLOTS`].
+    unsafe fn prepare(&mut self, _: &mut Recording, _: usize) -> Result<()> {
+        Ok(())
+    }
+
+    /// Record the scene, right after [`Sample::prepare`].
     ///
     /// # Safety
     /// `frame` must be inside a dynamic rendering pass over the whole screen,
     /// with the formats of the [`Context`], one color and one depth attachment,
-    /// both cleared. The GPU must have finished the previous frame with the
-    /// same `slot`, which is below [`SLOTS`].
+    /// both cleared. `slot` must be the one of [`Sample::prepare`].
     unsafe fn draw(&mut self, frame: &mut Recording, slot: usize) -> Result<()>;
 }
 
@@ -134,16 +155,12 @@ impl Screen {
             .map(|image| ImageView::new(&image))
             .collect::<ps5_vulkan::Result<_>>()?;
         let format = depth_format(device)?;
-        let mut aspect = vk::ImageAspectFlags::DEPTH;
-        if format == vk::Format::D32_SFLOAT_S8_UINT {
-            aspect |= vk::ImageAspectFlags::STENCIL;
-        }
         let depth = ImageInfo {
             format,
             extent,
             levels: 1,
             usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
-            aspect,
+            aspect: depth_aspect(format),
         };
         let depth = Image::new(device, &depth)?;
         let vk::Extent2D { width, height } = extent;
@@ -163,7 +180,7 @@ impl Screen {
     ///
     /// # Safety
     /// `frame` is new, and `index` is its image.
-    unsafe fn begin(&self, frame: &mut Recording, index: usize) {
+    unsafe fn begin(&self, frame: &mut Recording, index: usize, background: [f32; 4]) {
         let view = &self.views[index];
         frame.keep(view);
         frame.keep(&self.depth);
@@ -186,7 +203,12 @@ impl Screen {
             .image_view(view.raw())
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
             .load_op(vk::AttachmentLoadOp::CLEAR)
-            .store_op(vk::AttachmentStoreOp::STORE)];
+            .store_op(vk::AttachmentStoreOp::STORE)
+            .clear_value(vk::ClearValue {
+                color: vk::ClearColorValue {
+                    float32: background,
+                },
+            })];
         let far = vk::RenderingAttachmentInfo::default()
             .image_view(self.depth.view())
             .image_layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
@@ -203,10 +225,6 @@ impl Screen {
             .layer_count(1)
             .color_attachments(&color)
             .depth_attachment(&far);
-        let viewport = vk::Viewport::default()
-            .width(self.extent.width as f32)
-            .height(self.extent.height as f32)
-            .max_depth(1.0);
         let (api, commands) = frame.raw();
         unsafe {
             api.cmd_pipeline_barrier(
@@ -219,8 +237,7 @@ impl Screen {
                 &[depth],
             );
             api.cmd_begin_rendering(commands, &info);
-            api.cmd_set_viewport(commands, 0, &[viewport]);
-            api.cmd_set_scissor(commands, 0, &[self.extent.into()]);
+            view_all(frame, self.extent);
         }
     }
 
@@ -237,7 +254,8 @@ impl Screen {
         let mut frame = acquired.begin()?;
         // One pass over the frame's own image. The caller waited for `slot`.
         unsafe {
-            self.begin(&mut frame, index);
+            sample.prepare(&mut frame, slot)?;
+            self.begin(&mut frame, index, sample.background());
             sample.draw(&mut frame, slot)?;
             let (api, commands) = frame.raw();
             api.cmd_end_rendering(commands);
@@ -277,52 +295,47 @@ impl Slot {
     }
 }
 
-/// Run one sample to its end.
-///
-/// # Safety
-/// `lookup` must be the `vkGetInstanceProcAddr` of a Vulkan implementation that
-/// stays loaded until the process ends.
-pub unsafe fn run(
-    lookup: vk::PFN_vkGetInstanceProcAddr,
-    output: Output,
-    platform: &dyn Platform,
+/// Why a sample ended.
+enum End {
+    Counted,
+    /// The user wants the sample this many places ahead.
+    Move(usize),
+    Leave,
+}
+
+/// Run one sample to its end, and release it.
+fn play(
+    context: &Context<'_>,
+    screen: &Screen,
+    entry: &samples::Entry,
     settings: &Settings,
-) -> Result<()> {
-    let entry = samples::find(settings.sample.as_deref())?;
+) -> Result<End> {
+    let (device, platform) = (context.device, context.platform);
     platform.log(format_args!("sample {}: {}", entry.name, entry.controls));
-    platform.log(format_args!("Options leaves"));
-    let instance = unsafe { Instance::new(lookup, c"Vulkan Rust Samples", output) }?;
-    let (device, features) = open_device(&instance)?;
-    let gpu = device.properties();
-    if let Ok(name) = gpu.device_name_as_c_str() {
-        platform.log(format_args!("GPU {}", name.to_string_lossy()));
-    }
-    let screen = Screen::open(platform, &device, output)?;
-    let mut sample = (entry.create)(&Context {
-        device: &device,
-        platform,
-        extent: screen.extent,
-        color: FORMAT.format,
-        depth: screen.depth.info().format,
-        features,
-    })?;
+    let (limit, screenshot) = match settings.reference {
+        true => (Some(entry.frames), true),
+        false => (settings.frames, settings.screenshot),
+    };
+    let created = platform.now();
+    let mut sample = (entry.create)(context)?;
     let mut slots = Vec::with_capacity(SLOTS);
     for _ in 0..SLOTS {
-        slots.push(Some(Slot::Rest(Frame::new(&device, 1)?)));
+        slots.push(Some(Slot::Rest(Frame::new(device, 1)?)));
     }
 
     let start = platform.now();
+    let loading = start.saturating_sub(created) / 1_000_000;
+    platform.log(format_args!("loaded in {loading} ms"));
     let (mut last, mut report, mut reported) = (start, start, 0);
     let mut input = Input::default();
     let mut pad = [PadSample::default(); 64];
-    // The press that opened the title is not for the sample.
+    // The press that opened the sample is not for it.
     let count = platform.pad(&mut pad).min(pad.len());
     input.update(&pad[..count]);
     // The picture is the last frame, drawn with a frame of its own.
-    let normal = settings
-        .frames
-        .map(|n| u64::from(n) - u64::from(settings.screenshot));
+    let normal = limit.map(|n| u64::from(n) - u64::from(screenshot));
     let mut frames = 0;
+    let mut end = End::Counted;
     while normal.is_none_or(|n| frames < n) {
         let count = platform.pad(&mut pad).min(pad.len());
         input.update(&pad[..count]);
@@ -331,6 +344,15 @@ pub unsafe fn run(
         }
         if input.pressed(button::OPTIONS) {
             platform.log(format_args!("the user leaves"));
+            end = End::Leave;
+            break;
+        }
+        // Counted runs draw the same with any controller.
+        if limit.is_none() && input.pressed(button::L1 | button::R1) {
+            end = End::Move(match input.pressed(button::R1) {
+                true => 1,
+                false => samples::ALL.len() - 1,
+            });
             break;
         }
         let slot = frames as usize % SLOTS;
@@ -341,8 +363,7 @@ pub unsafe fn run(
         let now = platform.now();
         let passed = (now.saturating_sub(last) as f32 / 1e9).min(LONGEST_STEP);
         last = now;
-        // Counted runs draw the same with any controller.
-        match settings.frames {
+        match limit {
             Some(_) => sample.step(&Input::default(), STEP),
             None => sample.step(&input, passed),
         }
@@ -357,10 +378,10 @@ pub unsafe fn run(
     for slot in slots.into_iter().flatten() {
         slot.rest()?;
     }
-    if settings.screenshot && normal == Some(frames) {
+    if screenshot && normal == Some(frames) {
         let vk::Extent2D { width, height } = screen.extent;
         let (width, height) = (width as usize, height as usize);
-        let frame = Frame::new(&device, width * height)?;
+        let frame = Frame::new(device, width * height)?;
         sample.step(&Input::default(), STEP);
         let frame = screen
             .show(frame, &mut *sample, 0, true)?
@@ -375,7 +396,55 @@ pub unsafe fn run(
     }
     let seconds = platform.now().saturating_sub(start) as f64 / 1e9;
     device.wait_idle()?;
-    drop((sample, screen));
+    drop(sample);
+    platform.log(format_args!(
+        "sample {}: ok, {frames} frames in {seconds:.1} s, {:.1} fps",
+        entry.name,
+        frames as f64 / seconds.max(1e-9)
+    ));
+    Ok(end)
+}
+
+/// Run the samples that the settings name.
+///
+/// # Safety
+/// `lookup` must be the `vkGetInstanceProcAddr` of a Vulkan implementation that
+/// stays loaded until the process ends.
+pub unsafe fn run(
+    lookup: vk::PFN_vkGetInstanceProcAddr,
+    output: Output,
+    platform: &dyn Platform,
+    settings: &Settings,
+) -> Result<()> {
+    let all = settings.sample.as_deref() == Some("all");
+    let mut at = match settings.sample.as_deref() {
+        Some(name) if !all => samples::find(name)?,
+        _ => 0,
+    };
+    let instance = unsafe { Instance::new(lookup, c"Vulkan Rust Samples", output) }?;
+    let (device, features) = open_device(&instance)?;
+    let gpu = device.properties();
+    if let Ok(name) = gpu.device_name_as_c_str() {
+        platform.log(format_args!("GPU {}", name.to_string_lossy()));
+    }
+    let screen = Screen::open(platform, &device, output)?;
+    let context = Context {
+        device: &device,
+        platform,
+        extent: screen.extent,
+        color: FORMAT.format,
+        depth: screen.depth.info().format,
+        features,
+    };
+    platform.log(format_args!("L1 and R1 change the sample, Options leaves"));
+    loop {
+        match play(&context, &screen, &samples::ALL[at], settings)? {
+            End::Move(places) => at = (at + places) % samples::ALL.len(),
+            End::Counted if all && at + 1 < samples::ALL.len() => at += 1,
+            _ => break,
+        }
+    }
+    drop(screen);
     // Releasing the swapchain waits for the GPU again, and cannot fail aloud.
     if device.retained() {
         return Err(Error::Data("the GPU did not finish"));
@@ -383,10 +452,6 @@ pub unsafe fn run(
     if !device.close() || !instance.close() {
         return Err(Error::Data("objects left behind"));
     }
-    platform.log(format_args!(
-        "sample {}: ok, {frames} frames in {seconds:.1} s, {:.1} fps",
-        entry.name,
-        frames as f64 / seconds.max(1e-9)
-    ));
+    platform.log(format_args!("everything was released"));
     Ok(())
 }

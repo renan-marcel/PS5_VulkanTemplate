@@ -11,8 +11,8 @@ license = "GPL-3.0-or-later"
 [workspace.dependencies]
 app = { path = "crates/app" }
 # The safe Vulkan layer. Change both revisions together.
-ps5-vulkan = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "0974961857524ebc0cd24dc352be9d5df363fb3a" }
-mock-driver = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "0974961857524ebc0cd24dc352be9d5df363fb3a" }
+ps5-vulkan = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "ba935d054b49dccfef9e121348a629c454015a3c" }
+mock-driver = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "ba935d054b49dccfef9e121348a629c454015a3c" }
 # All without the standard library.
 glam = { version = "0.30", default-features = false, features = ["libm"] }
 serde = { version = "1", default-features = false, features = ["alloc", "derive"] }
