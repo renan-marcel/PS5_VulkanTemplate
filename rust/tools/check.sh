@@ -41,6 +41,7 @@ case $part in
             local settings=(brief measure)
             # Fine details depend on the size, and the original drew at 3840x2160.
             case $sample in computeparticles|imgui|indirectdraw) settings+=(large) ;; esac
+            [[ ! -f reference/$sample.png ]] || settings+=(large)
             "$bin" "$sample" "$out" "${settings[@]}" >"$log" 2>&1 || { cat "$log"; return 1; }
             grep -E '^(sample|GPU|screen)' "$log"
             # A missing layer would be as silent as a correct program.
