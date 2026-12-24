@@ -21,6 +21,8 @@ pub struct Desk {
     leave: Option<u32>,
     /// Hold these buttons at every fourth question before that.
     often: u32,
+    /// Hold each of these once before that, also at every fourth question.
+    first: &'static [u32],
     asked: Cell<u32>,
     full: bool,
     /// What the sound does, if it can play.
@@ -157,7 +159,8 @@ impl Platform for Desk {
             {
                 button::OPTIONS
             } else if n % 4 == 3 && self.leave.is_none_or(|at| n < at) {
-                self.often
+                let at = (n / 4) as usize;
+                self.first.get(at).copied().unwrap_or(self.often)
             } else {
                 0
             },
@@ -305,8 +308,7 @@ fn every_button_is_safe() {
     }
 }
 
-/// The interfaces sound, the hit in the pause menu shakes the controller, and
-/// everything is quiet after them.
+/// The interfaces sound and light the controller, and are quiet after they end.
 #[test]
 fn interfaces_are_heard_and_felt() {
     for (name, often) in [
@@ -336,6 +338,25 @@ fn interfaces_are_heard_and_felt() {
         let saved = files.iter().filter(|(path, _)| path == "ui-settings.bin");
         assert_eq!(saved.count() > 0, name == "uikit");
     }
+}
+
+/// A hit in the pause menu shakes the controller for a moment.
+#[test]
+fn a_hit_is_felt() {
+    let desk = Desk {
+        first: &[button::OPTIONS, button::DOWN, button::DOWN, button::CROSS],
+        leave: Some(60),
+        sound: Some(RefCell::default()),
+        ..Desk::default()
+    };
+    let settings = Settings {
+        sample: Some("uioverlay".into()),
+        ..Settings::default()
+    };
+    let result = go(Plan::default(), &desk, Output::Display, &settings);
+    assert_eq!(result, Ok(()));
+    let heard = desk.sound.as_ref().unwrap().borrow();
+    assert_eq!(heard.motors, [[63, 178], [0, 0]]);
 }
 
 /// Cross opens the first sample, and Options goes back and then leaves.
