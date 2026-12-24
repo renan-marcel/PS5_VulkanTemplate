@@ -1,0 +1,29 @@
+[workspace]
+members = ["crates/app", "crates/host", "crates/ps5"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[workspace.dependencies]
+app = { path = "crates/app" }
+# The safe Vulkan layer. Change both revisions together.
+ps5-vulkan = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "0974961857524ebc0cd24dc352be9d5df363fb3a" }
+mock-driver = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "0974961857524ebc0cd24dc352be9d5df363fb3a" }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+
+# The fault tests run the whole program hundreds of times.
+[profile.test]
+opt-level = 2
