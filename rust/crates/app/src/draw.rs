@@ -6,8 +6,8 @@ use crate::{
 };
 use alloc::vec::Vec;
 use ps5_vulkan::{
-    Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, Pipeline, PipelineLayout,
-    Recording, Sampler, Stage, ash,
+    Binding, Buffer, DescriptorLayout, DescriptorSet, Device, Image, ImageInfo, Pipeline,
+    PipelineLayout, Recording, Sampler, Stage, ash,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stages},
 };
 
@@ -44,6 +44,15 @@ pub struct Records<'a> {
     pub fields: &'a [(vk::Format, u32)],
 }
 
+/// What happens to the picture where a pipeline draws.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Blend {
+    Replace,
+    Add,
+    /// Cover it as much as the alpha says.
+    Cover,
+}
+
 /// A graphics pipeline.
 #[derive(Clone, Copy)]
 pub struct Look<'a> {
@@ -61,8 +70,7 @@ pub struct Look<'a> {
     pub hides: bool,
     /// Constant and slope of the depth bias.
     pub bias: Option<[f32; 2]>,
-    /// Add to the picture instead of replacing it.
-    pub add: bool,
+    pub blend: Blend,
     pub colors: &'a [vk::Format],
     /// `UNDEFINED` without a depth buffer.
     pub depth: vk::Format,
@@ -82,7 +90,7 @@ impl Look<'_> {
         hidden: true,
         hides: true,
         bias: None,
-        add: false,
+        blend: Blend::Replace,
         colors: &[],
         depth: vk::Format::UNDEFINED,
         samples: vk::SampleCountFlags::TYPE_1,
@@ -157,11 +165,19 @@ impl Look<'_> {
             .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
         let blend = vk::PipelineColorBlendAttachmentState::default()
             .color_write_mask(vk::ColorComponentFlags::RGBA)
-            .blend_enable(self.add)
-            .src_color_blend_factor(vk::BlendFactor::ONE)
-            .dst_color_blend_factor(vk::BlendFactor::ONE)
-            .src_alpha_blend_factor(vk::BlendFactor::SRC_ALPHA)
-            .dst_alpha_blend_factor(vk::BlendFactor::DST_ALPHA);
+            .blend_enable(self.blend != Blend::Replace);
+        let blend = match self.blend {
+            Blend::Replace | Blend::Add => blend
+                .src_color_blend_factor(vk::BlendFactor::ONE)
+                .dst_color_blend_factor(vk::BlendFactor::ONE)
+                .src_alpha_blend_factor(vk::BlendFactor::SRC_ALPHA)
+                .dst_alpha_blend_factor(vk::BlendFactor::DST_ALPHA),
+            Blend::Cover => blend
+                .src_color_blend_factor(vk::BlendFactor::SRC_ALPHA)
+                .dst_color_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA)
+                .src_alpha_blend_factor(vk::BlendFactor::ONE)
+                .dst_alpha_blend_factor(vk::BlendFactor::ONE_MINUS_SRC_ALPHA),
+        };
         let blends: Vec<_> = self.colors.iter().map(|_| blend).collect();
         let blend = vk::PipelineColorBlendStateCreateInfo::default().attachments(&blends);
         let dynamic = [vk::DynamicState::VIEWPORT, vk::DynamicState::SCISSOR];
@@ -181,6 +197,20 @@ impl Look<'_> {
             .push_next(&mut rendering);
         Ok(unsafe { Pipeline::graphics(layout, self.shaders, info) }?)
     }
+}
+
+/// Give small values to the shaders of these stages.
+///
+/// # Safety
+/// As for [`bind`]. The stages and the size must match the layout.
+pub unsafe fn push(
+    frame: &Recording,
+    layout: &PipelineLayout,
+    stages: vk::ShaderStageFlags,
+    words: &[u32],
+) {
+    let (api, commands) = frame.raw();
+    unsafe { api.cmd_push_constants(commands, layout.raw(), stages, 0, gpu::bytes(words)) };
 }
 
 /// Bind a set of resources, and keep it.
@@ -363,7 +393,7 @@ pub fn depth_aspect(format: vk::Format) -> vk::ImageAspectFlags {
 pub struct Target {
     pub colors: Vec<Image>,
     pub depth: Option<Image>,
-    extent: vk::Extent2D,
+    pub extent: vk::Extent2D,
 }
 
 impl Target {
@@ -378,6 +408,16 @@ impl Target {
             width: side,
             height: side,
         };
+        Self::sized(context.device, extent, colors, depth)
+    }
+
+    /// Make a target of any shape.
+    pub fn sized(
+        device: &Device,
+        extent: vk::Extent2D,
+        colors: &[vk::Format],
+        depth: Option<vk::Format>,
+    ) -> Result<Self> {
         let image = |format, usage, aspect| {
             let info = ImageInfo {
                 format,
@@ -387,7 +427,7 @@ impl Target {
                 usage,
                 aspect,
             };
-            Image::new(context.device, &info)
+            Image::new(device, &info)
         };
         let sampled = vk::ImageUsageFlags::SAMPLED;
         let mut depth_usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;

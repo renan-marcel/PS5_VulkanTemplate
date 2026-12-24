@@ -3,7 +3,7 @@
 use super::Entry;
 use crate::{
     Context, Result, SLOTS, Sample,
-    draw::{self, Look, Records},
+    draw::{self, Blend, Look, Records},
     gpu::{self, Shape, shader},
     input::{Input, button},
     random::Random,
@@ -21,6 +21,7 @@ pub const ENTRY: Entry = Entry {
     title: "Compute particles",
     about: "Particles moved by a compute shader and drawn as points",
     needs: |_| true,
+    whole_pad: false,
     frames: 300,
     controls: "the particles follow a moving point, or the left stick after Cross",
     create,
@@ -122,7 +123,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         shape: vk::PrimitiveTopology::POINT_LIST,
         hidden: false,
         hides: false,
-        add: true,
+        blend: Blend::Add,
         colors: &[context.color],
         depth: context.depth,
         ..Look::DEFAULT

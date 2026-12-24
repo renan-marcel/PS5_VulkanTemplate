@@ -24,6 +24,7 @@ pub const ENTRY: Entry = Entry {
     title: "Instancing",
     about: "Thousands of rocks in one draw, each with data of its own",
     needs: |_| true,
+    whole_pad: false,
     // The first frame of the original advances one second.
     frames: 359,
     controls: "left stick turns, right stick zooms, Cross stops the rocks, Circle resets the \

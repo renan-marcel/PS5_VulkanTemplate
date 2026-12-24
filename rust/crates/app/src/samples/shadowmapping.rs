@@ -22,6 +22,7 @@ pub const ENTRY: Entry = Entry {
     title: "Shadow mapping",
     about: "The depth that a light sees, filtered into soft shadows",
     needs: |_| true,
+    whole_pad: false,
     frames: 299,
     controls: "left stick turns, right stick zooms, Cross changes the scene, Square turns the \
                soft edges on and off, Triangle shows the light's depth, Circle resets the camera",

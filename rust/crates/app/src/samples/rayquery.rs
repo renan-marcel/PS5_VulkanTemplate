@@ -23,6 +23,7 @@ pub const ENTRY: Entry = Entry {
     title: "Ray queries",
     about: "Shadows from rays that the fragment shader traces",
     needs: |extras| extras.rays,
+    whole_pad: false,
     // One less than the others with a light like this. The original's second
     // descriptor set reads the uniforms of the first, so its picture shows the
     // light of the frame before.

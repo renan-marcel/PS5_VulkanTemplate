@@ -17,6 +17,22 @@ SAMPLES = {"gltfloading", "shadowmapping", "deferred", "bloom", "instancing", "i
            "pbrtexture", "rayquery"}
 # These samples read only the base colors of a model.
 UNUSED = ("ormal", "occlusion", "screenshot", "README")
+# The interface kit's files, of the revision that ps5/ui/setup-kit.sh pins.
+KIT = ("https://raw.githubusercontent.com/mihawk-99/PS5_VKHomebrewUI/"
+       "2188642afbcc8d84d36149124f3d9e39dc1b1a05/")
+KIT_FILES = {
+    "DejaVu-LICENSE.txt": "63d3ba759d12804c5b31a9d5940d855c1820d1f5999e6b0872eb1c7ff045fbc9",
+    "Inter-LICENSE.txt": "262481e844521b326f5ecd053e59b98c8b2da78c8ee1bdbb6e8174305e54935a",
+    "Montserrat-LICENSE.txt": "41f82bb4d24b304f30f7136bc47abdd083782e4265c984160f5649d1e78ea49c",
+    "PatrickHand-LICENSE.txt": "377f4f9c19e935228552478eb68cc2ed82910988a60ba60e2ac73b09f32d02d1",
+    "PressStart2P-LICENSE.txt": "705960c3281a5765ecc0b59bd4ed7ca59eed165748076bc2fc3e8fdbfeb944b0",
+    "dejavu-sans-mono.huifont": "84d8db8c0650faace68a31286953d5a2f5681f920c51290ee5c385b398acba43",
+    "inter-regular.huifont": "e8a7f447a5182ab466a7cc39cb99b58eda2b2717b9a0e05c5dbabe23d18051cf",
+    "inter-semibold.huifont": "affcc3bda4e07bdc2b71aba3bd701b88a5ea728b33640671dd604ae1e64c948a",
+    "montserrat-medium.huifont": "29332ab3fa2a07b67978fa8a9f5411a1a5b042309f8996cb7cd6785a3e13bbf9",
+    "patrick-hand.huifont": "5e1f423eb8d330fb71d7c5a95fa59d400d6942a835a4fdd26522f69abce2fc92",
+    "press-start-2p.huifont": "e9ddf4dd2ab7207c996ede28620f4205594d3f99206fb7edea5af28212dd74a5",
+}
 # The original demo generates a changed copy of this one.
 LANTERN = {
     "path": "models/lantern", "from": "download", "title": "Lantern",
@@ -54,6 +70,14 @@ for asset in wanted:
             builder.copy_asset(builder.download(*source), ASSETS / asset["path"] / name)
     else:
         builder.copy_asset(builder.source_path(asset, manifest), ASSETS / asset["path"])
+for asset in manifest["assets"]:
+    if asset["path"].endswith(".huifont"):
+        for source, target in ((asset["source"], asset["path"]),
+                               (asset["licence_file"].removeprefix("kit:"), None)):
+            name = Path(source).name
+            file = builder.download(KIT + source, KIT_FILES[name])
+            builder.copy_asset(file, ASSETS / (target or f"LICENSES/{name}"))
+        wanted.append(asset)
 letters = next(asset for asset in manifest["assets"] if asset["path"] == "Roboto-Medium.ttf")
 font.bake(builder.source_path(letters, manifest), ASSETS / "menu")
 wanted.append(dict(letters, path="menu/font.ktx", changes="its letters drawn into a picture"))

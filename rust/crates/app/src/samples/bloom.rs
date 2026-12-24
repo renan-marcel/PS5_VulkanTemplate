@@ -6,7 +6,7 @@ use crate::{
     Context, Result, Sample,
     camera::Camera,
     clock::Clock,
-    draw::{self, Field, Look, Mesh, Target},
+    draw::{self, Blend, Field, Look, Mesh, Target},
     gpu::{self, Shape, shader},
     input::{Input, button},
     model::floats,
@@ -23,6 +23,7 @@ pub const ENTRY: Entry = Entry {
     title: "Bloom",
     about: "Bright parts blurred in two passes and added back",
     needs: |_| true,
+    whole_pad: false,
     frames: 299,
     controls: "left stick turns, right stick zooms, Cross turns the glow on and off, Triangle \
                and Square make it wider and narrower, Circle resets the camera",
@@ -160,7 +161,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         ];
         let look = Look {
             shaders: &shaders,
-            add: true,
+            blend: Blend::Add,
             ..look
         };
         unsafe { look.build(&picture_layout) }

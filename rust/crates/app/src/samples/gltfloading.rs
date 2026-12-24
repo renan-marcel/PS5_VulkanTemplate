@@ -22,6 +22,7 @@ pub const ENTRY: Entry = Entry {
     title: "glTF model loading",
     about: "A glTF scene: meshes, materials, textures and the tree of nodes",
     needs: |_| true,
+    whole_pad: false,
     frames: 299,
     controls: "left stick turns, right stick zooms, Triangle shows the lines, Circle resets the \
                camera",

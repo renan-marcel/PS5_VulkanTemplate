@@ -21,6 +21,7 @@ pub const ENTRY: Entry = Entry {
     title: "Starter",
     about: "A textured, lit glTF model: the program that a new title grows from",
     needs: |_| true,
+    whole_pad: false,
     // The first frame of the original advances one second.
     frames: 359,
     controls: "left stick turns, right stick zooms, Cross spins the model, Square moves the \

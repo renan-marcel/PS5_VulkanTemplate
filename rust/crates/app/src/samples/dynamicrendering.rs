@@ -21,6 +21,7 @@ pub const ENTRY: Entry = Entry {
     title: "Dynamic rendering",
     about: "Rendering without render pass and framebuffer objects",
     needs: |_| true,
+    whole_pad: false,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick turns, right stick zooms, Circle resets the camera",

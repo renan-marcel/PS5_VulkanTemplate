@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 BlackBearReloaded
+//! A kit for full-screen interfaces: motion, text, shapes, input and complete
+//! designs, without a renderer.
+//!
+//! This is the kit of `PS5_VKHomebrewUI` in Rust. A design moves with the time
+//! and the controller, and writes what it shows into a
+//! [`DrawList`](gfx::draw_list::DrawList); another crate draws those lists. The
+//! modules have the names and the contents of the C++ files they come from.
+#![no_std]
+// The original passes places, sizes and colors one by one, and its limits may cross.
+#![allow(clippy::too_many_arguments, clippy::manual_clamp)]
+// With the standard library, numbers have the methods of the math module.
+#![cfg_attr(test, allow(unused_imports))]
+
+extern crate alloc;
+
+pub mod app;
+pub mod audio;
+pub mod concepts;
+pub mod core;
+pub mod demo;
+pub mod gfx;
+pub mod math;
+pub mod ui;

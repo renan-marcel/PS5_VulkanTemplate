@@ -3,7 +3,7 @@
 use super::Entry;
 use crate::{
     Context, Error, Result, Sample,
-    draw::{self, Look, Records},
+    draw::{self, Blend, Look, Records},
     gpu::{self, shader},
     input::{Input, button},
     text::{Color, Corner, Font, Page},
@@ -20,6 +20,7 @@ pub const ENTRY: Entry = Entry {
     title: "Menu",
     about: "The list of samples",
     needs: |_| true,
+    whole_pad: false,
     frames: 1,
     controls: "up and down choose, Cross opens a sample, Options leaves",
     create,
@@ -31,7 +32,7 @@ const LEFT: f32 = 110.0;
 const RIGHT: f32 = 930.0;
 const ROOM: f32 = 860.0;
 const TOP: f32 = 200.0;
-const ROW: f32 = 50.0;
+const ROW: f32 = 42.0;
 
 const WHITE: Color = [0.93, 0.95, 1.0];
 const SOFT: Color = [0.60, 0.67, 0.80];
@@ -124,6 +125,9 @@ fn describe(page: &mut Page<'_>, entry: &Entry) {
         }
         write(34.0, WHITE, &phrase, 4.0);
     }
+    if entry.whole_pad {
+        return;
+    }
     write(34.0, SOFT, "L1 and R1 change the sample", 4.0);
     write(34.0, SOFT, "Options comes back to this menu", 0.0);
 }
@@ -186,7 +190,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         hidden: false,
         hides: false,
         // The page is dark, so light can only be added.
-        add: true,
+        blend: Blend::Add,
         colors: &[context.color],
         depth: context.depth,
         ..Look::DEFAULT

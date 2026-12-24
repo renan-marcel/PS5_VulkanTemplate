@@ -21,6 +21,7 @@ pub const ENTRY: Entry = Entry {
     title: "Mesh shader",
     about: "Geometry from task and mesh shaders, without vertices",
     needs: |extras| extras.mesh,
+    whole_pad: false,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick turns, right stick zooms, Circle resets the camera",

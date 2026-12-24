@@ -49,12 +49,15 @@ case $part in
                 echo "$sample: the validation layers complained" >&2
                 return 1
             fi
-            # The original draws its settings over the left side. Another GPU made its
+            # The original draws its settings over the left side, except on complete
+            # interfaces. Another GPU made its
             # pictures, and fine textures differ a little.
             local reference=../ps5/reference/$sample.png
+            local box=(15 0 85 100)
+            case $sample in ui*) box=(0 0 100 100) ;; esac
             [[ ! -f $reference ]] ||
                 python3 tools/compare.py "$out/screenshots/$sample.ppm" "$reference" \
-                    --box 15 0 85 100 --tolerance 1
+                    --box "${box[@]}" --tolerance 1
         }
         # Independent processes, so they may share the machine.
         jobs=()

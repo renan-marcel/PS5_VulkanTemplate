@@ -7,6 +7,8 @@ license.workspace = true
 
 [dependencies]
 glam.workspace = true
+kit.workspace = true
+libm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 zune-png.workspace = true
