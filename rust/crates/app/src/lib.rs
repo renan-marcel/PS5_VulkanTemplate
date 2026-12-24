@@ -20,6 +20,7 @@ pub mod input;
 mod ktx;
 mod metrics;
 mod model;
+mod occlusion;
 mod picture;
 mod random;
 mod run;

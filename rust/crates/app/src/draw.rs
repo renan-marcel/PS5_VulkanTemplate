@@ -395,6 +395,8 @@ pub struct Target {
     pub colors: Vec<Image>,
     pub depth: Option<Image>,
     pub extent: vk::Extent2D,
+    /// Later passes read the depth too.
+    keep_depth: bool,
 }
 
 impl Target {
@@ -427,6 +429,27 @@ impl Target {
         colors: &[vk::Format],
         depth: Option<vk::Format>,
     ) -> Result<Self> {
+        Self::make(device, extent, colors, depth, colors.is_empty())
+    }
+
+    /// Make a target whose colors and depth can be read. The depth's format must
+    /// not have a stencil.
+    pub fn with_depth(
+        device: &Device,
+        extent: vk::Extent2D,
+        colors: &[vk::Format],
+        depth: vk::Format,
+    ) -> Result<Self> {
+        Self::make(device, extent, colors, Some(depth), true)
+    }
+
+    fn make(
+        device: &Device,
+        extent: vk::Extent2D,
+        colors: &[vk::Format],
+        depth: Option<vk::Format>,
+        keep_depth: bool,
+    ) -> Result<Self> {
         let image = |format, usage, aspect| {
             let info = ImageInfo {
                 format,
@@ -440,7 +463,7 @@ impl Target {
         };
         let sampled = vk::ImageUsageFlags::SAMPLED;
         let mut depth_usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
-        if colors.is_empty() {
+        if keep_depth {
             depth_usage |= sampled;
         }
         let color_usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | sampled;
@@ -453,6 +476,7 @@ impl Target {
                 None => None,
             },
             extent,
+            keep_depth,
         })
     }
 
@@ -561,7 +585,7 @@ impl Target {
         let shown = vk::ImageMemoryBarrier::default()
             .new_layout(Layout::SHADER_READ_ONLY_OPTIMAL)
             .dst_access_mask(Access::SHADER_READ);
-        let depth = match self.colors.is_empty() {
+        let depth = match self.keep_depth {
             true => shown
                 .old_layout(Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                 .src_access_mask(Access::DEPTH_STENCIL_ATTACHMENT_WRITE),

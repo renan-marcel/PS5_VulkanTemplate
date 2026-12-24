@@ -1,0 +1,6 @@
+ssao.alone 780 800 180 150 254 255   # Open floor.
+ssao.alone 400 180 25 70 250 255     # The wall behind the knight, without a halo.
+ssao.alone 295 906 25 8 0 150        # Under the ball.
+ssao.alone 733 717 5 3 128 191       # Along the box, which hides at most half of what is around.
+ssao.alone 690 727 25 5 191 230       # At its corner, which hides at most a quarter.
+ssao.alone 810 100 180 200 255 255   # Nothing at all.

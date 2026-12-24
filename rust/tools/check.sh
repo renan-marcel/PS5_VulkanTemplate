@@ -104,6 +104,7 @@ case $part in
             python3 tools/compare.py "$out/screenshots/$one.ppm" "$out/screenshots/$other.ppm" \
                 --tolerance "$tolerance" || { echo "$one and $other differ" >&2; failed=1; }
         done <tools/equal.txt
+        python3 tools/areas.py tools/areas.txt "$out/screenshots" || failed=1
         exit $failed
         ;;
     release)
