@@ -22,4 +22,17 @@ samples in the rest of this repository stay under the MIT License.
 | Interface kit (`crates/kit`), its sounds and its music | GPL-3.0-or-later, BlackBearReloaded | https://github.com/blackbearreloaded/ps5-homebrew-ui |
 | Shadow scenes, floor, sky cube and stars | MIT, Mihawk | https://github.com/mihawk-99/PS5_VulkanTemplate |
 
-`assets/NOTICES.txt` has the same list by file.
+`assets/NOTICES.txt` lists the models, textures, fonts and sounds by file.
+
+## Source of version 1.0.0
+
+The title's own source is this repository at the tag `rust-v1.0.0`. It links:
+
+| Part | Revision |
+| --- | --- |
+| [PS5_Vulkan](https://github.com/renan-marcel/PS5_Vulkan), startup, link recipe and `libc.prx` | `cb669a2b682895bac7cf967c71ea1f2ca52da416` |
+| [PS5_Vulkan](https://github.com/renan-marcel/PS5_Vulkan), the `ps5-vulkan` crate | `391b0fcb61717e61f9864592eebc5f6c4978b38b` |
+| [PS5_Mesa](https://github.com/renan-marcel/PS5_Mesa), RADV without assertions | `1ba9874f478657ccf6da72ce55f0260164cc0bd0` |
+| [PS5_PayloadSDK](https://github.com/renan-marcel/PS5_PayloadSDK), v1.7.1 | `6283b8bdb73b3c3ba10a923955ea14b83b93235e` |
+
+`Cargo.lock` pins the Rust crates, and `README.md` has the build commands.

@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "app"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "glam",
  "kit",
@@ -33,7 +33,7 @@ dependencies = [
 
 [[package]]
 name = "host"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "app",
  "ps5-vulkan",
@@ -47,7 +47,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "kit"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "libm",
 ]
@@ -100,7 +100,7 @@ dependencies = [
 
 [[package]]
 name = "samples-ps5"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "app",
  "ps5-vulkan",

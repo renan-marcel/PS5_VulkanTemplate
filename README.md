@@ -24,6 +24,7 @@ every frame on the console, and agent skills for the whole stack.
 [How the port works](ps5/README.md) &middot;
 [The UI module](ps5/ui/README.md) &middot;
 [Assets](ps5/ASSETS.md) &middot;
+[In Rust](#the-samples-in-rust) &middot;
 [For AI agents](AGENTS.md)
 
 </div>
@@ -214,6 +215,15 @@ through the capture card.
 <td width="33%" valign="top"><a href="https://github.com/mihawk-99/PS5_VKHomebrewUI/blob/main/docs/THEMES.md#code"><img src="ps5/screenshots/themes/code.jpg" alt="Code"></a><br><b>30 &middot; Code</b><br><sub>Developer tools &middot; after Primer</sub></td>
 </tr>
 </table>
+
+## The samples in Rust
+
+[`rust/`](rust/README.md) (in Portuguese) has the same samples and designs as a Rust
+program, a title of its own (PPSA99230, **Vulkan Rust Samples**) that installs beside
+Vulkan Template. It renders at 3840 x 2160 through the same RADV, with the kit's sounds,
+music, rumble and light bar, and its pictures are compared with the C++ samples'. Code
+in that folder is GPL-3.0-or-later. Ready to copy to the console:
+[Rust samples 1.0.0](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.0.0).
 
 ## Quick start
 
