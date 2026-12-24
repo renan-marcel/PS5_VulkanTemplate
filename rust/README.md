@@ -1,27 +1,41 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório. Ela roda no console com RADV, usa a
-camada segura [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica
-toda nesta pasta. O demo em C++ não muda.
+Versão em Rust do demo deste repositório: 20 amostras, com gráficos 3D e interfaces
+completas. Ela roda no console com RADV, usa a camada segura
+[`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
-O título é **PPSA99230**, então convive com o original (PPSA99130).
+**Versão atual: [1.0.0](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.0.0)**
 
-## Etapas
+O título é **PPSA99230**, então convive com o demo em C++ (PPSA99130).
 
-| Etapa | Conteúdo | Estado |
-| --- | --- | --- |
-| 1. Fundação | Tela, controle, saída correta, testes | Roda no PS5 |
-| 2. `starter` | Modelo 3D com textura, luz e profundidade | Roda no PS5 |
-| 3. Amostras comuns | `gltfloading`, `shadowmapping`, `deferred`, `bloom` | Rodam no PS5 |
-| | `instancing`, `indirectdraw`, `multisampling`, `texturemipmapgen`, `dynamicrendering`, `computeparticles` | Rodam no PS5 |
-| | `pbrtexture` | Roda no PS5 |
-| 4. Amostras avançadas | `descriptorindexing`, `meshshader`, `rayquery` | Rodam no PS5 |
-| 5. Menu | Escolha das amostras no console | Roda no PS5 |
-| 6. Interfaces | `uiscreen`: tela inicial de um console, com o kit de interfaces | Roda no PS5 |
-| | `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D | Roda no PS5 |
-| | `imgui`: janelas de ajustes sobre uma cena 3D | Roda no PS5 |
-| | `uikit`: 21 telas completas do kit, com troca e painel de informações, e a biblioteca de componentes | Roda no PS5 |
-| | `uikit`, `uiscreen` e `uioverlay`: sons, música, vibração, barra de luz e ajustes salvos | Roda no PS5 |
+## Instalar
+
+1. Baixe `PPSA99230-rust-v1.0.0.zip` na
+   [página da versão](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.0.0).
+2. Extraia e copie a pasta `PPSA99230` para `/data/homebrew` no console, por FTP em modo
+   binário.
+3. Abra **Vulkan Rust Samples**. Se o título não aparecer, registre a pasta com o
+   carregador de homebrew do seu console.
+
+É preciso um console que rode homebrew. Os testes foram feitos no firmware 13.60.
+Atualizar por cima mantém os ajustes, que ficam em `ui-settings.bin`.
+
+## Conteúdo
+
+Tudo abaixo roda no PS5.
+
+| Parte | Amostras |
+| --- | --- |
+| Base | `foundation`: tela e controle. `starter`: modelo 3D com textura, luz e profundidade |
+| Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen` |
+| Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery` |
+| Muitos objetos | `instancing`, `indirectdraw`, `computeparticles` |
+| Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
+| Janelas | `imgui`: ajustes sobre uma cena 3D |
+| Interfaces | `uiscreen`: tela inicial de um console. `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D. `uikit`: 21 telas completas e a biblioteca de componentes |
+
+As três interfaces têm sons, música, vibração e ajustes. A barra de luz do controle segue
+a cor da tela na `uikit` e na `uiscreen`.
 
 ## Estrutura
 
@@ -85,9 +99,10 @@ onde está o código dela. Os outros botões são da tela, e ela mostra o que fa
 ajustes feitos na tela de configurações e a última tela aberta ficam salvos em
 `ui-settings.bin`, na pasta do título.
 
-As três têm sons e música. O controle vibra nos erros, e na `uikit` e na `uiscreen` a
+As três têm sons e música. O controle vibra nos erros e em momentos fortes, e na `uikit` e na `uiscreen` a
 barra de luz tem a cor da tela. Quem mistura os sons é o kit (`crates/kit/src/audio`), que
-também decodifica as músicas em OGG Vorbis. As execuções de teste não têm som e não leem
+também decodifica as músicas em OGG Vorbis. Vibração e luz podem ser desligadas na tela de
+configurações da `uikit`. As execuções de teste não têm som e não leem
 nem gravam os ajustes.
 
 Na `imgui`, os botões direcionais escolhem um item, Circle volta e L1 e R1 trocam
@@ -117,12 +132,21 @@ move. `large` desenha em 4K.
 
 ## Gerar o título
 
-Precisa de um checkout do PS5_Vulkan já compilado e do arquivo do RADV:
+Precisa de um checkout do PS5_Vulkan já compilado, com o RADV de produção. O de depuração
+também serve, mas compila os shaders bem mais devagar:
 
 ```bash
+# no PS5_Vulkan
+PS5_MESA_REVISION=1ba9874f478657ccf6da72ce55f0260164cc0bd0 tools/build-radv.sh release
+
+# nesta pasta
+python tools/assets.py
 bash tools/check.sh release saida
-bash tools/link-title.sh saida/libsamples_ps5.a ../../PS5_Vulkan caminho/libvulkan_radeon.ps5.a saida
+bash tools/link-title.sh saida/libsamples_ps5.a ../../PS5_Vulkan \
+    ../../PS5_Vulkan/.deps/native/radv-release/lib/libvulkan_radeon.ps5.a saida
 ```
+
+As revisões usadas na versão publicada estão em [NOTICE.md](NOTICE.md).
 
 Copie `saida/PPSA99230` para `/data/homebrew` no console.
 
