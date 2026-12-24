@@ -70,6 +70,8 @@ pub struct Context<'a> {
     pub features: vk::PhysicalDeviceFeatures,
     /// Whether the picture must be the one of the original demo.
     pub reference: bool,
+    /// Whether a user has the controller, so there are sounds and saved settings.
+    pub live: bool,
     /// The samples that this GPU can run.
     pub choices: &'a [&'static samples::Entry],
     /// Place of the last one that ran.
@@ -89,6 +91,10 @@ impl Context<'_> {
 pub trait Sample {
     /// Move the scene forward.
     fn step(&mut self, input: &Input, seconds: f32);
+
+    /// Do what the last step asked for beside the picture: sounds, the light and
+    /// the motors of the controller, files. Only runs with a user call it.
+    fn act(&mut self, _: &dyn Platform) {}
 
     /// The place of the sample that the user chose, if this is the menu.
     fn opened(&self) -> Option<usize> {
@@ -493,6 +499,15 @@ enum End {
     Leave,
 }
 
+/// Ends the sounds and the vibration of a sample, however it ends.
+struct Quiet<'a>(&'a dyn Platform);
+
+impl Drop for Quiet<'_> {
+    fn drop(&mut self) {
+        self.0.quiet();
+    }
+}
+
 /// Run one sample to its end, and release it.
 fn play(
     context: &Context<'_>,
@@ -508,6 +523,7 @@ fn play(
         false => (settings.frames, settings.screenshot),
     };
     let created = platform.now();
+    let _quiet = Quiet(platform);
     let mut sample = (entry.create)(context)?;
     let smooth = Smooth::new(context, sample.samples())?;
     let smooth = smooth.as_ref();
@@ -561,7 +577,10 @@ fn play(
         last = now;
         match limit {
             Some(_) => sample.step(&STILL, STEP),
-            None => sample.step(&input, passed),
+            None => {
+                sample.step(&input, passed);
+                sample.act(platform);
+            }
         }
         if sample.left() {
             platform.log(format_args!("the user leaves"));
@@ -655,6 +674,7 @@ pub unsafe fn run(
         depth: screen.depth.info().format,
         features,
         reference: settings.reference,
+        live: !settings.counted(),
         choices: &list,
         last: Cell::new(0),
         variant: Cell::new(""),

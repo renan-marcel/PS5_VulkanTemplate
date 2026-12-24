@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The whole program against a simulated driver.
 use crate::{
-    Error, Platform, Settings, input::PadSample, input::button, run, samples, settings, tests,
+    Error, Fill, Platform, Settings, input::PadSample, input::button, run, samples, settings, tests,
 };
 use alloc::{string::String, vec::Vec};
 use core::{cell::Cell, cell::RefCell, fmt};
@@ -23,7 +23,20 @@ pub struct Desk {
     often: u32,
     asked: Cell<u32>,
     full: bool,
+    /// What the sound does, if it can play.
+    sound: Option<RefCell<Heard>>,
     model: Option<String>,
+}
+
+/// What came out beside the picture.
+#[derive(Default)]
+struct Heard {
+    fill: Option<Fill>,
+    /// The loudest sample.
+    peak: u16,
+    motors: Vec<[u8; 2]>,
+    lights: Vec<Option<[u8; 3]>>,
+    quiet: usize,
 }
 
 /// Longer than the second that leaves an interface.
@@ -83,6 +96,9 @@ impl Platform for Desk {
             "ktx" if path.contains("rough") => include_bytes!("../fixtures/small-grey.ktx"),
             "ktx" => include_bytes!("../fixtures/small.ktx"),
             "huifont" => return Some(letters()),
+            "txt" => b"sfx/glass/focus_01.wav\nsfx/glass/none.wav\nmusic/a.ogg\n",
+            "wav" => include_bytes!("../../kit/fixtures/tone.wav"),
+            "ogg" => include_bytes!("../../kit/fixtures/tone.ogg"),
             "png" => include_bytes!("../fixtures/small.png"),
             _ => return None,
         };
@@ -94,9 +110,46 @@ impl Platform for Desk {
         !self.full
     }
 
+    fn play(&self, fill: Fill) -> bool {
+        let Some(heard) = &self.sound else {
+            return false;
+        };
+        heard.borrow_mut().fill = Some(fill);
+        true
+    }
+
+    fn vibrate(&self, motors: [u8; 2]) {
+        if let Some(heard) = &self.sound {
+            heard.borrow_mut().motors.push(motors);
+        }
+    }
+
+    fn light(&self, color: Option<[u8; 3]>) {
+        if let Some(heard) = &self.sound {
+            heard.borrow_mut().lights.push(color);
+        }
+    }
+
+    fn quiet(&self) {
+        if let Some(heard) = &self.sound {
+            let mut heard = heard.borrow_mut();
+            heard.fill = None;
+            heard.quiet += 1;
+        }
+    }
+
     fn pad(&self, samples: &mut [PadSample]) -> usize {
         let n = self.asked.get();
         self.asked.set(n + 1);
+        if let Some(heard) = &self.sound {
+            let mut heard = heard.borrow_mut();
+            let mut out = [[0; 2]; 800];
+            if let Some(fill) = &mut heard.fill {
+                fill(&mut out);
+            }
+            let peak = out.iter().flatten().map(|v| v.unsigned_abs()).max();
+            heard.peak = heard.peak.max(peak.unwrap_or(0));
+        }
         samples[0] = PadSample {
             buttons: if self
                 .leave
@@ -249,6 +302,39 @@ fn every_button_is_safe() {
             );
             clean(entry.name);
         }
+    }
+}
+
+/// The interfaces sound, the hit in the pause menu shakes the controller, and
+/// everything is quiet after them.
+#[test]
+fn interfaces_are_heard_and_felt() {
+    for (name, often) in [
+        ("uikit", button::R1),
+        ("uiscreen", button::RIGHT),
+        ("uioverlay", button::CROSS),
+    ] {
+        let desk = Desk {
+            often,
+            leave: Some(90),
+            sound: Some(RefCell::default()),
+            ..Desk::default()
+        };
+        let settings = Settings {
+            sample: Some(name.into()),
+            ..Settings::default()
+        };
+        let result = go(Plan::default(), &desk, Output::Display, &settings);
+        assert_eq!(result, Ok(()));
+        let heard = desk.sound.as_ref().unwrap().borrow();
+        assert!(heard.peak > 1000, "{name}: {}", heard.peak);
+        assert!(heard.fill.is_none());
+        assert!(heard.quiet >= 1);
+        assert_eq!(heard.lights.is_empty(), name == "uioverlay");
+        // Only the gallery has settings, and its design is one of them.
+        let files = desk.files.borrow();
+        let saved = files.iter().filter(|(path, _)| path == "ui-settings.bin");
+        assert_eq!(saved.count() > 0, name == "uikit");
     }
 }
 

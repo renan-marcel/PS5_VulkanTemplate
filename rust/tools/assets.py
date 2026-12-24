@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Put the samples' models and textures into rust/assets. Needs no arguments.
+"""Put the samples' models, textures and sounds into rust/assets. Needs no arguments.
 
 Uses the original demo's list (ps5/assets.json), which pins every download by
 its SHA-256 and names each license. Some files are generated, and that needs
@@ -10,7 +10,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent.parent
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
 ASSETS = ROOT / "rust" / "assets"
 SAMPLES = {"gltfloading", "shadowmapping", "deferred", "bloom", "instancing", "indirectdraw",
            "imgui", "multisampling", "texturemipmapgen", "dynamicrendering", "computeparticles",
@@ -44,7 +45,7 @@ spec = importlib.util.spec_from_file_location("builder", ROOT / "ps5" / "tools" 
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 manifest = builder.load_manifest()
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(HERE))
 import font  # noqa: E402
 
 
@@ -78,10 +79,19 @@ for asset in manifest["assets"]:
             file = builder.download(KIT + source, KIT_FILES[name])
             builder.copy_asset(file, ASSETS / (target or f"LICENSES/{name}"))
         wanted.append(asset)
+# The kit's sounds, and their names for a program that cannot list a folder.
+sounds = [line.split() for line in (HERE / "sounds.sha256").read_text().splitlines()]
+for sha256, name in sounds:
+    file = builder.download(f"{KIT}assets/audio/{name}", sha256)
+    builder.copy_asset(file, ASSETS / "hui" / "audio" / name)
+names = "".join(f"{name}\n" for _, name in sounds)
+(ASSETS / "hui" / "audio" / "index.txt").write_text(names, encoding="utf-8", newline="\n")
+wanted += [asset for asset in manifest["assets"] if asset["path"].startswith("hui/audio/")]
 letters = next(asset for asset in manifest["assets"] if asset["path"] == "Roboto-Medium.ttf")
 font.bake(builder.source_path(letters, manifest), ASSETS / "menu")
 wanted.append(dict(letters, path="menu/font.ktx", changes="its letters drawn into a picture"))
-builder.copy_asset(ROOT / "ps5" / letters["licence_file"], ASSETS / "LICENSES" / "Apache-2.0.txt")
+for licence in ("Apache-2.0.txt", "GPL-3.0.txt"):
+    builder.copy_asset(ROOT / "ps5" / "licenses" / licence, ASSETS / "LICENSES" / licence)
 (ASSETS / "NOTICES.txt").write_text(builder.notices_text(wanted), encoding="utf-8")
 size = sum(f.stat().st_size for f in ASSETS.rglob("*") if f.is_file())
 print(f"{len(wanted)} assets, {size / 1e6:.1f} MB in {ASSETS}")

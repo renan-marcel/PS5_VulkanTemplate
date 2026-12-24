@@ -5,7 +5,7 @@
 //! that the pictures of the original were made with.
 use super::Entry;
 use crate::{
-    Context, Error, Result, Sample,
+    Context, Error, Platform, Result, Sample,
     input::Input,
     ui::{self, GLASS, Kit, Layer, Leave},
 };
@@ -65,7 +65,10 @@ struct Gallery {
 }
 
 fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
-    let kit = Kit::new(context)?;
+    let mut kit = Kit::new(context)?;
+    if context.variant.get().is_empty() {
+        kit.open_settings(context);
+    }
     let shell = Shell::new(&kit.context, GLASS, "PS5 Vulkan Template");
     let tour = match context.variant.get() {
         "" => None,
@@ -95,6 +98,13 @@ impl Sample for Gallery {
         // press it for the designs.
         let unused = input.is_pressed(Action::Back) && self.shell.feedback().cues.is_empty();
         self.leave.done |= unused && self.tour.is_none();
+    }
+
+    fn act(&mut self, platform: &dyn Platform) {
+        let info = self.shell.designs()[self.shell.current()].info();
+        let design = (info.sounds, Some(info.accent));
+        let feedback = self.shell.feedback();
+        self.kit.act(platform, feedback, design, self.leave.done);
     }
 
     fn left(&self) -> bool {

@@ -2,6 +2,12 @@
 // Copyright (C) 2026 BlackBearReloaded
 //! Sound cues: names, sound sets and requests to play them.
 
+use super::mixer::{
+    Bus::{self, Sfx, Ui},
+    Tone,
+    Wave::{self, Sine, SoftSquare, Triangle},
+};
+
 /// What happened, not which file plays: screens ask for a cue and the sound
 /// set of the active design decides how it sounds. A recording is found by
 /// name, "assets/audio/sfx/<set>/<cue>_NN.wav" (NN numbers the variations).
@@ -193,53 +199,113 @@ impl Default for CueEvent {
     }
 }
 
-static NAMES: [&str; CUE_COUNT] = [
-    "focus",
-    "select",
-    "back",
-    "tab",
-    "open",
-    "modal_open",
-    "modal_close",
-    "toggle",
-    "slider",
-    "error",
-    "notify",
-    "launch",
-    "favorite_on",
-    "favorite_off",
-    "saved",
-    "welcome",
-    "resume",
-    "tick",
-    "type",
-    "place",
-    "mark",
-    "erase",
-    "rotate",
-    "slide",
-    "flip",
-    "pickup",
-    "drop",
-    "connect",
-    "reveal",
-    "cascade",
-    "merge",
-    "spawn",
-    "invalid",
-    "undo",
-    "redo",
-    "new_game",
-    "restart",
-    "solve",
-    "complete",
-    "new_record",
-    "explode",
-    "game_over",
+/// What each cue is: its name, its bus and the tone that replaces it when no set
+/// records it.
+struct CueInfo {
+    name: &'static str,
+    bus: Bus,
+    wave: Wave,
+    /// The frequencies at the start and at the end.
+    hz: [f32; 2],
+    seconds: f32,
+    volume: f32,
+}
+
+const fn info(
+    name: &'static str,
+    bus: Bus,
+    wave: Wave,
+    hz: [f32; 2],
+    seconds: f32,
+    volume: f32,
+) -> CueInfo {
+    CueInfo {
+        name,
+        bus,
+        wave,
+        hz,
+        seconds,
+        volume,
+    }
+}
+
+static CUES: [CueInfo; CUE_COUNT] = [
+    info("focus", Ui, Sine, [660.0, 700.0], 0.035, 0.25),
+    info("select", Ui, Triangle, [740.0, 880.0], 0.08, 0.4),
+    info("back", Ui, Triangle, [520.0, 420.0], 0.08, 0.35),
+    info("tab", Ui, Sine, [560.0, 640.0], 0.06, 0.3),
+    info("open", Ui, Sine, [420.0, 640.0], 0.12, 0.3),
+    info("modal_open", Ui, Triangle, [440.0, 560.0], 0.12, 0.3),
+    info("modal_close", Ui, Triangle, [560.0, 440.0], 0.12, 0.3),
+    info("toggle", Ui, Triangle, [700.0, 700.0], 0.05, 0.3),
+    info("slider", Ui, Sine, [900.0, 900.0], 0.03, 0.2),
+    info("error", Ui, SoftSquare, [200.0, 160.0], 0.14, 0.3),
+    info("notify", Ui, Sine, [660.0, 990.0], 0.3, 0.35),
+    info("launch", Ui, Sine, [300.0, 900.0], 0.35, 0.35),
+    info("favorite_on", Ui, Sine, [880.0, 1320.0], 0.22, 0.35),
+    info("favorite_off", Ui, Sine, [660.0, 440.0], 0.12, 0.3),
+    info("saved", Ui, Sine, [700.0, 1050.0], 0.2, 0.3),
+    info("welcome", Ui, Sine, [440.0, 880.0], 0.5, 0.3),
+    info("resume", Ui, Sine, [500.0, 750.0], 0.2, 0.3),
+    info("tick", Sfx, Sine, [360.0, 380.0], 0.03, 0.18),
+    info("type", Sfx, Triangle, [640.0, 660.0], 0.06, 0.35),
+    info("place", Sfx, Triangle, [590.0, 620.0], 0.07, 0.4),
+    info("mark", Sfx, Triangle, [420.0, 400.0], 0.07, 0.35),
+    info("erase", Sfx, Sine, [500.0, 300.0], 0.07, 0.3),
+    info("rotate", Sfx, Triangle, [330.0, 400.0], 0.09, 0.35),
+    info("slide", Sfx, Triangle, [360.0, 300.0], 0.08, 0.35),
+    info("flip", Sfx, Sine, [520.0, 780.0], 0.07, 0.35),
+    info("pickup", Sfx, Sine, [480.0, 620.0], 0.06, 0.3),
+    info("drop", Sfx, Sine, [620.0, 440.0], 0.07, 0.3),
+    info("connect", Sfx, Sine, [660.0, 990.0], 0.16, 0.35),
+    info("reveal", Sfx, Triangle, [700.0, 760.0], 0.05, 0.3),
+    info("cascade", Sfx, Sine, [500.0, 1100.0], 0.3, 0.35),
+    info("merge", Sfx, Triangle, [460.0, 520.0], 0.115, 0.45),
+    info("spawn", Sfx, Sine, [900.0, 1000.0], 0.06, 0.25),
+    info("invalid", Sfx, SoftSquare, [220.0, 200.0], 0.12, 0.3),
+    info("undo", Sfx, Sine, [300.0, 260.0], 0.08, 0.3),
+    info("redo", Sfx, Sine, [260.0, 300.0], 0.08, 0.3),
+    info("new_game", Sfx, Sine, [440.0, 880.0], 0.3, 0.35),
+    info("restart", Sfx, Sine, [600.0, 400.0], 0.25, 0.3),
+    info("solve", Sfx, Sine, [523.0, 1046.0], 0.6, 0.3),
+    info("complete", Sfx, Triangle, [523.0, 1046.0], 0.9, 0.45),
+    info("new_record", Sfx, Sine, [784.0, 1568.0], 0.7, 0.4),
+    info("explode", Sfx, SoftSquare, [120.0, 40.0], 0.9, 0.5),
+    info("game_over", Sfx, Triangle, [300.0, 150.0], 0.8, 0.4),
 ];
 
+impl Cue {
+    /// The cue with this name.
+    pub fn named(name: &str) -> Option<Self> {
+        let at = CUES.iter().position(|info| info.name == name)?;
+        Some(Self::ALL[at])
+    }
+}
+
 pub fn cue_name(cue: Cue) -> &'static str {
-    NAMES[cue as usize]
+    CUES[cue as usize].name
+}
+
+pub fn cue_bus(cue: Cue) -> Bus {
+    CUES[cue as usize].bus
+}
+
+/// The volume of the tone that replaces a cue.
+pub fn cue_volume(cue: Cue) -> f32 {
+    CUES[cue as usize].volume
+}
+
+/// The tone that replaces a cue without a recording.
+pub fn cue_tone(cue: Cue) -> Tone {
+    let info = &CUES[cue as usize];
+    Tone {
+        wave: info.wave,
+        start_hz: info.hz[0],
+        end_hz: info.hz[1],
+        seconds: info.seconds,
+        attack: (info.seconds * 0.2).min(0.006),
+        release: (info.seconds * 0.5).min(0.12),
+    }
 }
 
 pub fn sound_set_name(set: SoundSet) -> &'static str {

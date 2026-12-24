@@ -2,13 +2,14 @@
 //! One complete design of the interface kit: the home screen of a console.
 use super::Entry;
 use crate::{
-    Context, Result, Sample,
+    Context, Platform, Result, Sample,
     input::Input,
     ui::{self, GLASS, Kit, Layer, Leave},
 };
 use alloc::boxed::Box;
 use kit::{
     app::concept::{Concept, Frame},
+    audio::cues::Cue,
     concepts::aurora::make_aurora,
     core::input::Action,
     gfx::draw_list::DrawList,
@@ -34,6 +35,8 @@ struct Screen {
     design: Box<dyn Concept>,
     frame: Frame,
     feedback: Feedback,
+    /// Whether the first step was made.
+    welcomed: bool,
     leave: Leave,
     plate: DrawList,
 }
@@ -47,6 +50,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         design,
         frame: Frame::default(),
         feedback: Feedback::default(),
+        welcomed: false,
         leave: Leave::default(),
         plate: DrawList::default(),
     }))
@@ -61,6 +65,16 @@ impl Sample for Screen {
         // A design answers the Circle that it uses with a sound.
         let unused = input.is_pressed(Action::Back) && self.feedback.cues.is_empty();
         self.leave.done |= unused;
+        if !core::mem::replace(&mut self.welcomed, true) {
+            self.feedback.play(Cue::Welcome, 1.0, 0.0, 1.0);
+        }
+    }
+
+    fn act(&mut self, platform: &dyn Platform) {
+        let info = self.design.info();
+        let design = (info.sounds, Some(info.accent));
+        let leaving = self.leave.done;
+        self.kit.act(platform, &self.feedback, design, leaving);
     }
 
     fn left(&self) -> bool {
