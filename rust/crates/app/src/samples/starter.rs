@@ -4,10 +4,10 @@ use super::Entry;
 use crate::{
     Context, Result, Sample,
     camera::Camera,
-    draw::{self, Field, Look, Mesh},
+    draw::{self, Field, Look, Mesh, Skins},
     gpu::{self, shader},
     input::{Input, button},
-    model::{Model, Picture, floats},
+    model::{Model, floats},
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3};
@@ -46,8 +46,7 @@ struct Uniforms {
 struct Starter {
     aspect: f32,
     mesh: Mesh,
-    /// One per picture, and a white one at the end.
-    textures: Vec<DescriptorSet>,
+    skins: Skins,
     uniforms: Vec<Uniforms>,
     layout: PipelineLayout,
     solid: Pipeline,
@@ -73,13 +72,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         model.pictures.len()
     ));
 
-    let slot = |kind, stages| {
-        [Slot {
-            binding: 0,
-            kind,
-            stages,
-        }]
-    };
+    let slot = |kind, stages| [Slot::new(0, kind, stages)];
     let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
     let frame_slots = slot(vk::DescriptorType::UNIFORM_BUFFER, vertex | fragment);
     let frame_layout = DescriptorLayout::new(device, &frame_slots)?;
@@ -94,13 +87,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 
     let repeat = vk::SamplerAddressMode::MIRRORED_REPEAT;
     let sampler = gpu::sampler(context, vk::Filter::LINEAR, repeat, 8.0)?;
-    model.pictures.push(Picture::white());
-    let mut textures = Vec::with_capacity(model.pictures.len());
-    for picture in &model.pictures {
-        let image = gpu::texture(context, picture, true)?;
-        let binding = [Binding::Texture(&image, &sampler)];
-        textures.push(DescriptorSet::new(&texture_layout, &binding)?);
-    }
+    let skins = Skins::new(context, &texture_layout, &model.pictures, &sampler, true)?;
 
     let layout = PipelineLayout::new(device, &[&frame_layout, &texture_layout], &[])?;
     // Models are often open, so both sides are drawn.
@@ -127,7 +114,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     Ok(Box::new(Starter {
         aspect: context.aspect(),
         mesh: Mesh::new(context, &model)?,
-        textures,
+        skins,
         uniforms,
         layout,
         solid,
@@ -185,13 +172,7 @@ impl Sample for Starter {
             uniforms.buffer.write(0, gpu::bytes(&self.uniforms()))?;
             frame.bind_pipeline(pipeline, &[]);
             draw::bind(frame, &self.layout, 0, &uniforms.set);
-            self.mesh.bind(frame);
-            for part in &self.mesh.parts {
-                let texture = part.picture.unwrap_or(self.textures.len() - 1);
-                draw::bind(frame, &self.layout, 1, &self.textures[texture]);
-                let (api, commands) = frame.raw();
-                api.cmd_draw_indexed(commands, part.count, 1, part.first, 0, 0);
-            }
+            self.mesh.draw_parts(frame, &self.layout, &self.skins);
         }
         Ok(())
     }

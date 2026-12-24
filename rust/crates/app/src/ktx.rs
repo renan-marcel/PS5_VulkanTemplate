@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! KTX 1 files with R8G8B8A8 pixels: pictures and cubes with all their levels.
+//! KTX 1 files with four channels: pictures, arrays and cubes with all their
+//! levels.
 use crate::{Error, Result};
 use alloc::vec::Vec;
+use ps5_vulkan::vk;
 
 const MAGIC: [u8; 12] = *b"\xabKTX 11\xbb\r\n\x1a\n";
 const HEADER: usize = 64;
 const LITTLE: u32 = 0x0403_0201;
 const RGBA8: u32 = 0x8058;
+const RGBA16F: u32 = 0x881A;
 
 /// A parsed file.
 pub struct Ktx<'a> {
     pub width: u32,
     pub height: u32,
+    pub format: vk::Format,
     /// One, or six for a cube.
     pub faces: u32,
-    /// The faces of each level, one after the other. The largest is first.
+    /// Pictures of an array. Zero for a file that is not one.
+    pub layers: u32,
+    /// The faces or layers of each level, one after the other. The largest is first.
     pub levels: Vec<&'a [u8]>,
 }
 
@@ -31,7 +37,13 @@ impl<'a> Ktx<'a> {
         let field = |i: usize| word(12 + i * 4).unwrap_or_default();
         let (format, width, height, depth) = (field(4), field(6), field(7), field(8));
         let (layers, faces, count) = (field(9), field(10), field(11));
-        if format != RGBA8 || depth > 1 || layers > 1 || !matches!(faces, 1 | 6) {
+        let (format, pixel) = match format {
+            RGBA8 => (vk::Format::R8G8B8A8_UNORM, 4),
+            RGBA16F => (vk::Format::R16G16B16A16_SFLOAT, 8),
+            _ => return Err(Error::Data("KTX format")),
+        };
+        // An array of cubes would exceed the limit on layers.
+        if depth > 1 || !matches!((faces, layers), (1, 0..=256) | (6, 0)) {
             return Err(Error::Data("KTX format"));
         }
         let largest = width.max(height);
@@ -44,19 +56,22 @@ impl<'a> Ktx<'a> {
         let mut at = HEADER.saturating_add(field(12) as usize);
         let mut levels = Vec::new();
         for level in 0..count {
-            let face = (width >> level).max(1) * (height >> level).max(1) * 4;
-            // The file gives the size of one face.
-            if word(at) != Some(face) {
+            let one = u64::from((width >> level).max(1)) * u64::from((height >> level).max(1));
+            let array = one * pixel * u64::from(layers.max(1));
+            // The file gives the size of one face, or of the whole array.
+            if word(at).map(u64::from) != Some(array) {
                 return Err(broken);
             }
             let start = at + 4;
-            at = start + face as usize * faces as usize;
+            at = start + array as usize * faces as usize;
             levels.push(file.get(start..at).ok_or(Error::Data("KTX file"))?);
         }
         Ok(Self {
             width,
             height,
+            format,
             faces,
+            layers,
             levels,
         })
     }
@@ -68,6 +83,8 @@ mod tests {
 
     const SMALL: &[u8] = include_bytes!("../fixtures/small.ktx");
     const CUBE: &[u8] = include_bytes!("../fixtures/small-cube.ktx");
+    const ARRAY: &[u8] = include_bytes!("../fixtures/small-array.ktx");
+    const DEEP: &[u8] = include_bytes!("../fixtures/small-hdr.ktx");
 
     #[test]
     fn levels_and_faces_are_found() {
@@ -77,6 +94,12 @@ mod tests {
         assert_eq!(sizes, [(32, 9), (8, 59), (4, 109)]);
         let cube = Ktx::parse(CUBE).unwrap();
         assert_eq!((cube.faces, cube.levels[0].len()), (6, 96));
+        let array = Ktx::parse(ARRAY).unwrap();
+        assert_eq!((array.layers, array.levels[1].len()), (3, 12));
+        assert!(array.format == vk::Format::R8G8B8A8_UNORM);
+        let deep = Ktx::parse(DEEP).unwrap();
+        assert!(deep.format == vk::Format::R16G16B16A16_SFLOAT);
+        assert_eq!((deep.faces, deep.levels[0].len()), (6, 192));
     }
 
     #[test]

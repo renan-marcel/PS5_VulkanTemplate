@@ -7,7 +7,7 @@ use crate::{
     camera::Camera,
     clock::Clock,
     draw::{self, Field, Look, Mesh, Target},
-    gpu::{self, shader},
+    gpu::{self, Shape, shader},
     input::{Input, button},
     model::floats,
 };
@@ -76,7 +76,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
     let model = Mesh::read(context, "assets/models/armor/armor.gltf")?;
     let floor = Mesh::read(context, "assets/models/ps5/floor.gltf")?;
-    let texture = |path| gpu::read(context, path, 1);
+    let texture = |path| gpu::read(context, path, Shape::Flat);
     let model_pictures = [
         texture("assets/models/armor/colormap_rgba.ktx")?,
         texture("assets/models/armor/normalmap_rgba.ktx")?,
@@ -91,15 +91,13 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let smooth = gpu::sampler(context, vk::Filter::LINEAR, repeat, 16.0)?;
     let exact = gpu::sampler(context, vk::Filter::NEAREST, edge, 1.0)?;
 
-    let uniform = |binding, stages| Slot {
-        binding,
-        kind: vk::DescriptorType::UNIFORM_BUFFER,
-        stages,
-    };
-    let picture = |binding| Slot {
-        binding,
-        kind: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-        stages: fragment,
+    let uniform = |binding, stages| Slot::new(binding, vk::DescriptorType::UNIFORM_BUFFER, stages);
+    let picture = |binding| {
+        Slot::new(
+            binding,
+            vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+            fragment,
+        )
     };
     let scene_slots = [uniform(0, vertex), picture(1), picture(2)];
     let scene_slots = DescriptorLayout::new(device, &scene_slots)?;

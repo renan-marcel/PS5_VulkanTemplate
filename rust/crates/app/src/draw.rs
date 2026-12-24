@@ -2,11 +2,12 @@
 //! What the samples draw with: pipelines, meshes and passes off the screen.
 use crate::{
     Context, Result, gpu,
-    model::{Model, Part, Vertex},
+    model::{Model, Part, Picture, Vertex},
 };
 use alloc::vec::Vec;
 use ps5_vulkan::{
-    Buffer, DescriptorSet, Image, ImageInfo, Pipeline, PipelineLayout, Recording, Stage,
+    Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, Pipeline, PipelineLayout,
+    Recording, Sampler, Stage,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stages},
 };
 
@@ -33,14 +34,29 @@ impl Field {
     }
 }
 
-/// A graphics pipeline over triangles.
+/// Records of another buffer, for what a [`Vertex`] does not have.
+#[derive(Clone, Copy)]
+pub struct Records<'a> {
+    pub bytes: u32,
+    /// One per copy of the mesh instead of one per vertex.
+    pub per_copy: bool,
+    /// Format and first byte. The locations follow those of the fields.
+    pub fields: &'a [(vk::Format, u32)],
+}
+
+/// A graphics pipeline.
 #[derive(Clone, Copy)]
 pub struct Look<'a> {
     pub shaders: &'a [Stage<'a>],
     /// In the order of the shader's locations. Empty without a mesh.
     pub fields: &'a [Field],
+    /// Bound at 1, or at 0 without fields.
+    pub records: Option<Records<'a>>,
+    pub shape: vk::PrimitiveTopology,
     pub mode: vk::PolygonMode,
     pub cull: vk::CullModeFlags,
+    /// Whether what came before can hide it.
+    pub hidden: bool,
     /// Whether what it draws hides what comes later.
     pub hides: bool,
     /// Constant and slope of the depth bias.
@@ -50,19 +66,27 @@ pub struct Look<'a> {
     pub colors: &'a [vk::Format],
     /// `UNDEFINED` without a depth buffer.
     pub depth: vk::Format,
+    pub samples: vk::SampleCountFlags,
+    /// Run the fragment shader for at least this part of the samples.
+    pub per_sample: Option<f32>,
 }
 
 impl Look<'_> {
     pub const DEFAULT: Self = Self {
         shaders: &[],
         fields: &[],
+        records: None,
+        shape: vk::PrimitiveTopology::TRIANGLE_LIST,
         mode: vk::PolygonMode::FILL,
         cull: vk::CullModeFlags::NONE,
+        hidden: true,
         hides: true,
         bias: None,
         add: false,
         colors: &[],
         depth: vk::Format::UNDEFINED,
+        samples: vk::SampleCountFlags::TYPE_1,
+        per_sample: None,
     };
 
     /// Compile it.
@@ -71,9 +95,12 @@ impl Look<'_> {
     /// The shaders must match each other, the layout, the fields and the
     /// formats.
     pub unsafe fn build(&self, layout: &PipelineLayout) -> Result<Pipeline> {
-        let bindings =
-            [vk::VertexInputBindingDescription::default().stride(size_of::<Vertex>() as u32)];
-        let attributes: Vec<_> = (self.fields.iter().zip(0..))
+        let mut bindings = Vec::new();
+        if !self.fields.is_empty() {
+            let stride = size_of::<Vertex>() as u32;
+            bindings.push(vk::VertexInputBindingDescription::default().stride(stride));
+        }
+        let mut attributes: Vec<_> = (self.fields.iter().zip(0..))
             .map(|(field, location)| {
                 let (first, format) = field.place();
                 vk::VertexInputAttributeDescription {
@@ -84,14 +111,31 @@ impl Look<'_> {
                 }
             })
             .collect();
-        let mut input = vk::PipelineVertexInputStateCreateInfo::default();
-        if !attributes.is_empty() {
-            input = input
-                .vertex_binding_descriptions(&bindings)
-                .vertex_attribute_descriptions(&attributes);
+        if let Some(records) = self.records {
+            let binding = bindings.len() as u32;
+            let first = attributes.len() as u32;
+            bindings.push(vk::VertexInputBindingDescription {
+                binding,
+                stride: records.bytes,
+                input_rate: match records.per_copy {
+                    true => vk::VertexInputRate::INSTANCE,
+                    false => vk::VertexInputRate::VERTEX,
+                },
+            });
+            let fields = records.fields.iter().zip(first..);
+            attributes.extend(fields.map(|(&(format, offset), location)| {
+                vk::VertexInputAttributeDescription {
+                    location,
+                    binding,
+                    format,
+                    offset,
+                }
+            }));
         }
-        let assembly = vk::PipelineInputAssemblyStateCreateInfo::default()
-            .topology(vk::PrimitiveTopology::TRIANGLE_LIST);
+        let input = vk::PipelineVertexInputStateCreateInfo::default()
+            .vertex_binding_descriptions(&bindings)
+            .vertex_attribute_descriptions(&attributes);
+        let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(self.shape);
         let viewport = vk::PipelineViewportStateCreateInfo::default()
             .viewport_count(1)
             .scissor_count(1);
@@ -104,9 +148,11 @@ impl Look<'_> {
             .depth_bias_slope_factor(slope)
             .line_width(1.0);
         let samples = vk::PipelineMultisampleStateCreateInfo::default()
-            .rasterization_samples(vk::SampleCountFlags::TYPE_1);
+            .rasterization_samples(self.samples)
+            .sample_shading_enable(self.per_sample.is_some())
+            .min_sample_shading(self.per_sample.unwrap_or_default());
         let depth = vk::PipelineDepthStencilStateCreateInfo::default()
-            .depth_test_enable(true)
+            .depth_test_enable(self.hidden)
             .depth_write_enable(self.hides)
             .depth_compare_op(vk::CompareOp::LESS_OR_EQUAL);
         let blend = vk::PipelineColorBlendAttachmentState::default()
@@ -152,6 +198,60 @@ pub unsafe fn bind(
     let point = vk::PipelineBindPoint::GRAPHICS;
     unsafe {
         api.cmd_bind_descriptor_sets(commands, point, layout.raw(), index, &[set.raw()], &[]);
+    }
+}
+
+/// Bind a buffer of [`Records`], and keep it.
+///
+/// # Safety
+/// The pipeline must read it as it is.
+pub unsafe fn records(frame: &mut Recording, binding: u32, buffer: &Buffer) {
+    frame.keep(buffer);
+    let (api, commands) = frame.raw();
+    unsafe { api.cmd_bind_vertex_buffers(commands, binding, &[buffer.raw()], &[0]) };
+}
+
+/// Make one uniform buffer per frame in flight, each with a set that starts
+/// with it and goes on with `others`.
+pub fn uniform_sets(
+    context: &Context<'_>,
+    size: usize,
+    layout: &DescriptorLayout,
+    others: &[Binding<'_>],
+) -> Result<Vec<(Buffer, DescriptorSet)>> {
+    let sets = gpu::uniforms(context, size)?.into_iter().map(|buffer| {
+        let mut bindings = Vec::from([Binding::Uniform(&buffer)]);
+        bindings.extend(others);
+        let set = DescriptorSet::new(layout, &bindings)?;
+        Ok((buffer, set))
+    });
+    sets.collect()
+}
+
+/// The pictures of a model as sets with one texture each.
+pub struct Skins(Vec<DescriptorSet>);
+
+impl Skins {
+    /// `reduce` makes the smaller levels.
+    pub fn new(
+        context: &Context<'_>,
+        layout: &DescriptorLayout,
+        pictures: &[Picture],
+        sampler: &Sampler,
+        reduce: bool,
+    ) -> Result<Self> {
+        // The last one is for parts without a picture.
+        let white = Picture::white();
+        let sets = pictures.iter().chain([&white]).map(|picture| {
+            let image = gpu::texture(context, picture, reduce)?;
+            let binding = [Binding::Texture(&image, sampler)];
+            Ok(DescriptorSet::new(layout, &binding)?)
+        });
+        Ok(Self(sets.collect::<Result<_>>()?))
+    }
+
+    pub fn of(&self, part: &Part) -> &DescriptorSet {
+        &self.0[part.picture.unwrap_or(self.0.len() - 1)]
     }
 }
 
@@ -206,6 +306,21 @@ impl Mesh {
         }
     }
 
+    /// Bind and draw each part with its picture as set 1.
+    ///
+    /// # Safety
+    /// The bound pipeline must have fields, `layout` and its other sets.
+    pub unsafe fn draw_parts(&self, frame: &mut Recording, layout: &PipelineLayout, skins: &Skins) {
+        unsafe {
+            self.bind(frame);
+            for part in &self.parts {
+                bind(frame, layout, 1, skins.of(part));
+                let (api, commands) = frame.raw();
+                api.cmd_draw_indexed(commands, part.count, 1, part.first, 0, 0);
+            }
+        }
+    }
+
     /// Bind and draw everything at once.
     ///
     /// # Safety
@@ -253,6 +368,7 @@ impl Target {
                 format,
                 extent,
                 levels: 1,
+                samples: vk::SampleCountFlags::TYPE_1,
                 usage,
                 aspect,
             };

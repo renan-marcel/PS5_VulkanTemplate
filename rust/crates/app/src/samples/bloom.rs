@@ -7,7 +7,7 @@ use crate::{
     camera::Camera,
     clock::Clock,
     draw::{self, Field, Look, Mesh, Target},
-    gpu::{self, shader},
+    gpu::{self, Shape, shader},
     input::{Input, button},
     model::floats,
 };
@@ -74,23 +74,19 @@ struct Bloom {
 fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let device = context.device;
     let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
-    let stars = gpu::read(context, "assets/textures/ps5/cubemap_space.ktx", 6)?;
+    let stars = gpu::read(
+        context,
+        "assets/textures/ps5/cubemap_space.ktx",
+        Shape::Cube,
+    )?;
     let glow = Target::new(context, SIDE, &[GLOW], Some(context.depth))?;
     let blurred = Target::new(context, SIDE, &[GLOW], None)?;
     let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
     let smooth = gpu::sampler(context, vk::Filter::LINEAR, edge, 1.0)?;
     let steep = gpu::sampler(context, vk::Filter::LINEAR, edge, 16.0)?;
 
-    let uniform = Slot {
-        binding: 0,
-        kind: vk::DescriptorType::UNIFORM_BUFFER,
-        stages: vertex | fragment,
-    };
-    let picture = Slot {
-        binding: 1,
-        kind: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-        stages: fragment,
-    };
+    let uniform = Slot::new(0, vk::DescriptorType::UNIFORM_BUFFER, vertex | fragment);
+    let picture = Slot::new(1, vk::DescriptorType::COMBINED_IMAGE_SAMPLER, fragment);
     let scene_slots = DescriptorLayout::new(device, &[uniform])?;
     let picture_slots = DescriptorLayout::new(device, &[uniform, picture])?;
     let scenes = gpu::uniforms(context, 3 * 64)?;

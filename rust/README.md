@@ -13,9 +13,10 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | 1. Fundação | Tela, controle, saída correta, testes | Roda no PS5 |
 | 2. `starter` | Modelo 3D com textura, luz e profundidade | Roda no PS5 |
 | 3. Amostras comuns | `gltfloading`, `shadowmapping`, `deferred`, `bloom` | Rodam no PS5 |
-| | As outras amostras comuns | A fazer |
-| 4. Amostras avançadas | Compute, mesh shader, ray query | A decidir |
-| 5. Menu | Escolha das amostras no console | A decidir |
+| | `instancing`, `indirectdraw`, `multisampling`, `texturemipmapgen`, `dynamicrendering`, `computeparticles` | Rodam no PS5 |
+| | `pbrtexture` | A fazer |
+| 4. Amostras avançadas | `descriptorindexing`, `meshshader`, `rayquery` | A fazer |
+| 5. Menu | Escolha das amostras no console | A fazer |
 
 ## Estrutura
 
@@ -40,7 +41,8 @@ Decisões:
 
 Em todas as amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
 e Options sai. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
-Na `deferred`, o esquerdo anda e o direito olha em volta.
+Na `deferred`, na `indirectdraw` e na `texturemipmapgen`, o esquerdo anda e o
+direito olha em volta.
 
 | Amostra | Cross | Square | Triangle |
 | --- | --- | --- | --- |
@@ -49,6 +51,10 @@ Na `deferred`, o esquerdo anda e o direito olha em volta.
 | `shadowmapping` | Outra cena | Bordas suaves | Mapa de sombras |
 | `deferred` | Posições, normais, cores, reflexo | | |
 | `bloom` | Brilho | Brilho mais estreito | Brilho mais largo |
+| `instancing` | Movimento das pedras | | |
+| `multisampling` | Suaviza também o interior | | |
+| `texturemipmapgen` | Filtro | Menos desfoque | Mais desfoque |
+| `computeparticles` | Ponto segue o analógico esquerdo | | |
 | `foundation` | Cor do quadrado | | |
 
 O demo em C++ mostra essas opções em uma janela. Aqui elas ficam nos botões. Na
@@ -66,7 +72,9 @@ bash tools/check.sh host saida     # precisa de um driver Vulkan e das camadas d
 
 `test` injeta uma falha em cada chamada Vulkan do programa inteiro e confere que
 nada vaza. `host` desenha cada amostra sob as camadas de validação, até o momento
-da imagem do demo em C++ (`ps5/reference`), e compara as duas.
+da imagem do demo em C++ (`ps5/reference`), e compara as duas. Para ser rápido, ele
+desenha só um quadro a cada dez (`brief`), exceto nas `computeparticles`, que a GPU
+move. `large` desenha em 4K.
 
 ## Gerar o título
 
@@ -96,13 +104,22 @@ O título grava `test-results.txt` e uma imagem por amostra em `screenshots`, co
 metade do tamanho da tela. Compare sem a janela que o demo em C++ desenha à esquerda:
 
 ```bash
-python tools/compare.py bloom.ppm ../ps5/reference/bloom.png --box 15 0 85 100 --tolerance 2
+python tools/compare.py bloom.ppm ../ps5/reference/bloom.png --box 15 0 85 100 --tolerance 1
 ```
 
 Diferenças médias medidas no PS5 em 4K, de 0 a 255:
 
-| `starter` | `gltfloading` | `shadowmapping` | `deferred` | `bloom` |
-| --- | --- | --- | --- | --- |
-| 0,05 | 0,16 | 0,46 | 0,80 | 0,34 |
+| Amostra | Diferença |
+| --- | --- |
+| `starter`, `gltfloading`, `dynamicrendering` | 0,00 |
+| `bloom`, `multisampling` | 0,01 |
+| `computeparticles` | 0,03 |
+| `shadowmapping` | 0,11 |
+| `indirectdraw`, `texturemipmapgen` | 0,12 |
+| `instancing` | 0,15 |
+| `deferred` | 0,18 |
+
+As imagens do demo em C++ foram reduzidas com o filtro Lanczos, e `compare.py` usa o
+mesmo. Outro filtro muda o granulado fino e parece um erro de desenho.
 
 O fluxo de branches está em [docs/GITFLOW.md](docs/GITFLOW.md).

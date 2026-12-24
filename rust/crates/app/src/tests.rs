@@ -52,6 +52,8 @@ impl Platform for Desk {
                 None => include_bytes!("../fixtures/small.gltf"),
             },
             "bin" => include_bytes!("../fixtures/small.bin"),
+            "ktx" if path.contains("array") => include_bytes!("../fixtures/small-array.ktx"),
+            "ktx" if path.contains("hdr") => include_bytes!("../fixtures/small-hdr.ktx"),
             "ktx" if path.contains("cube") => include_bytes!("../fixtures/small-cube.ktx"),
             "ktx" => include_bytes!("../fixtures/small.ktx"),
             "png" => include_bytes!("../fixtures/small.png"),
@@ -88,7 +90,7 @@ fn counted(name: &str, frames: u32, screenshot: bool) -> settings::Settings {
         sample: Some(name.into()),
         frames: Some(frames),
         screenshot,
-        reference: false,
+        ..Settings::default()
     }
 }
 
@@ -129,7 +131,7 @@ fn counted_runs_draw_and_save_every_sample() {
 #[test]
 fn reference_runs_save_every_sample() {
     let desk = Desk::default();
-    let settings = Settings::parse(b"sample all\nreference").unwrap();
+    let settings = Settings::parse(b"sample all\nreference\nbrief\nlarge").unwrap();
     assert_eq!(
         go(Plan::default(), &desk, Output::Display, &settings),
         Ok(())
@@ -139,7 +141,12 @@ fn reference_runs_save_every_sample() {
     assert_eq!(files.len(), samples::ALL.len());
     for (entry, (path, _)) in samples::ALL.iter().zip(files.iter()) {
         assert_eq!(*path, format!("screenshots/{}.ppm", entry.name));
-        let end = format!("sample {}: ok, {} frames", entry.name, entry.frames);
+        // One frame of ten, and the picture. Particles need all of them.
+        let frames = match entry.name {
+            "computeparticles" => entry.frames,
+            _ => (entry.frames - 1).div_ceil(10) + 1,
+        };
+        let end = format!("sample {}: ok, {frames} frames", entry.name);
         assert!(desk.lines.borrow().iter().any(|l| l.starts_with(&end)));
     }
 }

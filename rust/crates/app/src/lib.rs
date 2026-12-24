@@ -17,6 +17,7 @@ pub mod input;
 mod ktx;
 mod model;
 mod picture;
+mod random;
 mod run;
 pub mod samples;
 mod settings;

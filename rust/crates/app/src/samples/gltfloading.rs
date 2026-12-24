@@ -5,10 +5,10 @@ use super::Entry;
 use crate::{
     Context, Result, Sample,
     camera::Camera,
-    draw::{self, Field, Look, Mesh},
+    draw::{self, Field, Look, Mesh, Skins},
     gpu::{self, shader},
     input::{Input, button},
-    model::{Model, Picture, floats},
+    model::{Model, floats},
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Vec3, Vec4};
@@ -35,8 +35,7 @@ const CAMERA: Camera = Camera {
 struct GltfLoading {
     aspect: f32,
     mesh: Mesh,
-    /// One per picture, and a white one at the end.
-    textures: Vec<DescriptorSet>,
+    skins: Skins,
     uniforms: Vec<(Buffer, DescriptorSet)>,
     layout: PipelineLayout,
     solid: Pipeline,
@@ -48,23 +47,19 @@ struct GltfLoading {
 fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let device = context.device;
     let path = "assets/models/FlightHelmet/glTF/FlightHelmet.gltf";
-    let mut model = Model::read(context.platform, path)?;
+    let model = Model::read(context.platform, path)?;
     let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
     let scene = DescriptorLayout::new(
         device,
-        &[Slot {
-            binding: 0,
-            kind: vk::DescriptorType::UNIFORM_BUFFER,
-            stages: vertex,
-        }],
+        &[Slot::new(0, vk::DescriptorType::UNIFORM_BUFFER, vertex)],
     )?;
     let texture = DescriptorLayout::new(
         device,
-        &[Slot {
-            binding: 0,
-            kind: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-            stages: fragment,
-        }],
+        &[Slot::new(
+            0,
+            vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+            fragment,
+        )],
     )?;
     let mut uniforms = Vec::new();
     for buffer in gpu::uniforms(context, 2 * 64 + 2 * 16)? {
@@ -73,13 +68,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     }
     let repeat = vk::SamplerAddressMode::REPEAT;
     let sampler = gpu::sampler(context, vk::Filter::LINEAR, repeat, 1.0)?;
-    model.pictures.push(Picture::white());
-    let mut textures = Vec::new();
-    for picture in &model.pictures {
-        let image = gpu::texture(context, picture, false)?;
-        let binding = [Binding::Texture(&image, &sampler)];
-        textures.push(DescriptorSet::new(&texture, &binding)?);
-    }
+    let skins = Skins::new(context, &texture, &model.pictures, &sampler, false)?;
     let constants = vk::PushConstantRange::default()
         .stage_flags(vertex)
         .size(64);
@@ -108,7 +97,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     Ok(Box::new(GltfLoading {
         aspect: context.aspect(),
         mesh: Mesh::new(context, &model)?,
-        textures,
+        skins,
         uniforms,
         layout,
         solid,
@@ -148,8 +137,7 @@ impl Sample for GltfLoading {
             draw::bind(frame, &self.layout, 0, set);
             self.mesh.bind(frame);
             for part in &self.mesh.parts {
-                let texture = part.picture.unwrap_or(self.textures.len() - 1);
-                draw::bind(frame, &self.layout, 1, &self.textures[texture]);
+                draw::bind(frame, &self.layout, 1, self.skins.of(part));
                 let place = [part.place.to_cols_array()];
                 let vertex = vk::ShaderStageFlags::VERTEX;
                 let (api, commands) = frame.raw();
