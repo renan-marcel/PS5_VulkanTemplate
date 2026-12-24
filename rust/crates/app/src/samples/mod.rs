@@ -21,6 +21,7 @@ mod pbrtexture;
 mod planarreflections;
 mod rayquery;
 mod shadowmapping;
+mod shadowmappingcascade;
 mod ssao;
 mod starter;
 mod texturemipmapgen;
@@ -95,6 +96,7 @@ pub const ALL: &[Entry] = &[
     parallaxmapping::ENTRY,
     planarreflections::ENTRY,
     ssao::ENTRY,
+    shadowmappingcascade::ENTRY,
     dynamicrendering::ENTRY,
     computeparticles::ENTRY,
     descriptorindexing::ENTRY,
@@ -132,6 +134,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
         "ssao" => ssao::VARIANTS,
+        "shadowmappingcascade" => shadowmappingcascade::VARIANTS,
         "planarreflections" => planarreflections::VARIANTS,
         "parallaxmapping" => parallaxmapping::VARIANTS,
         _ => &[],
