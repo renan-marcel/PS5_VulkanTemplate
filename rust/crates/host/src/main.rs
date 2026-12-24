@@ -3,7 +3,8 @@
 //! demo's picture, and saves that frame.
 //!
 //! `host SAMPLE OUTPUT_FOLDER [SETTING...]`, from the `rust` folder. `all` runs
-//! every sample. The settings are more lines of a `test-run.txt`.
+//! every sample. With the setting `benchmark` it saves measurements instead. The
+//! settings are more lines of a `test-run.txt`.
 use app::{Platform, Settings, input::PadSample};
 use ps5_vulkan::{Output, vk};
 use std::{ffi::c_char, fmt, fs, path::PathBuf, process::ExitCode, time::Instant};
@@ -49,7 +50,11 @@ fn main() -> ExitCode {
         eprintln!("usage: host SAMPLE OUTPUT_FOLDER [SETTING...]");
         return ExitCode::from(2);
     };
-    let settings = format!("sample {sample}\nreference\n{}", more.join("\n"));
+    let length = match more.iter().any(|line| line.starts_with("benchmark")) {
+        true => "",
+        false => "reference",
+    };
+    let settings = format!("sample {sample}\n{length}\n{}", more.join("\n"));
     let desk = Desk {
         start: Instant::now(),
         output: output.into(),

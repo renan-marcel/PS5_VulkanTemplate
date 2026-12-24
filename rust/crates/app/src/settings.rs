@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use crate::{Error, Result};
+use crate::{Error, Result, bench::Protocol};
 use alloc::string::String;
 
 /// What to run. The default is the menu, until the user leaves.
@@ -21,11 +21,14 @@ pub struct Settings {
     pub measure: bool,
     /// Also show the measurements over the picture. Never for comparisons.
     pub overlay: bool,
+    /// Measure each sample like this, and save the times of every frame.
+    pub benchmark: Option<Protocol>,
 }
 
 impl Settings {
     /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot`,
-    /// `reference`, `brief`, `large`, `measure` or `overlay` per line. Lines that start with `#` are comments.
+    /// `reference`, `brief`, `large`, `measure`, `overlay` or
+    /// `benchmark [WARMUP FRAMES REPEATS]` per line. Lines that start with `#` are comments.
     pub fn parse(text: &[u8]) -> Result<Self> {
         let text = core::str::from_utf8(text).map_err(|_| Error::Data("test run is not text"))?;
         let mut settings = Self::default();
@@ -44,12 +47,20 @@ impl Settings {
                 ("brief", "") => settings.brief = true,
                 ("large", "") => settings.large = true,
                 ("measure", "") => settings.measure = true,
+                ("benchmark", length) => match Protocol::parse(length) {
+                    None => return Err(Error::Data("length of the benchmark")),
+                    protocol => settings.benchmark = protocol,
+                },
                 ("overlay", "") => settings.overlay = true,
                 _ => return Err(Error::Data("line of the test run")),
             }
         }
         if settings.screenshot && settings.frames.is_none() {
             return Err(Error::Data("screenshot without frames"));
+        }
+        let other = settings.reference || settings.frames.is_some();
+        if settings.benchmark.is_some() && (other || settings.brief) {
+            return Err(Error::Data("benchmark with another length"));
         }
         if settings.reference && settings.frames.is_some() {
             return Err(Error::Data("reference with frames"));
@@ -71,7 +82,7 @@ impl Settings {
 
     /// Whether the run ends by itself.
     pub fn counted(&self) -> bool {
-        self.reference || self.frames.is_some()
+        self.reference || self.frames.is_some() || self.benchmark.is_some()
     }
 }
 
@@ -93,6 +104,9 @@ mod tests {
         );
         let all = Settings::parse(b"sample all\nreference").unwrap();
         assert!(all.counted() && all.reference);
+        let bench = Settings::parse(b"sample all\nbenchmark 1 2 3").unwrap();
+        assert!(bench.counted());
+        assert_eq!(bench.benchmark.map(Protocol::length), Some(3));
         assert_eq!(Settings::parse(b""), Ok(Settings::default()));
         for wrong in [
             &b"frames 0"[..],
@@ -104,6 +118,9 @@ mod tests {
             b"sample all",
             b"brief",
             b"measure",
+            b"benchmark 1",
+            b"benchmark\nreference",
+            b"benchmark\nbrief",
             b"frames 3\noverlay",
             b"other",
             b"\xff",

@@ -71,6 +71,10 @@ case $part in
                 ! grep -E 'VUID|SYNC-HAZARD|Validation (Error|Warning)' "$log"
         }
         cover || { cat "$out/overlay.log"; exit 1; }
+        # A short benchmark, whose files must agree with each other.
+        "$bin" shadowmapping "$out" "benchmark 3 12 2" >"$out/benchmark.log" 2>&1 ||
+            { cat "$out/benchmark.log"; exit 1; }
+        python3 tools/bench.py "$out/benchmarks/shadowmapping.json"
         # Independent processes, so they may share the machine.
         jobs=()
         for sample in $samples $designs; do
@@ -84,6 +88,9 @@ case $part in
         ;;
     release)
         : "${out:?output folder}"
+        # Benchmarks name the commit that they measured.
+        SAMPLES_COMMIT=${SAMPLES_COMMIT:-$(git rev-parse HEAD 2>/dev/null || true)}
+        [[ -z $SAMPLES_COMMIT ]] || export SAMPLES_COMMIT
         cargo build --release --target "$target" -p "$title" --locked
         cp "${CARGO_TARGET_DIR:-target}/$target/release/libsamples_ps5.a" "$out/"
         ;;

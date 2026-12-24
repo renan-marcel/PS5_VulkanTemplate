@@ -472,6 +472,61 @@ fn brief_runs_are_measured() {
     assert!(middle.parse::<f64>().unwrap() > 160.0, "{line}");
 }
 
+/// Each benchmark saves a document and a table, and says what it left out.
+#[test]
+fn benchmarks_are_saved() {
+    let settings = Settings::parse(b"sample all\nbenchmark 2 5 3").unwrap();
+    let desk = Desk::default();
+    let plan = Plan {
+        without: Some(c"VK_EXT_mesh_shader"),
+        ..Plan::default()
+    };
+    assert_eq!(go(plan, &desk, Output::Display, &settings), Ok(()));
+    clean("benchmark");
+    let files = desk.files.borrow();
+    let all: Vec<_> = samples::ALL.iter().collect();
+    let names = samples::choices(&all).map(|(at, v)| samples::full_name(all[at], v));
+    for name in names {
+        for kind in ["json", "csv"] {
+            let path = format!("benchmarks/{name}.{kind}");
+            let sizes: Vec<_> = files.iter().filter(|(p, _)| *p == path).collect();
+            assert_eq!(sizes.len(), 1, "{path}");
+            // 21 frames, or only the reason or the names of the columns.
+            let least = if name == "meshshader" { 80 } else { 900 };
+            assert!(
+                sizes[0].1 >= least && (least > 80 || sizes[0].1 < 700),
+                "{path}"
+            );
+        }
+    }
+    let lines = desk.lines.borrow();
+    let runs = lines
+        .iter()
+        .filter(|l| l.starts_with("sample starter: ok, 7 frames"));
+    assert_eq!(runs.count(), 3);
+    // Alone, it is also left out instead of failing.
+    let settings = Settings::parse(b"sample meshshader\nbenchmark 2 5 3").unwrap();
+    let desk = Desk::default();
+    let plan = Plan {
+        without: Some(c"VK_EXT_mesh_shader"),
+        ..Plan::default()
+    };
+    assert_eq!(go(plan, &desk, Output::Display, &settings), Ok(()));
+    assert_eq!(desk.files.borrow().len(), 2);
+    // A user who leaves gets what was complete.
+    let settings = Settings::parse(b"sample starter\nbenchmark 2 5 3").unwrap();
+    let desk = Desk {
+        leave: Some(12),
+        ..Desk::default()
+    };
+    assert_eq!(
+        go(Plan::default(), &desk, Output::Display, &settings),
+        Ok(())
+    );
+    clean("benchmark left");
+    assert_eq!(desk.files.borrow().len(), 2);
+}
+
 /// Marks and passes are as many in every sample, with any button.
 #[test]
 fn every_pass_has_a_name() {

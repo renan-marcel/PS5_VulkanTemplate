@@ -67,7 +67,7 @@ impl Hud {
         let theme = theme();
         let list = &self.list;
         list.clear();
-        let rows = meter.summaries();
+        let rows = meter.summaries(0);
         let height = PAD * 2.0 + ROW * (rows.len() + 4) as f32 + GRAPH;
         let plate = Rect::new(1920.0 - WIDTH - 40.0, 40.0, WIDTH, height);
         list.rounded_rect(plate, 16.0, Color::rgb(0x05_08_10, 0.82));
@@ -88,7 +88,7 @@ impl Hud {
         }
         for (at, (name, summary)) in rows.iter().enumerate() {
             y += ROW;
-            let color = if at < 4 { theme.text } else { theme.text_muted };
+            let color = if at < 5 { theme.text } else { theme.text_muted };
             word(name, y, color);
             let Some(summary) = summary else {
                 number("unavailable", right, y, theme.text_muted);
@@ -96,7 +96,7 @@ impl Hud {
             };
             let values = [summary.p50, summary.p95, summary.p99, summary.most];
             for (x, value) in columns.into_iter().zip(values.map(milliseconds)) {
-                let slow = at < 4 && value > GOAL + 0.5;
+                let slow = at < 5 && value > GOAL + 0.5;
                 let color = if slow { theme.warning } else { color };
                 number(&format!("{value:.2}"), x, y, color);
             }

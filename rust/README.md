@@ -193,6 +193,17 @@ p99 e o maior valor do quadro inteiro, da CPU, das esperas, da GPU e de cada pas
 memória que as amostras alocaram. `overlay` também mostra isso sobre a imagem, que então
 não serve para comparação.
 
+`benchmark` mede em vez de desenhar uma imagem: cria a amostra três vezes e, em cada uma,
+desenha 120 quadros de aquecimento e 600 medidos. `benchmark AQUECIMENTO QUADROS REPETIÇÕES`
+muda isso. Cada amostra ganha `benchmarks/NOME.json`, com a GPU, os commits, a memória, o tempo
+de criação e os tempos de todos os quadros em nanossegundos, e `benchmarks/NOME.csv`, com um
+quadro por linha. O que não pôde ser medido fica vazio, e uma amostra que a GPU não consegue
+rodar diz o motivo. Os arquivos só são gravados depois da medição. Confira e resuma:
+
+```bash
+python tools/bench.py benchmarks/*.json
+```
+
 O título grava `test-results.txt` e uma imagem por amostra em `screenshots`, com
 metade do tamanho da tela. Compare sem a janela que o demo em C++ desenha à
 esquerda (a `imgui` e as telas do kit não têm essa janela, então dispensam `--box`):

@@ -10,6 +10,7 @@ extern crate alloc;
 extern crate std;
 
 mod bake;
+mod bench;
 mod camera;
 mod clock;
 mod draw;
@@ -32,6 +33,7 @@ mod ui;
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::fmt;
 
+pub use bench::Protocol;
 pub use run::{Context, Extras, Sample, run};
 pub use settings::Settings;
 
