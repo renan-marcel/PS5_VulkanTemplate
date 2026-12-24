@@ -29,7 +29,13 @@ const HEADLESS: [vk::Extent2D; 2] = [
 ];
 /// Brief runs draw one frame of this many.
 const BRIEF: u64 = 10;
-pub(crate) const WAIT_NS: u64 = 5_000_000_000;
+///
+/// Only the console has a real GPU for sure. A PC may simulate one, which takes
+/// seconds for a frame while others share its processor.
+pub(crate) const WAIT_NS: u64 = match cfg!(target_os = "freebsd") {
+    true => 5_000_000_000,
+    false => 60_000_000_000,
+};
 /// Time step of counted runs, which must draw the same every time.
 const STEP: f32 = 1.0 / 60.0;
 /// A pause of the system must not make the scene jump.

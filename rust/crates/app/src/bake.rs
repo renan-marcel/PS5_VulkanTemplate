@@ -3,6 +3,7 @@
 use crate::{
     Context, Result,
     draw::{self, Field, Look, Mesh},
+    run::WAIT_NS,
 };
 use core::f32::consts::{FRAC_PI_2, PI};
 use glam::Mat4;
@@ -10,9 +11,6 @@ use ps5_vulkan::{
     DescriptorSet, Image, ImageInfo, Pipeline, PipelineLayout, Stage, ash,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stages},
 };
-
-/// Heavy shaders take a simulated GPU seconds.
-const WAIT_NS: u64 = 60_000_000_000;
 
 fn info(format: vk::Format, side: u32, levels: u32, usage: vk::ImageUsageFlags) -> ImageInfo {
     ImageInfo {
