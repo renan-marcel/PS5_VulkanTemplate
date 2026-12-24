@@ -142,7 +142,7 @@ Diferenças médias medidas no PS5 em 4K, de 0 a 255:
 | `starter`, `gltfloading`, `dynamicrendering`, `descriptorindexing` | 0,00 |
 | `bloom`, `multisampling`, `meshshader`, `uioverlay` | 0,01 |
 | `computeparticles` | 0,03 |
-| `uiscreen` | 0,06 |
+| `uiscreen`, `imgui` | 0,06 |
 | `rayquery` | 0,10 |
 | `shadowmapping` | 0,11 |
 | `indirectdraw`, `texturemipmapgen` | 0,12 |
