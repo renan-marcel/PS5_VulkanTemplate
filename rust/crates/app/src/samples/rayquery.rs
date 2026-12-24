@@ -24,10 +24,7 @@ pub const ENTRY: Entry = Entry {
     about: "Shadows from rays that the fragment shader traces",
     needs: |extras| extras.rays,
     whole_pad: false,
-    // One less than the others with a light like this. The original's second
-    // descriptor set reads the uniforms of the first, so its picture shows the
-    // light of the frame before.
-    frames: 298,
+    frames: 299,
     controls: "left stick turns, right stick zooms, Cross stops the light, Circle resets the \
                camera",
     create,
