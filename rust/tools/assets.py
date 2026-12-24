@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 ASSETS = ROOT / "rust" / "assets"
 SAMPLES = {"gltfloading", "shadowmapping", "deferred", "bloom", "instancing", "indirectdraw",
-           "multisampling", "texturemipmapgen", "dynamicrendering", "computeparticles",
+           "imgui", "multisampling", "texturemipmapgen", "dynamicrendering", "computeparticles",
            "pbrtexture", "rayquery"}
 # These samples read only the base colors of a model.
 UNUSED = ("ormal", "occlusion", "screenshot", "README")

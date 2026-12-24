@@ -14,6 +14,7 @@ mod camera;
 mod clock;
 mod draw;
 mod gpu;
+mod gui;
 pub mod input;
 mod ktx;
 mod model;

@@ -10,6 +10,7 @@ mod descriptorindexing;
 mod dynamicrendering;
 mod foundation;
 mod gltfloading;
+mod imgui;
 mod indirectdraw;
 mod instancing;
 pub mod menu;
@@ -65,6 +66,7 @@ pub const ALL: &[Entry] = &[
     foundation::ENTRY,
     uiscreen::ENTRY,
     uioverlay::ENTRY,
+    imgui::ENTRY,
 ];
 
 /// The samples that this GPU can run.
