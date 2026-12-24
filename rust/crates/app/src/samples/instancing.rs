@@ -21,6 +21,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "instancing",
+    needs: |_| true,
     // The first frame of the original advances one second.
     frames: 359,
     controls: "left stick turns, right stick zooms, Cross stops the rocks, Circle resets the \

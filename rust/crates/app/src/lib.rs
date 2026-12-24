@@ -28,7 +28,7 @@ mod tests;
 use alloc::{string::String, vec::Vec};
 use core::fmt;
 
-pub use run::{Context, Sample, run};
+pub use run::{Context, Extras, Sample, run};
 pub use settings::Settings;
 
 /// Frames that the CPU prepares while the GPU draws another.
@@ -58,7 +58,7 @@ pub enum Error {
     File(String),
     /// A file has contents that the program does not understand.
     Data(&'static str),
-    /// No sample has this name.
+    /// No sample has this name, or this GPU cannot run it.
     Sample(String),
 }
 

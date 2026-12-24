@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every sample, by name.
-use crate::{Context, Error, Result, Sample};
-use alloc::boxed::Box;
+use crate::{Context, Error, Extras, Result, Sample};
+use alloc::{boxed::Box, vec::Vec};
 
 mod bloom;
 mod computeparticles;
 mod deferred;
+mod descriptorindexing;
 mod dynamicrendering;
 mod foundation;
 mod gltfloading;
 mod indirectdraw;
 mod instancing;
+mod meshshader;
 mod multisampling;
 mod pbrtexture;
+mod rayquery;
 mod shadowmapping;
 mod starter;
 mod texturemipmapgen;
@@ -21,6 +24,8 @@ mod texturemipmapgen;
 pub struct Entry {
     /// Name used in files and test runs.
     pub name: &'static str,
+    /// Whether a GPU can run it.
+    pub needs: fn(&Extras) -> bool,
     /// A counted run of this length ends at the same moment as the picture of
     /// the original demo in `ps5/reference`.
     pub frames: u32,
@@ -44,12 +49,36 @@ pub const ALL: &[Entry] = &[
     pbrtexture::ENTRY,
     dynamicrendering::ENTRY,
     computeparticles::ENTRY,
+    descriptorindexing::ENTRY,
+    meshshader::ENTRY,
+    rayquery::ENTRY,
     foundation::ENTRY,
 ];
 
-/// Find the position of a sample in [`ALL`].
-pub fn find(name: &str) -> Result<usize> {
-    ALL.iter()
+/// The samples that this GPU can run.
+pub fn usable(extras: &Extras) -> Vec<&'static Entry> {
+    ALL.iter().filter(|entry| (entry.needs)(extras)).collect()
+}
+
+/// Find the position of a sample in a list.
+pub fn find(list: &[&Entry], name: &str) -> Result<usize> {
+    list.iter()
         .position(|entry| entry.name == name)
         .ok_or_else(|| Error::Sample(name.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn other_samples_run_without_extras() {
+        let plain = usable(&Extras::default());
+        assert_eq!(plain.len(), ALL.len() - 3);
+        assert!(find(&plain, "starter").is_ok());
+        for name in ["descriptorindexing", "meshshader", "rayquery", "other"] {
+            let missing = Error::Sample(name.into());
+            assert_eq!(find(&plain, name), Err(missing));
+        }
+    }
 }

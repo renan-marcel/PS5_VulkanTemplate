@@ -9,7 +9,7 @@ use crate::{
 use alloc::{format, vec::Vec};
 use ps5_vulkan::{
     Device, DisplayMode, Frame, Image, ImageInfo, ImageUse, ImageView, Instance, Output, Pending,
-    Recording, Surface, Swapchain, SwapchainInfo, vk,
+    Recording, Surface, Swapchain, SwapchainInfo, ash, vk,
 };
 
 const FORMAT: vk::SurfaceFormatKHR = vk::SurfaceFormatKHR {
@@ -50,6 +50,8 @@ pub struct Context<'a> {
     pub depth: vk::Format,
     /// Enabled optional features.
     pub features: vk::PhysicalDeviceFeatures,
+    /// Whether the picture must be the one of the original demo.
+    pub reference: bool,
 }
 
 impl Context<'_> {
@@ -108,15 +110,49 @@ fn choose(modes: &[DisplayMode]) -> Option<&DisplayMode> {
         .max_by_key(|m| (m.extent.width, m.refresh))
 }
 
-fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeatures)> {
+/// What only some GPUs can do. A sample names what it needs.
+#[derive(Clone, Copy, Default)]
+pub struct Extras {
+    /// Choose a texture of an array per pixel.
+    pub indexing: bool,
+    /// Make geometry with task and mesh shaders.
+    pub mesh: bool,
+    /// Trace rays from any shader.
+    pub rays: bool,
+}
+
+fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeatures, Extras)> {
     let gpu = instance.physical_device()?;
-    let mut modern = vk::PhysicalDeviceVulkan13Features::default();
-    let mut found = vk::PhysicalDeviceFeatures2::default().push_next(&mut modern);
+    // The driver leaves the features of extensions that it lacks as they are.
+    let mut newest = vk::PhysicalDeviceVulkan13Features::default();
+    let mut newer = vk::PhysicalDeviceVulkan12Features::default();
+    let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
+    let mut structures = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
+    let mut rays = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
+    let mut found = vk::PhysicalDeviceFeatures2::default()
+        .push_next(&mut newest)
+        .push_next(&mut newer)
+        .push_next(&mut mesh)
+        .push_next(&mut structures)
+        .push_next(&mut rays);
     gpu.features(&mut found);
     let found = found.features;
-    if modern.dynamic_rendering == vk::FALSE {
+    if newest.dynamic_rendering == vk::FALSE {
         return Err(ps5_vulkan::Error::Unsupported("dynamic rendering").into());
     }
+    let all = |list: &[vk::Bool32]| list.iter().all(|&f| f == vk::TRUE);
+    let extras = Extras {
+        indexing: all(&[
+            newer.runtime_descriptor_array,
+            newer.shader_sampled_image_array_non_uniform_indexing,
+        ]),
+        mesh: all(&[mesh.mesh_shader, mesh.task_shader]),
+        rays: all(&[
+            newer.buffer_device_address,
+            structures.acceleration_structure,
+            rays.ray_query,
+        ]),
+    };
     let features = vk::PhysicalDeviceFeatures {
         sampler_anisotropy: found.sampler_anisotropy,
         fill_mode_non_solid: found.fill_mode_non_solid,
@@ -126,12 +162,36 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
         large_points: found.large_points,
         ..Default::default()
     };
-    let mut modern = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
+    let mut newest = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
+    let mut newer = vk::PhysicalDeviceVulkan12Features::default()
+        .runtime_descriptor_array(extras.indexing)
+        .shader_sampled_image_array_non_uniform_indexing(extras.indexing)
+        .buffer_device_address(extras.rays);
+    let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default()
+        .mesh_shader(true)
+        .task_shader(true);
+    let mut structures =
+        vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default().acceleration_structure(true);
+    let mut rays = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
     let mut wanted = vk::PhysicalDeviceFeatures2::default()
         .features(features)
-        .push_next(&mut modern);
-    let device = Device::with_features(&gpu, &[], &mut wanted)?;
-    Ok((device, features))
+        .push_next(&mut newest)
+        .push_next(&mut newer);
+    let mut names = Vec::new();
+    if extras.mesh {
+        names.push(ash::ext::mesh_shader::NAME);
+        wanted = wanted.push_next(&mut mesh);
+    }
+    if extras.rays {
+        names.extend([
+            ash::khr::deferred_host_operations::NAME,
+            ash::khr::acceleration_structure::NAME,
+            ash::khr::ray_query::NAME,
+        ]);
+        wanted = wanted.push_next(&mut structures).push_next(&mut rays);
+    }
+    let device = Device::with_features(&gpu, &names, &mut wanted)?;
+    Ok((device, features, extras))
 }
 
 fn depth_format(device: &Device) -> Result<vk::Format> {
@@ -397,12 +457,13 @@ enum End {
     Leave,
 }
 
-/// Run one sample to its end, and release it.
+/// Run one sample to its end, and release it. `choices` samples can run.
 fn play(
     context: &Context<'_>,
     screen: &Screen,
     entry: &samples::Entry,
     settings: &Settings,
+    choices: usize,
 ) -> Result<End> {
     let (device, platform) = (context.device, context.platform);
     platform.log(format_args!("sample {}: {}", entry.name, entry.controls));
@@ -448,7 +509,7 @@ fn play(
         if limit.is_none() && input.pressed(button::L1 | button::R1) {
             end = End::Move(match input.pressed(button::R1) {
                 true => 1,
-                false => samples::ALL.len() - 1,
+                false => choices - 1,
             });
             break;
         }
@@ -522,12 +583,13 @@ pub unsafe fn run(
     settings: &Settings,
 ) -> Result<()> {
     let all = settings.sample.as_deref() == Some("all");
+    let instance = unsafe { Instance::new(lookup, c"Vulkan Rust Samples", output) }?;
+    let (device, features, extras) = open_device(&instance)?;
+    let list = samples::usable(&extras);
     let mut at = match settings.sample.as_deref() {
-        Some(name) if !all => samples::find(name)?,
+        Some(name) if !all => samples::find(&list, name)?,
         _ => 0,
     };
-    let instance = unsafe { Instance::new(lookup, c"Vulkan Rust Samples", output) }?;
-    let (device, features) = open_device(&instance)?;
     let gpu = device.properties();
     if let Ok(name) = gpu.device_name_as_c_str() {
         platform.log(format_args!("GPU {}", name.to_string_lossy()));
@@ -540,12 +602,13 @@ pub unsafe fn run(
         color: FORMAT.format,
         depth: screen.depth.info().format,
         features,
+        reference: settings.reference,
     };
     platform.log(format_args!("L1 and R1 change the sample, Options leaves"));
     loop {
-        match play(&context, &screen, &samples::ALL[at], settings)? {
-            End::Move(places) => at = (at + places) % samples::ALL.len(),
-            End::Counted if all && at + 1 < samples::ALL.len() => at += 1,
+        match play(&context, &screen, list[at], settings, list.len())? {
+            End::Move(places) => at = (at + places) % list.len(),
+            End::Counted if all && at + 1 < list.len() => at += 1,
             _ => break,
         }
     }

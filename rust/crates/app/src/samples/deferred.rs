@@ -20,6 +20,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "deferred",
+    needs: |_| true,
     frames: 299,
     controls: "left stick walks, right stick looks, Cross shows the next image (positions, \
                normals, colors, reflections), Circle resets the camera",

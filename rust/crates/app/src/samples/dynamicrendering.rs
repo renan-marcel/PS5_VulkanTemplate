@@ -18,6 +18,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "dynamicrendering",
+    needs: |_| true,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick turns, right stick zooms, Circle resets the camera",

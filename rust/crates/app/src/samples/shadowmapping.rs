@@ -19,6 +19,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "shadowmapping",
+    needs: |_| true,
     frames: 299,
     controls: "left stick turns, right stick zooms, Cross changes the scene, Square turns the \
                soft edges on and off, Triangle shows the light's depth, Circle resets the camera",

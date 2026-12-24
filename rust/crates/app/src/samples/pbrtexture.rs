@@ -20,6 +20,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "pbrtexture",
+    needs: |_| true,
     // Nothing moves by itself.
     frames: 60,
     controls: "left stick walks, right stick looks, Cross shows and hides the sky, Triangle and \
