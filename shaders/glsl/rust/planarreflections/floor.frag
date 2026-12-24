@@ -9,9 +9,12 @@ layout (location = 1) in vec4 inScreen;
 
 layout (location = 0) out vec4 outColor;
 
+// For whole numbers. Integers give the same on every GPU, unlike sin.
 float random(vec2 place)
 {
-	return fract(sin(dot(place, vec2(12.9898, 78.233))) * 43758.5453);
+	uvec2 v = uvec2(ivec2(place)) * uvec2(1597334677u, 3812015801u);
+	uint n = (v.x ^ v.y) * 1597334677u;
+	return float((n ^ (n >> 15)) >> 8) / 16777215.0;
 }
 
 float noise(vec2 place)
