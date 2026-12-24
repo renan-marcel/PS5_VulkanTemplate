@@ -417,6 +417,14 @@ impl Paint {
         })
     }
 
+    /// Let the lists show an image that others draw, by the name that this returns.
+    pub fn show(&mut self, image: &Image) -> Result<u32> {
+        let binding = [Binding::Texture(image, &self.sampler)];
+        let set = DescriptorSet::new(&self.picture_slots, &binding)?;
+        self.pictures.push(set);
+        Ok(self.pictures.len() as u32 - 1)
+    }
+
     /// The name of a font's letters in the lists.
     pub fn font(slot: usize) -> u32 {
         FONT_HANDLE_BASE | (slot as u32 + 1)
