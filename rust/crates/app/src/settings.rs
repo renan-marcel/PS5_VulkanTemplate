@@ -1,0 +1,100 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+use crate::{Error, Result};
+use alloc::string::String;
+
+/// What to run. The default is the menu, until the user leaves.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Settings {
+    /// Name of the sample, `menu`, or `all` for one after the other.
+    pub sample: Option<String>,
+    /// Draw this many frames with a fixed time step, and end.
+    pub frames: Option<u32>,
+    /// Save the last frame of a counted run.
+    pub screenshot: bool,
+    /// Draw and save the moment of the original demo's pictures.
+    pub reference: bool,
+    /// Draw only some frames of a counted run. For slow, simulated GPUs.
+    pub brief: bool,
+    /// Draw 3840x2160 pixels without a display.
+    pub large: bool,
+}
+
+impl Settings {
+    /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot`,
+    /// `reference`, `brief` or `large` per line. Lines that start with `#` are comments.
+    pub fn parse(text: &[u8]) -> Result<Self> {
+        let text = core::str::from_utf8(text).map_err(|_| Error::Data("test run is not text"))?;
+        let mut settings = Self::default();
+        for line in text.lines().map(str::trim) {
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            match line.split_once(' ').unwrap_or((line, "")) {
+                ("sample", name) if !name.is_empty() => settings.sample = Some(name.trim().into()),
+                ("frames", count) => match count.trim().parse() {
+                    Ok(count) if count > 0 => settings.frames = Some(count),
+                    _ => return Err(Error::Data("frames of the test run")),
+                },
+                ("screenshot", "") => settings.screenshot = true,
+                ("reference", "") => settings.reference = true,
+                ("brief", "") => settings.brief = true,
+                ("large", "") => settings.large = true,
+                _ => return Err(Error::Data("line of the test run")),
+            }
+        }
+        if settings.screenshot && settings.frames.is_none() {
+            return Err(Error::Data("screenshot without frames"));
+        }
+        if settings.reference && settings.frames.is_some() {
+            return Err(Error::Data("reference with frames"));
+        }
+        if settings.sample.as_deref() == Some("all") && !settings.counted() {
+            return Err(Error::Data("all samples without an end"));
+        }
+        if settings.brief && !settings.counted() {
+            return Err(Error::Data("brief without an end"));
+        }
+        Ok(settings)
+    }
+
+    /// Whether the run ends by itself.
+    pub fn counted(&self) -> bool {
+        self.reference || self.frames.is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_runs_are_parsed() {
+        let full = b"# comment\r\nsample foundation\r\nframes 300\n\nscreenshot\n";
+        assert_eq!(
+            Settings::parse(full),
+            Ok(Settings {
+                sample: Some("foundation".into()),
+                frames: Some(300),
+                screenshot: true,
+                ..Settings::default()
+            })
+        );
+        let all = Settings::parse(b"sample all\nreference").unwrap();
+        assert!(all.counted() && all.reference);
+        assert_eq!(Settings::parse(b""), Ok(Settings::default()));
+        for wrong in [
+            &b"frames 0"[..],
+            b"frames x",
+            b"frames",
+            b"sample",
+            b"screenshot",
+            b"reference\nframes 3",
+            b"sample all",
+            b"brief",
+            b"other",
+            b"\xff",
+        ] {
+            assert!(Settings::parse(wrong).is_err(), "{wrong:?}");
+        }
+    }
+}

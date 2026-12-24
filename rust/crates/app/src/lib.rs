@@ -1,0 +1,106 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! The samples, without anything that belongs to one platform.
+//!
+//! A [`Platform`] lends time, files, the log and the controller. [`run`] opens
+//! the display, draws one sample until it ends, and releases everything.
+#![no_std]
+
+extern crate alloc;
+#[cfg(test)]
+extern crate std;
+
+mod bake;
+mod camera;
+mod clock;
+mod draw;
+mod gpu;
+mod gui;
+pub mod input;
+mod ktx;
+mod model;
+mod picture;
+mod random;
+mod run;
+pub mod samples;
+mod settings;
+#[cfg(test)]
+mod tests;
+mod text;
+mod ui;
+
+use alloc::{boxed::Box, string::String, vec::Vec};
+use core::fmt;
+
+pub use run::{Context, Extras, Sample, run};
+pub use settings::Settings;
+
+/// Frames that the CPU prepares while the GPU draws another.
+pub const SLOTS: usize = 2;
+
+/// Fills in the next samples of the sound, left and right, on a thread of the
+/// system.
+pub type Fill = Box<dyn FnMut(&mut [[i16; 2]]) + Send>;
+
+/// What the program needs from the system.
+pub trait Platform {
+    /// Write one line to the log.
+    fn log(&self, line: fmt::Arguments<'_>);
+    /// Monotonic nanoseconds.
+    fn now(&self) -> u64;
+    /// Read a file of the program's folder.
+    fn read(&self, path: &str) -> Option<Vec<u8>>;
+    /// Replace a file of the program's folder.
+    fn write(&self, path: &str, bytes: &[u8]) -> bool;
+    /// Fill in the controller's samples since the last call, oldest first, and
+    /// return how many there are.
+    fn pad(&self, samples: &mut [input::PadSample]) -> usize;
+    /// Play sound at 48 kHz until [`Platform::quiet`]. Returns whether it plays.
+    fn play(&self, _: Fill) -> bool {
+        false
+    }
+    /// Turn the large and the small motor of the controller at these speeds.
+    fn vibrate(&self, _: [u8; 2]) {}
+    /// Give the controller's light a color, or its own one back.
+    fn light(&self, _: Option<[u8; 3]>) {}
+    /// End the sound, the vibration and the color of the light.
+    fn quiet(&self) {}
+}
+
+/// Why the program stopped.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Error {
+    /// From the Vulkan layer.
+    Vulkan(ps5_vulkan::Error),
+    /// A file is missing or cannot be read or written.
+    File(String),
+    /// A file has contents that the program does not understand.
+    Data(&'static str),
+    /// No sample has this name, or this GPU cannot run it.
+    Sample(String),
+}
+
+/// Result of the operations in this crate.
+pub type Result<T> = core::result::Result<T, Error>;
+
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Vulkan(error) => error.fmt(f),
+            Self::File(path) => write!(f, "cannot access {path}"),
+            Self::Data(what) => write!(f, "invalid data: {what}"),
+            Self::Sample(name) => write!(f, "unknown sample {name}"),
+        }
+    }
+}
+
+impl From<ps5_vulkan::Error> for Error {
+    fn from(error: ps5_vulkan::Error) -> Self {
+        Self::Vulkan(error)
+    }
+}
+
+impl<T> From<ps5_vulkan::Failed<T>> for Error {
+    fn from(failed: ps5_vulkan::Failed<T>) -> Self {
+        Self::Vulkan(failed.error)
+    }
+}

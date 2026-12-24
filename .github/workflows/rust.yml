@@ -1,0 +1,54 @@
+name: Rust samples
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    paths:
+      - rust/**
+      - ps5/assets.json
+      - ps5/tools/*assets.py
+      - ps5/reference/**
+      - shaders/glsl/**
+      - .github/workflows/rust.yml
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [lint, test, host, release]
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the software Vulkan driver
+        if: matrix.part == 'host'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers \
+            python3-numpy python3-pil
+          echo "VK_DRIVER_FILES=$(ls /usr/share/vulkan/icd.d/lvp*.json)" >> "$GITHUB_ENV"
+      # Their servers refuse too many downloads. The script checks every file's hash.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.part == 'host'
+        with:
+          path: build/ps5/downloads
+          key: models-${{ hashFiles('ps5/assets.json', 'rust/tools/assets.py', 'rust/tools/sounds.sha256') }}
+          restore-keys: models-
+      - name: Download the models
+        if: matrix.part == 'host'
+        run: /usr/bin/python3 tools/assets.py
+      - run: bash tools/check.sh ${{ matrix.part }} output
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: matrix.part == 'host'
+        with:
+          name: pictures
+          path: rust/output
