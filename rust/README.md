@@ -130,16 +130,21 @@ da imagem do demo em C++ (`ps5/reference`), e compara as duas. Para ser rápido,
 desenha só um quadro a cada dez (`brief`), exceto nas `computeparticles`, que a GPU
 move. `large` desenha em 4K.
 
-## Gerar o título
+## Gerar os títulos
 
-Precisa de um checkout do PS5_Vulkan já compilado, com o RADV de produção. O de depuração
-também serve, mas compila os shaders bem mais devagar:
+Um comando baixa as revisões certas do SDK, do RADV e do PS5_Vulkan, compila tudo e monta
+um `.zip` para cada versão, em Rust e em C++. Ele roda no Debian 13, com os pacotes de
+`tools/title-packages.txt`, o LLVM 19 na frente do `PATH` e o rustup:
 
 ```bash
-# no PS5_Vulkan
-PS5_MESA_REVISION=1ba9874f478657ccf6da72ce55f0260164cc0bd0 tools/build-radv.sh release
+bash tools/build-title.sh trabalho saida
+```
 
-# nesta pasta
+`trabalho` guarda o driver compilado, então as próximas vezes são rápidas. O título em C++ sai
+do último commit, porque registra a revisão do próprio código. Para ligar só o título em Rust
+a um PS5_Vulkan que você já compilou:
+
+```bash
 python tools/assets.py
 bash tools/check.sh release saida
 bash tools/link-title.sh saida/libsamples_ps5.a ../../PS5_Vulkan \
@@ -149,6 +154,17 @@ bash tools/link-title.sh saida/libsamples_ps5.a ../../PS5_Vulkan \
 As revisões usadas na versão publicada estão em [NOTICE.md](NOTICE.md).
 
 Copie `saida/PPSA99230` para `/data/homebrew` no console.
+
+## Publicar uma versão
+
+1. Em uma branch `release/`, mude a versão em `Cargo.toml`, `Cargo.lock`,
+   `NOTICE.md` e no `contentVersion` dos dois `param.json` (`rust/sce_sys` e `ps5/sce_sys`), e
+   escreva as notas em `docs/versions/<versão>.md`.
+2. Depois do merge na `main`, crie nela a tag `rust-v<versão>`. O GitHub compila os dois títulos
+   e prepara a versão como **rascunho**.
+3. Teste no console os dois `.zip` do rascunho e só então publique. A
+   [página do projeto](https://renan-marcel.github.io/PS5_VulkanTemplate/) passa a apontar para
+   eles sozinha. O texto e as imagens dela ficam em `site/`.
 
 ## Execução de teste no console
 
