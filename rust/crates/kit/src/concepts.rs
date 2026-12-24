@@ -1,6 +1,7 @@
 pub mod aurora;
 pub mod boot;
 pub mod carousel;
+pub mod components;
 pub mod constellation;
 pub mod dashboard;
 pub mod editorial;

@@ -4,7 +4,7 @@
 
 use crate::app::concept::{Concept, Context};
 use crate::concepts::{
-    aurora::make_aurora, boot::make_boot, carousel::make_carousel,
+    aurora::make_aurora, boot::make_boot, carousel::make_carousel, components::make_components,
     constellation::make_constellation, dashboard::make_dashboard, editorial::make_editorial,
     files::make_files, hud::make_hud, inventory::make_inventory, keyboard::make_keyboard,
     neon::make_neon, paper::make_paper, player::make_player, radial::make_radial,
@@ -40,5 +40,6 @@ pub const DESIGNS: &[Factory] = &[
     make_boot,
     make_settings,
     make_themes,
+    make_components,
     make_toolbox,
 ];

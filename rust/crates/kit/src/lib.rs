@@ -12,6 +12,8 @@
 #![allow(clippy::too_many_arguments, clippy::manual_clamp)]
 // Drawing callbacks take a canvas, a place and a state, and a value may be in motion.
 #![allow(clippy::type_complexity, clippy::misnamed_getters)]
+// Rows, their places and their springs are walked with one index.
+#![allow(clippy::needless_range_loop)]
 // With the standard library, numbers have the methods of the math module.
 #![cfg_attr(test, allow(unused_imports))]
 

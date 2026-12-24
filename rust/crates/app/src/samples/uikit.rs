@@ -20,7 +20,7 @@ use ps5_vulkan::Recording;
 pub const ENTRY: Entry = Entry {
     name: "uikit",
     title: "UI designs",
-    about: "Twenty complete interfaces, from a console's home screen to an inventory",
+    about: "Twenty-one complete interfaces, from a console's home screen to an inventory",
     needs: |_| true,
     whole_pad: true,
     frames: 300,
@@ -50,6 +50,7 @@ pub const VARIANTS: &[&str] = &[
     "boot",
     "settings",
     "themes",
+    "components",
     "toolbox",
 ];
 

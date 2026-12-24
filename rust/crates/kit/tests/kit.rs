@@ -200,3 +200,60 @@ fn tours_start_on_their_design() {
         assert_eq!(shell.current(), index, "{name}");
     }
 }
+
+/// Every page of the component library, first with its own script and then with
+/// buttons in an arbitrary order: nothing may panic, and every page draws.
+#[test]
+fn component_pages_take_any_input() {
+    let mut shell = Shell::new(&Context::default(), 1, "test");
+    let mut tour = Tour::new(&shell, "components").unwrap();
+    let index = shell
+        .designs()
+        .iter()
+        .position(|d| d.info().id == "components");
+    let steps = shell.designs()[index.unwrap()].tour();
+    let frames = steps.iter().map(|s| s.wait * 60.0 + 3.0).sum::<f32>() as u32 + 200;
+    for frame in 0..frames {
+        let input = tour.step(&mut shell, 1.0 / 60.0);
+        shell.update(&input, 1.0 / 60.0);
+        if frame % 15 == 0 {
+            shell.compose();
+        }
+    }
+    let mut seed = 7_u32;
+    let mut next = |count: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) % count
+    };
+    // These belong to the shell, which would leave the design.
+    let of_shell = [Action::PageNext, Action::PagePrev, Action::Touch].map(action_bit);
+    let ways = [
+        Direction::Up,
+        Direction::Down,
+        Direction::Left,
+        Direction::Right,
+    ];
+    for frame in 0..4000 {
+        let mut input = InputFrame {
+            connected: true,
+            ..InputFrame::default()
+        };
+        match next(6) {
+            0 | 1 => input.nav = ways[next(4) as usize],
+            2 => {
+                let bit = 1 << next(Action::Count as u32);
+                if !of_shell.contains(&bit) {
+                    input.pressed = bit;
+                    input.held = bit;
+                }
+            }
+            3 => input.stick_x = next(3) as f32 - 1.0,
+            _ => {}
+        }
+        shell.update(&input, 0.05);
+        if frame % 5 == 0 {
+            shell.compose();
+        }
+    }
+    assert_eq!(Some(shell.current()), index);
+}
