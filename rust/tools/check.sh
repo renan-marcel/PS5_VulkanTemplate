@@ -55,6 +55,9 @@ case $part in
             # pictures, and fine textures differ a little.
             local reference=../ps5/reference/$sample.png
             local box=(15 0 85 100)
+            # The samples that the original does not have were drawn on a PC.
+            [[ ! -f reference/$sample.png ]] ||
+                { reference=reference/$sample.png box=(0 0 100 100); }
             case $sample in imgui|ui*) box=(0 0 100 100) ;; esac
             [[ ! -f $reference ]] ||
                 python3 tools/compare.py "$out/screenshots/$sample.ppm" "$reference" \
@@ -77,13 +80,23 @@ case $part in
         python3 tools/bench.py "$out/benchmarks/shadowmapping.json"
         # Independent processes, so they may share the machine.
         jobs=()
-        for sample in $samples $designs; do
+        # What other samples can start with, listed in one line of each.
+        others=$(sed -n '/name: "/{s/.*name: "\([a-z_]*\)".*/\1/;h};/VARIANTS: .*];$/{s/.*= &\[//;s/[],;"]//g;G;s/\(.*\)\n\(.*\)/\2 \1/p}' \
+            crates/app/src/samples/*.rs | while read -r name list; do
+                for variant in $list; do echo "$name.$variant"; done
+            done)
+        for sample in $samples $designs $others; do
             while (($(jobs -pr | wc -l) >= ${JOBS:-20})); do sleep 0.1; done
             check "$sample" &
             jobs+=($!)
         done
         failed=0
         for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+        # Two ways to the same picture.
+        while read -r one other tolerance; do
+            python3 tools/compare.py "$out/screenshots/$one.ppm" "$out/screenshots/$other.ppm" \
+                --tolerance "$tolerance" || { echo "$one and $other differ" >&2; failed=1; }
+        done <tools/equal.txt
         exit $failed
         ;;
     release)
