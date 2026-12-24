@@ -30,6 +30,7 @@ const HEADLESS: [vk::Extent2D; 2] = [
 ];
 /// Brief runs draw one frame of this many.
 const BRIEF: u64 = 10;
+/// How long the GPU may take before it counts as stuck.
 ///
 /// Only the console has a real GPU for sure. A PC may simulate one, which takes
 /// seconds for a frame while others share its processor.
