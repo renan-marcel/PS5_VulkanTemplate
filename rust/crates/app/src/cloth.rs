@@ -85,6 +85,8 @@ impl Cloth {
             [place.to_array(), normal.to_array()]
         });
         words.extend(vertices);
+        // Nothing moves yet.
+        words.resize(points.len() * 4, [0.0; 4]);
         let storage = vk::BufferUsageFlags::STORAGE_BUFFER;
         let copied = vk::BufferUsageFlags::TRANSFER_SRC;
         let filled = vk::BufferUsageFlags::TRANSFER_DST;
@@ -92,7 +94,7 @@ impl Cloth {
         let size = points.len() * 16;
         let make = |size, usage| Buffer::new(device, size, usage, Place::Device);
         let now = make(size, storage | copied | filled)?;
-        let next = make(size, storage)?;
+        let next = make(size, storage | filled)?;
         let before = make(size, storage | filled)?;
         let vertex = vk::BufferUsageFlags::VERTEX_BUFFER;
         let shown = make(size * 2, storage | vertex | filled)?;
@@ -191,12 +193,14 @@ impl Cloth {
         let size = u64::from(self.side * self.side) * 16;
         let places = [vk::BufferCopy::default().size(size)];
         let vertices = [vk::BufferCopy::default().src_offset(size).size(size * 2)];
+        let still = [vk::BufferCopy::default().src_offset(size * 3).size(size)];
         let from = self.start.raw();
         unsafe {
             order(api, commands, READERS, FILLED);
             api.cmd_copy_buffer(commands, from, self.now.raw(), &places);
             api.cmd_copy_buffer(commands, from, self.before.raw(), &places);
             api.cmd_copy_buffer(commands, from, self.shown.raw(), &vertices);
+            api.cmd_copy_buffer(commands, from, self.next.raw(), &still);
             order(api, commands, FILLED, READERS);
         }
     }

@@ -12,7 +12,9 @@ void main()
 	}
 	uint i = number(at);
 	vec3 place = now[i].xyz;
-	vec3 way = place - before[i].xyz;
+	// Threads rub on each other, so neighbours move alike. Without this, the last
+	// digits would decide where the cloth folds.
+	vec3 way = next[i].xyz;
 	vec3 normal = shown[i].normal.xyz;
 	float time = step_.wind.w;
 	// Gusts run along the cloth.

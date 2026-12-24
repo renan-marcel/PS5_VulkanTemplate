@@ -2,7 +2,7 @@
 #extension GL_GOOGLE_include_directive : require
 #include "state.glsl"
 
-// What the picture needs of every point.
+// What the picture and the next step need of every point.
 void main()
 {
 	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
@@ -15,6 +15,18 @@ void main()
 	vec3 normal = cross(right, up);
 	float size = length(normal);
 	uint i = number(at);
+	// How the neighbours move, for the next step.
+	vec3 way = now[i].xyz - before[i].xyz;
+	const ivec2 ways[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+	float count = 1.0;
+	for (int n = 0; n < 4; n++) {
+		if (inside(at + ways[n])) {
+			uint other = number(at + ways[n]);
+			way += now[other].xyz - before[other].xyz;
+			count += 1.0;
+		}
+	}
+	next[i] = vec4(way / count, 0.0);
 	shown[i].place = vec4(now[i].xyz, 1.0);
 	shown[i].normal = vec4(size > 1e-9 ? normal / size : vec3(0.0, 0.0, 1.0), 0.0);
 }
