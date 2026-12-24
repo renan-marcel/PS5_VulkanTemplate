@@ -8,16 +8,19 @@ use serde::Deserialize;
 use zune_png::PngDecoder;
 use zune_png::zune_core::{colorspace::ColorSpace, options::DecoderOptions};
 
-/// Position, normal and texture coordinates.
-pub type Vertex = [f32; 8];
+/// Position, normal, texture coordinates, color and tangent. The color
+/// includes the one of the material.
+pub type Vertex = [f32; 14];
 
-/// Indices with the same material.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Indices with the same material and place.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Part {
     pub first: u32,
     pub count: u32,
     /// Position in [`Model::pictures`].
     pub picture: Option<usize>,
+    /// From the vertices to the scene.
+    pub place: Mat4,
 }
 
 /// Pixels in R8G8B8A8 order.
@@ -27,7 +30,18 @@ pub struct Picture {
     pub pixels: Vec<u8>,
 }
 
-/// A whole scene in one coordinate system.
+impl Picture {
+    /// One white pixel, for parts without a picture.
+    pub fn white() -> Self {
+        Self {
+            width: 1,
+            height: 1,
+            pixels: vec![255; 4],
+        }
+    }
+}
+
+/// A whole scene.
 pub struct Model {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
@@ -105,6 +119,10 @@ struct Attributes {
     normal: Option<usize>,
     #[serde(rename = "TEXCOORD_0")]
     texture: Option<usize>,
+    #[serde(rename = "COLOR_0")]
+    color: Option<usize>,
+    #[serde(rename = "TANGENT")]
+    tangent: Option<usize>,
 }
 
 #[derive(Deserialize)]
@@ -144,6 +162,7 @@ struct Material {
 #[serde(rename_all = "camelCase")]
 struct Surface {
     base_color_texture: Option<Reference>,
+    base_color_factor: Option<[f32; 4]>,
 }
 
 #[derive(Deserialize)]
@@ -178,8 +197,12 @@ struct Reader<'a> {
 impl Reader<'_> {
     fn file(&self, source: &Source) -> Result<Vec<u8>> {
         let uri = source.uri.as_deref();
-        let uri = uri.filter(|uri| !uri.starts_with("data:"));
-        let uri = uri.ok_or(Error::Data("glTF without separate files"))?;
+        let uri = uri.ok_or(Error::Data("glTF without a file name"))?;
+        if let Some(data) = uri.strip_prefix("data:") {
+            let (kind, text) = data.split_once(',').unwrap_or_default();
+            let bytes = kind.ends_with(";base64").then(|| base64(text)).flatten();
+            return bytes.ok_or(Error::Data("glTF data"));
+        }
         let path = format!("{}/{uri}", self.folder);
         self.platform.read(&path).ok_or(Error::File(path))
     }
@@ -216,7 +239,8 @@ impl Reader<'_> {
         let accessor = at(&self.gltf.accessors, index)?;
         let kind = match N {
             2 => "VEC2",
-            _ => "VEC3",
+            3 => "VEC3",
+            _ => "VEC4",
         };
         if accessor.component_type != FLOAT || accessor.kind != kind {
             return Err(Error::Data("glTF attribute format"));
@@ -250,6 +274,15 @@ impl Reader<'_> {
             out.push(u32::from_le_bytes(word));
         })?;
         Ok(out)
+    }
+
+    /// Colors with three or four parts. The fourth is not used.
+    fn colors(&self, index: usize) -> Result<Vec<[f32; 3]>> {
+        if at(&self.gltf.accessors, index)?.kind == "VEC3" {
+            return self.floats(index);
+        }
+        let colors = self.floats::<4>(index)?;
+        Ok(colors.into_iter().map(|[r, g, b, _]| [r, g, b]).collect())
     }
 
     /// Read the base color picture of a material, once.
@@ -287,7 +320,16 @@ impl Reader<'_> {
             None => vec![[0.0; 2]; positions.len()],
         };
         let count = positions.len();
-        if normals.len() != count || textures.len() != count {
+        let mut colors = match primitive.attributes.color {
+            Some(index) => self.colors(index)?,
+            None => vec![[1.0; 3]; count],
+        };
+        let tangents = match primitive.attributes.tangent {
+            Some(index) => self.floats::<4>(index)?,
+            None => vec![[0.0; 4]; count],
+        };
+        let lengths = [normals.len(), textures.len(), colors.len(), tangents.len()];
+        if lengths != [count; 4] {
             return Err(Error::Data("glTF attribute count"));
         }
         let indices = match primitive.indices {
@@ -297,23 +339,33 @@ impl Reader<'_> {
         if indices.iter().any(|&i| i as usize >= count) {
             return Err(Error::Data("glTF index"));
         }
-        let picture = match primitive.material {
-            Some(material) => self.picture(material)?,
-            None => None,
-        };
+        let mut picture = None;
+        if let Some(index) = primitive.material {
+            picture = self.picture(index)?;
+            let material = at(&self.gltf.materials, index)?;
+            let surface = material.pbr_metallic_roughness.as_ref();
+            if let Some(factor) = surface.and_then(|s| s.base_color_factor) {
+                for color in &mut colors {
+                    for (part, factor) in color.iter_mut().zip(factor) {
+                        *part *= factor;
+                    }
+                }
+            }
+        }
         let model = &mut self.model;
         let base = model.vertices.len() as u32;
         model.parts.push(Part {
             first: model.indices.len() as u32,
             count: indices.len() as u32,
             picture,
+            place,
         });
         model.indices.extend(indices.iter().map(|i| base + i));
-        let turn = Mat3::from_mat4(place);
-        for ((position, normal), [u, v]) in positions.into_iter().zip(normals).zip(textures) {
-            let [x, y, z] = place.transform_point3(position.into()).to_array();
-            let [nx, ny, nz] = (turn * Vec3::from(normal)).normalize_or_zero().to_array();
-            model.vertices.push([x, y, z, nx, ny, nz, u, v]);
+        for (i, [x, y, z]) in positions.into_iter().enumerate() {
+            let ([nx, ny, nz], [u, v]) = (normals[i], textures[i]);
+            let ([r, g, b], [tx, ty, tz, _]) = (colors[i], tangents[i]);
+            let vertex = [x, y, z, nx, ny, nz, u, v, r, g, b, tx, ty, tz];
+            model.vertices.push(vertex);
         }
         Ok(())
     }
@@ -335,6 +387,30 @@ impl Reader<'_> {
         }
         Ok(())
     }
+}
+
+fn base64(text: &str) -> Option<Vec<u8>> {
+    let text = text.trim_end_matches('=').as_bytes();
+    let mut out = Vec::with_capacity(text.len() / 4 * 3 + 2);
+    for group in text.chunks(4) {
+        let mut word = 0;
+        for &letter in group {
+            let value = match letter {
+                b'A'..=b'Z' => letter - b'A',
+                b'a'..=b'z' => letter - b'a' + 26,
+                b'0'..=b'9' => letter - b'0' + 52,
+                b'+' => 62,
+                b'/' => 63,
+                _ => return None,
+            };
+            word = word << 6 | u32::from(value);
+        }
+        word <<= 6 * (4 - group.len());
+        // One letter alone is less than a byte.
+        let count = group.len().checked_sub(1).filter(|&n| n > 0)?;
+        out.extend_from_slice(&word.to_be_bytes()[1..=count]);
+    }
+    Some(out)
 }
 
 fn decode(file: &[u8]) -> Result<Picture> {
@@ -398,6 +474,26 @@ impl Model {
         Ok(reader.model)
     }
 
+    /// Move every vertex to its place in the scene.
+    pub fn bake(&mut self) {
+        for part in &mut self.parts {
+            let place = core::mem::replace(&mut part.place, Mat4::IDENTITY);
+            let turn = Mat3::from_mat4(place);
+            // Each part has its own vertices, in one piece.
+            let range = part.first as usize..(part.first + part.count) as usize;
+            let used = &self.indices[range];
+            let (Some(&low), Some(&high)) = (used.iter().min(), used.iter().max()) else {
+                continue;
+            };
+            for v in &mut self.vertices[low as usize..=high as usize] {
+                let position = place.transform_point3(Vec3::new(v[0], v[1], v[2]));
+                let normal = (turn * Vec3::new(v[3], v[4], v[5])).normalize_or_zero();
+                v[..3].copy_from_slice(&position.to_array());
+                v[3..6].copy_from_slice(&normal.to_array());
+            }
+        }
+    }
+
     /// Center the scene at the origin and scale it to `height`.
     pub fn fit(&mut self, height: f32) -> Result<()> {
         let mut low = Vec3::INFINITY;
@@ -448,7 +544,9 @@ mod tests {
 
     #[test]
     fn nodes_and_materials_are_followed() {
-        let model = read(SMALL).unwrap();
+        let mut model = read(SMALL).unwrap();
+        assert_eq!(model.vertices[1][..3], [2.0, 0.0, 0.0]);
+        model.bake();
         let normal = [0.0, 0.0, 1.0];
         let corner = |x: f32, y: f32| [x, y, 0.0];
         for (i, position) in [corner(2.0, 0.0), corner(6.0, 0.0), corner(2.0, 8.0)]
@@ -457,15 +555,18 @@ mod tests {
         {
             assert_eq!(model.vertices[i][..3], position);
             assert_eq!(model.vertices[i][3..6], normal);
+            assert_eq!(model.vertices[i][8..11], [0.5, 1.0, 0.25]);
             // The second primitive has positions only.
-            assert_eq!(model.vertices[i + 3][3..], [0.0; 5]);
+            assert_eq!(model.vertices[i + 3][3..8], [0.0; 5]);
+            assert_eq!(model.vertices[i + 3][8..11], [1.0; 3]);
         }
-        assert_eq!(model.vertices[2][6..], [0.0, 1.0]);
+        assert_eq!(model.vertices[2][6..8], [0.0, 1.0]);
         assert_eq!(model.indices, [0, 1, 2, 3, 4, 5]);
         let part = |first, picture| Part {
             first,
             count: 3,
             picture,
+            place: Mat4::IDENTITY,
         };
         assert_eq!(model.parts, [part(0, Some(0)), part(3, None)]);
         let picture = &model.pictures[0];
@@ -476,6 +577,7 @@ mod tests {
     #[test]
     fn scenes_are_centered_and_flipped() {
         let mut model = read(SMALL).unwrap();
+        model.bake();
         model.fit(2.0).unwrap();
         assert_eq!(model.vertices[0][..3], [-0.5, -1.0, 0.0]);
         assert_eq!(model.vertices[2][..3], [-0.5, 1.0, 0.0]);
@@ -485,6 +587,23 @@ mod tests {
             v[1] = 0.0;
         }
         assert!(model.fit(2.0).is_err());
+    }
+
+    #[test]
+    fn embedded_files_are_decoded() {
+        let decoded = |text| base64(text).map(|b| String::from_utf8(b).unwrap());
+        for (text, bytes) in [
+            ("", ""),
+            ("TWE=", "Ma"),
+            ("TQ==", "M"),
+            ("TWFuTWFu", "ManMan"),
+        ] {
+            assert_eq!(decoded(text).as_deref(), Some(bytes));
+        }
+        assert_eq!(
+            [decoded("TWFuT"), decoded("T-=="), decoded("\u{e9}")],
+            [const { None }; 3]
+        );
     }
 
     /// A broken file must be refused and never stop the program.
@@ -506,6 +625,8 @@ mod tests {
             ("\"indices\": 3}", "\"indices\": 3, \"mode\": 1}"),
             ("small.png", "small.gltf"),
             ("small.bin", "data:,"),
+            ("small.bin", "data:a/b;base64,AAAA"),
+            ("small.bin", "data:a/b;base64,A*=="),
             ("\"nodes\": [0]", "\"nodes\": []"),
             ("\"asset\"", "asset"),
         ] {

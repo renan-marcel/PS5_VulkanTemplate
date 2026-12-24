@@ -2,20 +2,22 @@
 use crate::{Error, Result};
 use alloc::string::String;
 
-/// What to run. The default is the first sample until the user leaves.
+/// What to run. The default starts at the first sample, until the user leaves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
-    /// Name of the sample.
+    /// Name of the sample, or `all` for one after the other.
     pub sample: Option<String>,
     /// Draw this many frames with a fixed time step, and end.
     pub frames: Option<u32>,
     /// Save the last frame of a counted run.
     pub screenshot: bool,
+    /// Draw and save the moment of the original demo's pictures.
+    pub reference: bool,
 }
 
 impl Settings {
-    /// Read a `test-run.txt`: one `sample NAME`, `frames N` or `screenshot`
-    /// per line. Lines that start with `#` are comments.
+    /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot` or
+    /// `reference` per line. Lines that start with `#` are comments.
     pub fn parse(text: &[u8]) -> Result<Self> {
         let text = core::str::from_utf8(text).map_err(|_| Error::Data("test run is not text"))?;
         let mut settings = Self::default();
@@ -30,13 +32,25 @@ impl Settings {
                     _ => return Err(Error::Data("frames of the test run")),
                 },
                 ("screenshot", "") => settings.screenshot = true,
+                ("reference", "") => settings.reference = true,
                 _ => return Err(Error::Data("line of the test run")),
             }
         }
         if settings.screenshot && settings.frames.is_none() {
             return Err(Error::Data("screenshot without frames"));
         }
+        if settings.reference && settings.frames.is_some() {
+            return Err(Error::Data("reference with frames"));
+        }
+        if settings.sample.as_deref() == Some("all") && !settings.counted() {
+            return Err(Error::Data("all samples without an end"));
+        }
         Ok(settings)
+    }
+
+    /// Whether the run ends by itself.
+    pub fn counted(&self) -> bool {
+        self.reference || self.frames.is_some()
     }
 }
 
@@ -53,8 +67,11 @@ mod tests {
                 sample: Some("foundation".into()),
                 frames: Some(300),
                 screenshot: true,
+                reference: false,
             })
         );
+        let all = Settings::parse(b"sample all\nreference").unwrap();
+        assert!(all.counted() && all.reference);
         assert_eq!(Settings::parse(b""), Ok(Settings::default()));
         for wrong in [
             &b"frames 0"[..],
@@ -62,6 +79,8 @@ mod tests {
             b"frames",
             b"sample",
             b"screenshot",
+            b"reference\nframes 3",
+            b"sample all",
             b"other",
             b"\xff",
         ] {

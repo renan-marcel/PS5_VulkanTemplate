@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Helpers that every sample shares: uploads and shader code.
-use crate::{Context, Result, model::Picture, run::WAIT_NS};
+//! Helpers that every sample shares: uploads, samplers and shader code.
+use crate::{Context, Error as Failure, Result, SLOTS, ktx::Ktx, model::Picture, run::WAIT_NS};
+use alloc::vec::Vec;
 use ps5_vulkan::{
-    Buffer, Error, Image, ImageInfo, Place,
+    Buffer, Error, Image, ImageInfo, Place, Sampler,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stage},
 };
 
@@ -75,8 +76,113 @@ pub fn buffer(context: &Context<'_>, data: &[u8], usage: vk::BufferUsageFlags) -
     Ok(buffer)
 }
 
-/// Make a texture with all of its smaller levels.
-pub fn texture(context: &Context<'_>, picture: &Picture) -> Result<Image> {
+/// Make one buffer per frame in flight for values that change every frame.
+pub fn uniforms(context: &Context<'_>, size: usize) -> Result<Vec<Buffer>> {
+    let usage = vk::BufferUsageFlags::UNIFORM_BUFFER;
+    (0..SLOTS)
+        .map(|_| Ok(Buffer::new(context.device, size, usage, Place::Host)?))
+        .collect()
+}
+
+/// Make a sampler over all levels. More than one sample along steep surfaces
+/// is used only if the GPU can.
+pub fn sampler(
+    context: &Context<'_>,
+    filter: vk::Filter,
+    address: vk::SamplerAddressMode,
+    steep: f32,
+) -> Result<Sampler> {
+    let most = context.device.properties().limits.max_sampler_anisotropy;
+    let info = vk::SamplerCreateInfo::default()
+        .mag_filter(filter)
+        .min_filter(filter)
+        .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+        .address_mode_u(address)
+        .address_mode_v(address)
+        .address_mode_w(address)
+        .anisotropy_enable(steep > 1.0 && context.features.sampler_anisotropy == vk::TRUE)
+        .max_anisotropy(steep.min(most))
+        .max_lod(vk::LOD_CLAMP_NONE);
+    Ok(unsafe { Sampler::new(context.device, &info) }?)
+}
+
+/// Read a KTX file with its own levels, as a 2D texture or a cube.
+pub fn read(context: &Context<'_>, path: &str, faces: u32) -> Result<Image> {
+    let file = context.platform.read(path);
+    let file = file.ok_or_else(|| Failure::File(path.into()))?;
+    let ktx = Ktx::parse(&file)?;
+    if ktx.faces != faces {
+        return Err(Failure::Data("KTX faces"));
+    }
+    let info = ImageInfo {
+        format: vk::Format::R8G8B8A8_UNORM,
+        extent: vk::Extent2D {
+            width: ktx.width,
+            height: ktx.height,
+        },
+        levels: ktx.levels.len() as u32,
+        usage: vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED,
+        aspect: vk::ImageAspectFlags::COLOR,
+    };
+    let device = context.device;
+    let image = match faces {
+        6 => Image::cube(device, &info),
+        _ => Image::new(device, &info),
+    }?;
+    let staging = Buffer::with(
+        device,
+        &ktx.levels.concat(),
+        vk::BufferUsageFlags::TRANSFER_SRC,
+    )?;
+    let mut offset = 0;
+    let mut regions = Vec::with_capacity(ktx.levels.len());
+    for (level, bytes) in (0..).zip(&ktx.levels) {
+        let region = vk::BufferImageCopy::default()
+            .buffer_offset(offset)
+            .image_subresource(vk::ImageSubresourceLayers {
+                aspect_mask: info.aspect,
+                mip_level: level,
+                base_array_layer: 0,
+                layer_count: faces,
+            })
+            .image_extent(vk::Extent3D {
+                width: (ktx.width >> level).max(1),
+                height: (ktx.height >> level).max(1),
+                depth: 1,
+            });
+        regions.push(region);
+        offset += bytes.len() as u64;
+    }
+    let barrier = vk::ImageMemoryBarrier::default()
+        .image(image.raw())
+        .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+        .subresource_range(image.range());
+    let target = Layout::TRANSFER_DST_OPTIMAL;
+    let before = barrier
+        .new_layout(target)
+        .dst_access_mask(Access::TRANSFER_WRITE);
+    let after = barrier
+        .old_layout(target)
+        .new_layout(Layout::SHADER_READ_ONLY_OPTIMAL)
+        .src_access_mask(Access::TRANSFER_WRITE)
+        .dst_access_mask(Access::SHADER_READ);
+    let none = vk::DependencyFlags::empty();
+    // The regions fill the image from bytes that the parser counted.
+    unsafe {
+        device.run(WAIT_NS, |api, commands| {
+            let (copy, all) = (Stage::TRANSFER, Stage::ALL_COMMANDS);
+            api.cmd_pipeline_barrier(commands, copy, copy, none, &[], &[], &[before]);
+            let (from, to) = (staging.raw(), image.raw());
+            api.cmd_copy_buffer_to_image(commands, from, to, target, &regions);
+            api.cmd_pipeline_barrier(commands, copy, all, none, &[], &[], &[after]);
+        })
+    }?;
+    Ok(image)
+}
+
+/// Make a texture, with all of its smaller levels if `reduce` is set.
+pub fn texture(context: &Context<'_>, picture: &Picture, reduce: bool) -> Result<Image> {
     let device = context.device;
     let format = vk::Format::R8G8B8A8_UNORM;
     let wanted = vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR
@@ -92,7 +198,11 @@ pub fn texture(context: &Context<'_>, picture: &Picture) -> Result<Image> {
     let info = ImageInfo {
         format,
         extent,
-        levels: ps5_vulkan::levels(extent),
+        levels: if reduce {
+            ps5_vulkan::levels(extent)
+        } else {
+            1
+        },
         usage: vk::ImageUsageFlags::TRANSFER_DST
             | vk::ImageUsageFlags::TRANSFER_SRC
             | vk::ImageUsageFlags::SAMPLED,

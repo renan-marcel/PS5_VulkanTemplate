@@ -3,13 +3,20 @@
 use crate::{Context, Error, Result, Sample};
 use alloc::boxed::Box;
 
+mod bloom;
+mod deferred;
 mod foundation;
+mod gltfloading;
+mod shadowmapping;
 mod starter;
 
 /// A sample that can be created.
 pub struct Entry {
     /// Name used in files and test runs.
     pub name: &'static str,
+    /// A counted run of this length ends at the same moment as the picture of
+    /// the original demo in `ps5/reference`.
+    pub frames: u32,
     /// What the buttons do.
     pub controls: &'static str,
     /// Creates it.
@@ -17,15 +24,18 @@ pub struct Entry {
 }
 
 /// The first one runs by default.
-pub const ALL: &[Entry] = &[starter::ENTRY, foundation::ENTRY];
+pub const ALL: &[Entry] = &[
+    starter::ENTRY,
+    gltfloading::ENTRY,
+    shadowmapping::ENTRY,
+    deferred::ENTRY,
+    bloom::ENTRY,
+    foundation::ENTRY,
+];
 
-/// Find a sample.
-pub fn find(name: Option<&str>) -> Result<&'static Entry> {
-    match name {
-        None => Ok(&ALL[0]),
-        Some(name) => ALL
-            .iter()
-            .find(|entry| entry.name == name)
-            .ok_or_else(|| Error::Sample(name.into())),
-    }
+/// Find the position of a sample in [`ALL`].
+pub fn find(name: &str) -> Result<usize> {
+    ALL.iter()
+        .position(|entry| entry.name == name)
+        .ok_or_else(|| Error::Sample(name.into()))
 }

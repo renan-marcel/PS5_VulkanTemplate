@@ -5,6 +5,10 @@
 pub mod button {
     /// Leaves the program.
     pub const OPTIONS: u32 = 0x8;
+    /// L1. Shows the previous sample.
+    pub const L1: u32 = 0x400;
+    /// R1. Shows the next sample.
+    pub const R1: u32 = 0x800;
     /// Cross.
     pub const CROSS: u32 = 0x4000;
     /// Circle.

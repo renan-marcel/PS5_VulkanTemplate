@@ -17,6 +17,8 @@ pub struct Desk {
     files: RefCell<Vec<(String, usize)>>,
     /// Press Options at this question to the controller.
     leave: Option<u32>,
+    /// Hold these buttons at the questions that are multiples of 4.
+    often: u32,
     asked: Cell<u32>,
     full: bool,
     model: Option<String>,
@@ -50,6 +52,8 @@ impl Platform for Desk {
                 None => include_bytes!("../fixtures/small.gltf"),
             },
             "bin" => include_bytes!("../fixtures/small.bin"),
+            "ktx" if path.contains("cube") => include_bytes!("../fixtures/small-cube.ktx"),
+            "ktx" => include_bytes!("../fixtures/small.ktx"),
             "png" => include_bytes!("../fixtures/small.png"),
             _ => return None,
         };
@@ -67,6 +71,8 @@ impl Platform for Desk {
         samples[0] = PadSample {
             buttons: if self.leave == Some(n) {
                 button::OPTIONS
+            } else if n % 4 == 3 {
+                self.often
             } else {
                 0
             },
@@ -82,6 +88,7 @@ fn counted(name: &str, frames: u32, screenshot: bool) -> settings::Settings {
         sample: Some(name.into()),
         frames: Some(frames),
         screenshot,
+        reference: false,
     }
 }
 
@@ -112,7 +119,82 @@ fn counted_runs_draw_and_save_every_sample() {
             );
             assert_eq!(*desk.files.borrow(), [picture]);
             let end = format!("sample {}: ok, 7 frames", entry.name);
-            assert!(desk.lines.borrow().last().unwrap().starts_with(&end));
+            assert!(desk.lines.borrow().iter().any(|l| l.starts_with(&end)));
+            let last = desk.lines.borrow().last().cloned();
+            assert_eq!(last.as_deref(), Some("everything was released"));
+        }
+    }
+}
+
+#[test]
+fn reference_runs_save_every_sample() {
+    let desk = Desk::default();
+    let settings = Settings::parse(b"sample all\nreference").unwrap();
+    assert_eq!(
+        go(Plan::default(), &desk, Output::Display, &settings),
+        Ok(())
+    );
+    clean("reference");
+    let files = desk.files.borrow();
+    assert_eq!(files.len(), samples::ALL.len());
+    for (entry, (path, _)) in samples::ALL.iter().zip(files.iter()) {
+        assert_eq!(*path, format!("screenshots/{}.ppm", entry.name));
+        let end = format!("sample {}: ok, {} frames", entry.name, entry.frames);
+        assert!(desk.lines.borrow().iter().any(|l| l.starts_with(&end)));
+    }
+}
+
+#[test]
+fn shoulder_buttons_change_the_sample() {
+    let names = |often, leave| {
+        let desk = Desk {
+            often,
+            leave: Some(leave),
+            ..Desk::default()
+        };
+        let settings = Settings::default();
+        assert_eq!(
+            go(Plan::default(), &desk, Output::Display, &settings),
+            Ok(())
+        );
+        clean("change");
+        let lines = desk.lines.borrow();
+        let ends = lines.iter().filter_map(|l| l.split_once(": ok"));
+        ends.map(|(name, _)| name.replace("sample ", ""))
+            .collect::<Vec<_>>()
+    };
+    let all: Vec<_> = samples::ALL.iter().map(|e| e.name).collect();
+    let count = all.len();
+    let mut forward = all.clone();
+    forward.push(all[0]);
+    assert_eq!(names(button::R1, count as u32 * 4 + 1), forward);
+    assert_eq!(names(button::L1, 5), [all[0], all[count - 1]]);
+}
+
+/// Each button of each sample, one after the other.
+#[test]
+fn every_button_is_safe() {
+    for entry in samples::ALL {
+        for often in [
+            button::CROSS,
+            button::SQUARE,
+            button::TRIANGLE,
+            button::CIRCLE,
+        ] {
+            let desk = Desk {
+                often,
+                leave: Some(30),
+                ..Desk::default()
+            };
+            let settings = Settings {
+                sample: Some(entry.name.into()),
+                ..Settings::default()
+            };
+            assert_eq!(
+                go(Plan::default(), &desk, Output::Display, &settings),
+                Ok(())
+            );
+            clean(entry.name);
         }
     }
 }

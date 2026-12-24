@@ -10,8 +10,11 @@ extern crate alloc;
 extern crate std;
 
 mod camera;
+mod clock;
+mod draw;
 mod gpu;
 pub mod input;
+mod ktx;
 mod model;
 mod picture;
 mod run;

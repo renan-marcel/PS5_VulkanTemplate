@@ -5,7 +5,8 @@
 #   check.sh lint              formatting and Clippy, for the PC and the console
 #   check.sh test              unit and fault tests
 #   check.sh host OUT          draw every sample with the PC's Vulkan driver, under
-#                              the validation layers, and save the pictures in OUT
+#                              the validation layers, save the pictures in OUT and
+#                              compare them with the original demo's
 #   check.sh release OUT       build the title's library for the console in OUT
 #
 # The parts are independent and may run at the same time with different
@@ -34,18 +35,33 @@ case $part in
             sed 's/.*"target_directory":"\([^"]*\)".*/\1/')/release/host
         export VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation VK_KHRONOS_VALIDATION_VALIDATE_SYNC=true
         export VK_LOADER_DEBUG=layer
-        grep -ho 'name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2 | while read -r sample; do
-            log=$out/$sample.log
-            "$bin" "$sample" "${FRAMES:-359}" "$out" >"$log" 2>&1 || { cat "$log"; exit 1; }
+        check() {
+            local sample=$1 log=$out/$1.log
+            "$bin" "$sample" "$out" >"$log" 2>&1 || { cat "$log"; return 1; }
             grep -E '^(sample|GPU|screen)' "$log"
             # A missing layer would be as silent as a correct program.
             grep -q 'Insert instance layer "VK_LAYER_KHRONOS_validation"' "$log" ||
-                { echo "$sample: the validation layers were not loaded" >&2; exit 1; }
+                { echo "$sample: the validation layers were not loaded" >&2; return 1; }
             if grep -E 'VUID|SYNC-HAZARD|Validation (Error|Warning)' "$log"; then
                 echo "$sample: the validation layers complained" >&2
-                exit 1
+                return 1
             fi
+            # The original draws its settings over the left side. Another GPU made its
+            # pictures, and fine textures differ a little.
+            local reference=../ps5/reference/$sample.png
+            [[ ! -f $reference ]] ||
+                python3 tools/compare.py "$out/screenshots/$sample.ppm" "$reference" \
+                    --box 15 0 85 100 --tolerance 2
+        }
+        # Independent processes, so they may share the machine.
+        jobs=()
+        for sample in $(grep -ho 'name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2); do
+            check "$sample" &
+            jobs+=($!)
         done
+        failed=0
+        for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+        exit $failed
         ;;
     release)
         : "${out:?output folder}"

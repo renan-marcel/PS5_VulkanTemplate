@@ -9,7 +9,7 @@
     {"attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0},
     {"attributes": {"POSITION": 0}, "indices": 3}
   ]}],
-  "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}],
+  "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "baseColorFactor": [0.5, 1, 0.25, 1]}}],
   "textures": [{"source": 0}],
   "images": [{"uri": "small.png"}],
   "buffers": [{"uri": "small.bin", "byteLength": 102}],
