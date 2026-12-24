@@ -21,6 +21,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "instancing",
+    title: "Instancing",
+    about: "Thousands of rocks in one draw, each with data of its own",
     needs: |_| true,
     // The first frame of the original advances one second.
     frames: 359,

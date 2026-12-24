@@ -18,6 +18,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "meshshader",
+    title: "Mesh shader",
+    about: "Geometry from task and mesh shaders, without vertices",
     needs: |extras| extras.mesh,
     // Nothing moves by itself.
     frames: 60,

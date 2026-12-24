@@ -15,9 +15,10 @@ pub struct Desk {
     time: Cell<u64>,
     lines: RefCell<Vec<String>>,
     files: RefCell<Vec<(String, usize)>>,
-    /// Press Options at this question to the controller.
+    /// Press Options at this question to the controller, and after every eight
+    /// more: the first goes to the menu, and the second leaves it.
     leave: Option<u32>,
-    /// Hold these buttons at the questions that are multiples of 4.
+    /// Hold these buttons at every fourth question before that.
     often: u32,
     asked: Cell<u32>,
     full: bool,
@@ -51,6 +52,7 @@ impl Platform for Desk {
                 Some(text) => text.as_bytes(),
                 None => include_bytes!("../fixtures/small.gltf"),
             },
+            "bin" if path.contains("font") => include_bytes!("../fixtures/font.bin"),
             "bin" => include_bytes!("../fixtures/small.bin"),
             "ktx" if path.contains("array") => include_bytes!("../fixtures/small-array.ktx"),
             "ktx" if path.contains("hdr") => include_bytes!("../fixtures/small-hdr.ktx"),
@@ -72,9 +74,12 @@ impl Platform for Desk {
         let n = self.asked.get();
         self.asked.set(n + 1);
         samples[0] = PadSample {
-            buttons: if self.leave == Some(n) {
+            buttons: if self
+                .leave
+                .is_some_and(|at| n >= at && (n - at).is_multiple_of(8))
+            {
                 button::OPTIONS
-            } else if n % 4 == 3 {
+            } else if n % 4 == 3 && self.leave.is_none_or(|at| n < at) {
                 self.often
             } else {
                 0
@@ -84,6 +89,11 @@ impl Platform for Desk {
         };
         1
     }
+}
+
+/// The samples and the menu.
+fn everything() -> impl Iterator<Item = &'static samples::Entry> {
+    samples::ALL.iter().chain([&samples::menu::ENTRY])
 }
 
 fn counted(name: &str, frames: u32, screenshot: bool) -> settings::Settings {
@@ -108,7 +118,7 @@ fn clean(at: &str) {
 
 #[test]
 fn counted_runs_draw_and_save_every_sample() {
-    for entry in samples::ALL {
+    for entry in everything() {
         for output in [Output::Headless, Output::Display] {
             let desk = Desk::default();
             let settings = counted(entry.name, 7, true);
@@ -160,14 +170,18 @@ fn shoulder_buttons_change_the_sample() {
             leave: Some(leave),
             ..Desk::default()
         };
-        let settings = Settings::default();
+        let settings = Settings {
+            sample: Some(samples::ALL[0].name.into()),
+            ..Settings::default()
+        };
         assert_eq!(
             go(Plan::default(), &desk, Output::Display, &settings),
             Ok(())
         );
         clean("change");
         let lines = desk.lines.borrow();
-        let ends = lines.iter().filter_map(|l| l.split_once(": ok"));
+        assert!(lines[lines.len() - 2].starts_with("sample menu: ok"));
+        let ends = (lines[..lines.len() - 2].iter()).filter_map(|l| l.split_once(": ok"));
         ends.map(|(name, _)| name.replace("sample ", ""))
             .collect::<Vec<_>>()
     };
@@ -182,12 +196,13 @@ fn shoulder_buttons_change_the_sample() {
 /// Each button of each sample, one after the other.
 #[test]
 fn every_button_is_safe() {
-    for entry in samples::ALL {
+    for entry in everything() {
         for often in [
             button::CROSS,
             button::SQUARE,
             button::TRIANGLE,
             button::CIRCLE,
+            button::DOWN,
         ] {
             let desk = Desk {
                 often,
@@ -205,6 +220,29 @@ fn every_button_is_safe() {
             clean(entry.name);
         }
     }
+}
+
+/// Cross opens the first sample, and Options goes back and then leaves.
+#[test]
+fn the_menu_opens_samples() {
+    let desk = Desk {
+        often: button::CROSS,
+        leave: Some(6),
+        ..Desk::default()
+    };
+    let result = go(
+        Plan::default(),
+        &desk,
+        Output::Display,
+        &Settings::default(),
+    );
+    assert_eq!(result, Ok(()));
+    clean("menu");
+    let lines = desk.lines.borrow();
+    let ends = lines.iter().filter_map(|l| l.split_once(": ok"));
+    let names: Vec<_> = ends.map(|(name, _)| name).collect();
+    let first = format!("sample {}", samples::ALL[0].name);
+    assert_eq!(names, ["sample menu", &first, "sample menu"]);
 }
 
 /// Holding Options since before the first frame is not a press.
@@ -252,7 +290,7 @@ fn options_leaves() {
 /// release everything unless the GPU may still be busy.
 #[test]
 fn every_call_can_fail() {
-    for entry in samples::ALL {
+    for entry in everything() {
         let settings = counted(entry.name, 3, true);
         let desk = Desk::default();
         go(Plan::default(), &desk, Output::Display, &settings).unwrap();

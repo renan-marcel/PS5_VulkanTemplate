@@ -20,6 +20,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "indirectdraw",
+    title: "Indirect drawing",
+    about: "Draw calls that the GPU reads from a buffer",
     needs: |_| true,
     // Nothing moves by itself.
     frames: 60,

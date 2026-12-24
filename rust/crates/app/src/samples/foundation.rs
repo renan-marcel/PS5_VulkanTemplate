@@ -7,6 +7,8 @@ use ps5_vulkan::{Recording, vk};
 
 pub const ENTRY: Entry = Entry {
     name: "foundation",
+    title: "Foundation",
+    about: "The screen and the controller, without any shader",
     needs: |_| true,
     frames: 60,
     controls: "left stick moves the square, Cross changes its color",

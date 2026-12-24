@@ -19,6 +19,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "texturemipmapgen",
+    title: "Mipmaps made at run time",
+    about: "Smaller copies of a texture made with blits, and how filters use them",
     needs: |_| true,
     frames: 299,
     controls: "left stick walks, right stick looks, Cross changes the filter (none, smaller \

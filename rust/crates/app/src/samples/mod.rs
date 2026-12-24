@@ -12,6 +12,7 @@ mod foundation;
 mod gltfloading;
 mod indirectdraw;
 mod instancing;
+pub mod menu;
 mod meshshader;
 mod multisampling;
 mod pbrtexture;
@@ -24,6 +25,10 @@ mod texturemipmapgen;
 pub struct Entry {
     /// Name used in files and test runs.
     pub name: &'static str,
+    /// Name for people.
+    pub title: &'static str,
+    /// What it shows.
+    pub about: &'static str,
     /// Whether a GPU can run it.
     pub needs: fn(&Extras) -> bool,
     /// A counted run of this length ends at the same moment as the picture of
@@ -35,7 +40,7 @@ pub struct Entry {
     pub create: fn(&Context<'_>) -> Result<Box<dyn Sample>>,
 }
 
-/// The first one runs by default.
+/// In the order of the menu.
 pub const ALL: &[Entry] = &[
     starter::ENTRY,
     gltfloading::ENTRY,

@@ -18,6 +18,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "starter",
+    title: "Starter",
+    about: "A textured, lit glTF model: the program that a new title grows from",
     needs: |_| true,
     // The first frame of the original advances one second.
     frames: 359,

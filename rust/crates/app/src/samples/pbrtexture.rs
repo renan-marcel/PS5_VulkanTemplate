@@ -20,6 +20,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "pbrtexture",
+    title: "Physically based rendering",
+    about: "Metal and roughness maps lit by a photographed sky",
     needs: |_| true,
     // Nothing moves by itself.
     frames: 60,

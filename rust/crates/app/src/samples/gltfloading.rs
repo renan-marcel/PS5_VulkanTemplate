@@ -19,6 +19,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "gltfloading",
+    title: "glTF model loading",
+    about: "A glTF scene: meshes, materials, textures and the tree of nodes",
     needs: |_| true,
     frames: 299,
     controls: "left stick turns, right stick zooms, Triangle shows the lines, Circle resets the \

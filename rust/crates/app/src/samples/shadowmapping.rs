@@ -19,6 +19,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "shadowmapping",
+    title: "Shadow mapping",
+    about: "The depth that a light sees, filtered into soft shadows",
     needs: |_| true,
     frames: 299,
     controls: "left stick turns, right stick zooms, Cross changes the scene, Square turns the \
