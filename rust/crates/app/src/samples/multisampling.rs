@@ -17,6 +17,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "multisampling",
+    title: "Multisampling",
+    about: "Smooth edges from several samples per pixel",
     needs: |_| true,
     // Nothing moves by itself.
     frames: 60,

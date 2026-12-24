@@ -3,8 +3,12 @@
 
 /// Button bits.
 pub mod button {
-    /// Leaves the program.
+    /// Goes back to the menu, and leaves the program from there.
     pub const OPTIONS: u32 = 0x8;
+    /// Up on the directional buttons.
+    pub const UP: u32 = 0x10;
+    /// Down on the directional buttons.
+    pub const DOWN: u32 = 0x40;
     /// L1. Shows the previous sample.
     pub const L1: u32 = 0x400;
     /// R1. Shows the next sample.

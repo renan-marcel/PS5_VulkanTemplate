@@ -16,7 +16,7 @@ O título é **PPSA99230**, então convive com o original (PPSA99130).
 | | `instancing`, `indirectdraw`, `multisampling`, `texturemipmapgen`, `dynamicrendering`, `computeparticles` | Rodam no PS5 |
 | | `pbrtexture` | Roda no PS5 |
 | 4. Amostras avançadas | `descriptorindexing`, `meshshader`, `rayquery` | Rodam no PS5 |
-| 5. Menu | Escolha das amostras no console | A fazer |
+| 5. Menu | Escolha das amostras no console | Roda no PS5 |
 
 ## Estrutura
 
@@ -39,8 +39,11 @@ Decisões:
 
 ## Controles
 
+O título abre em um menu: os botões direcionais ou o analógico esquerdo escolhem,
+Cross abre a amostra e Options sai.
+
 Em todas as amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
-e Options sai. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
+e Options volta ao menu. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
 Na `deferred`, na `indirectdraw`, na `texturemipmapgen` e na `pbrtexture`, o
 esquerdo anda e o direito olha em volta.
 

@@ -7,6 +7,7 @@ use crate::{
     picture, samples,
 };
 use alloc::{format, vec::Vec};
+use core::cell::Cell;
 use ps5_vulkan::{
     Device, DisplayMode, Frame, Image, ImageInfo, ImageUse, ImageView, Instance, Output, Pending,
     Recording, Surface, Swapchain, SwapchainInfo, ash, vk,
@@ -29,6 +30,7 @@ const HEADLESS: [vk::Extent2D; 2] = [
 ];
 /// Brief runs draw one frame of this many.
 const BRIEF: u64 = 10;
+/// How long the GPU may take before it counts as stuck.
 ///
 /// Only the console has a real GPU for sure. A PC may simulate one, which takes
 /// seconds for a frame while others share its processor.
@@ -58,6 +60,10 @@ pub struct Context<'a> {
     pub features: vk::PhysicalDeviceFeatures,
     /// Whether the picture must be the one of the original demo.
     pub reference: bool,
+    /// The samples that this GPU can run.
+    pub choices: &'a [&'static samples::Entry],
+    /// Place of the last one that ran.
+    pub last: Cell<usize>,
 }
 
 impl Context<'_> {
@@ -71,6 +77,11 @@ impl Context<'_> {
 pub trait Sample {
     /// Move the scene forward.
     fn step(&mut self, input: &Input, seconds: f32);
+
+    /// The place of the sample that the user chose, if this is the menu.
+    fn opened(&self) -> Option<usize> {
+        None
+    }
 
     /// The color behind the scene.
     fn background(&self) -> [f32; 4] {
@@ -460,16 +471,17 @@ enum End {
     Counted,
     /// The user wants the sample this many places ahead.
     Move(usize),
+    /// The user chose the sample at this place.
+    Open(usize),
     Leave,
 }
 
-/// Run one sample to its end, and release it. `choices` samples can run.
+/// Run one sample to its end, and release it.
 fn play(
     context: &Context<'_>,
     screen: &Screen,
     entry: &samples::Entry,
     settings: &Settings,
-    choices: usize,
 ) -> Result<End> {
     let (device, platform) = (context.device, context.platform);
     platform.log(format_args!("sample {}: {}", entry.name, entry.controls));
@@ -512,10 +524,11 @@ fn play(
             break;
         }
         // Counted runs draw the same with any controller.
-        if limit.is_none() && input.pressed(button::L1 | button::R1) {
+        let menu = entry.name == samples::menu::ENTRY.name;
+        if limit.is_none() && !menu && input.pressed(button::L1 | button::R1) {
             end = End::Move(match input.pressed(button::R1) {
                 true => 1,
-                false => choices - 1,
+                false => context.choices.len() - 1,
             });
             break;
         }
@@ -530,6 +543,11 @@ fn play(
         match limit {
             Some(_) => sample.step(&Input::default(), STEP),
             None => sample.step(&input, passed),
+        }
+        if let Some(at) = sample.opened() {
+            slots[slot] = Some(Slot::Rest(frame));
+            end = End::Open(at);
+            break;
         }
         let draw = !settings.brief || steps.is_multiple_of(BRIEF);
         steps += 1;
@@ -592,9 +610,11 @@ pub unsafe fn run(
     let instance = unsafe { Instance::new(lookup, c"Vulkan Rust Samples", output) }?;
     let (device, features, extras) = open_device(&instance)?;
     let list = samples::usable(&extras);
+    // Nothing is the menu.
     let mut at = match settings.sample.as_deref() {
-        Some(name) if !all => samples::find(&list, name)?,
-        _ => 0,
+        _ if all => Some(0),
+        Some(name) if name != samples::menu::ENTRY.name => Some(samples::find(&list, name)?),
+        _ => None,
     };
     let gpu = device.properties();
     if let Ok(name) = gpu.device_name_as_c_str() {
@@ -609,14 +629,22 @@ pub unsafe fn run(
         depth: screen.depth.info().format,
         features,
         reference: settings.reference,
+        choices: &list,
+        last: Cell::new(0),
     };
-    platform.log(format_args!("L1 and R1 change the sample, Options leaves"));
+    platform.log(format_args!(
+        "L1 and R1 change the sample, Options opens the menu and leaves it"
+    ));
     loop {
-        match play(&context, &screen, list[at], settings, list.len())? {
-            End::Move(places) => at = (at + places) % list.len(),
-            End::Counted if all && at + 1 < list.len() => at += 1,
+        let entry = at.map_or(&samples::menu::ENTRY, |at| list[at]);
+        context.last.set(at.unwrap_or(context.last.get()));
+        at = match (play(&context, &screen, entry, settings)?, at) {
+            (End::Open(next), _) => Some(next),
+            (End::Move(places), Some(at)) => Some((at + places) % list.len()),
+            (End::Counted, Some(at)) if all && at + 1 < list.len() => Some(at + 1),
+            (End::Leave, Some(_)) if !settings.counted() => None,
             _ => break,
-        }
+        };
     }
     drop(screen);
     // Releasing the swapchain waits for the GPU again, and cannot fail aloud.

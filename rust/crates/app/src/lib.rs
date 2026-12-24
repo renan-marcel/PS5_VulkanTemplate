@@ -24,6 +24,7 @@ pub mod samples;
 mod settings;
 #[cfg(test)]
 mod tests;
+mod text;
 
 use alloc::{string::String, vec::Vec};
 use core::fmt;

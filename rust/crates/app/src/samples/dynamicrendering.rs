@@ -18,6 +18,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "dynamicrendering",
+    title: "Dynamic rendering",
+    about: "Rendering without render pass and framebuffer objects",
     needs: |_| true,
     // Nothing moves by itself.
     frames: 60,

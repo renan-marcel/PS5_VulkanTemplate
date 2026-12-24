@@ -36,6 +36,13 @@ jobs:
           sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers \
             python3-numpy python3-pil
           echo "VK_DRIVER_FILES=$(ls /usr/share/vulkan/icd.d/lvp*.json)" >> "$GITHUB_ENV"
+      # Their servers refuse too many downloads. The script checks every file's hash.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.part == 'host'
+        with:
+          path: build/ps5/downloads
+          key: models-${{ hashFiles('ps5/assets.json', 'rust/tools/assets.py') }}
+          restore-keys: models-
       - name: Download the models
         if: matrix.part == 'host'
         run: /usr/bin/python3 tools/assets.py

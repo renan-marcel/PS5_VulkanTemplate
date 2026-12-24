@@ -18,6 +18,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "computeparticles",
+    title: "Compute particles",
+    about: "Particles moved by a compute shader and drawn as points",
     needs: |_| true,
     frames: 300,
     controls: "the particles follow a moving point, or the left stick after Cross",

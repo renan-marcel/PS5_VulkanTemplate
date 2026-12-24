@@ -20,6 +20,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "deferred",
+    title: "Deferred shading",
+    about: "Positions, normals and colors in several targets, then the lights in one pass",
     needs: |_| true,
     frames: 299,
     controls: "left stick walks, right stick looks, Cross shows the next image (positions, \

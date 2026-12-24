@@ -19,6 +19,8 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "descriptorindexing",
+    title: "Bindless textures",
+    about: "One array of textures, indexed in the shader",
     needs: |extras| extras.indexing,
     // Nothing moves by itself.
     frames: 60,

@@ -2,10 +2,10 @@
 use crate::{Error, Result};
 use alloc::string::String;
 
-/// What to run. The default starts at the first sample, until the user leaves.
+/// What to run. The default is the menu, until the user leaves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Settings {
-    /// Name of the sample, or `all` for one after the other.
+    /// Name of the sample, `menu`, or `all` for one after the other.
     pub sample: Option<String>,
     /// Draw this many frames with a fixed time step, and end.
     pub frames: Option<u32>,

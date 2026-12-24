@@ -7,13 +7,14 @@ its SHA-256 and names each license. Some files are generated, and that needs
 numpy and Pillow. NOTICES.txt beside the assets lists what is there.
 """
 import importlib.util
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 ASSETS = ROOT / "rust" / "assets"
 SAMPLES = {"gltfloading", "shadowmapping", "deferred", "bloom", "instancing", "indirectdraw",
            "multisampling", "texturemipmapgen", "dynamicrendering", "computeparticles",
-           "pbrtexture"}
+           "pbrtexture", "rayquery"}
 # These samples read only the base colors of a model.
 UNUSED = ("ormal", "occlusion", "screenshot", "README")
 # The original demo generates a changed copy of this one.
@@ -27,6 +28,8 @@ spec = importlib.util.spec_from_file_location("builder", ROOT / "ps5" / "tools" 
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 manifest = builder.load_manifest()
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import font  # noqa: E402
 
 
 def lantern_files():
@@ -51,6 +54,10 @@ for asset in wanted:
             builder.copy_asset(builder.download(*source), ASSETS / asset["path"] / name)
     else:
         builder.copy_asset(builder.source_path(asset, manifest), ASSETS / asset["path"])
+letters = next(asset for asset in manifest["assets"] if asset["path"] == "Roboto-Medium.ttf")
+font.bake(builder.source_path(letters, manifest), ASSETS / "menu")
+wanted.append(dict(letters, path="menu/font.ktx", changes="its letters drawn into a picture"))
+builder.copy_asset(ROOT / "ps5" / letters["licence_file"], ASSETS / "LICENSES" / "Apache-2.0.txt")
 (ASSETS / "NOTICES.txt").write_text(builder.notices_text(wanted), encoding="utf-8")
 size = sum(f.stat().st_size for f in ASSETS.rglob("*") if f.is_file())
 print(f"{len(wanted)} assets, {size / 1e6:.1f} MB in {ASSETS}")
