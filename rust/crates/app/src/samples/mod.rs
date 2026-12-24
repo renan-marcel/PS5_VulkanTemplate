@@ -4,11 +4,17 @@ use crate::{Context, Error, Result, Sample};
 use alloc::boxed::Box;
 
 mod bloom;
+mod computeparticles;
 mod deferred;
+mod dynamicrendering;
 mod foundation;
 mod gltfloading;
+mod indirectdraw;
+mod instancing;
+mod multisampling;
 mod shadowmapping;
 mod starter;
+mod texturemipmapgen;
 
 /// A sample that can be created.
 pub struct Entry {
@@ -30,6 +36,12 @@ pub const ALL: &[Entry] = &[
     shadowmapping::ENTRY,
     deferred::ENTRY,
     bloom::ENTRY,
+    instancing::ENTRY,
+    indirectdraw::ENTRY,
+    multisampling::ENTRY,
+    texturemipmapgen::ENTRY,
+    dynamicrendering::ENTRY,
+    computeparticles::ENTRY,
     foundation::ENTRY,
 ];
 

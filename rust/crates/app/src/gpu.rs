@@ -14,6 +14,7 @@ use ps5_vulkan::{
 pub unsafe trait Plain: Copy {}
 unsafe impl Plain for f32 {}
 unsafe impl Plain for u32 {}
+unsafe impl Plain for vk::DrawIndexedIndirectCommand {}
 unsafe impl<T: Plain, const N: usize> Plain for [T; N] {}
 
 pub fn bytes<T: Plain>(items: &[T]) -> &[u8] {
@@ -84,16 +85,16 @@ pub fn uniforms(context: &Context<'_>, size: usize) -> Result<Vec<Buffer>> {
         .collect()
 }
 
-/// Make a sampler over all levels. More than one sample along steep surfaces
-/// is used only if the GPU can.
-pub fn sampler(
+/// Describe a sampler over all levels. More than one sample along steep
+/// surfaces is used only if the GPU can.
+pub fn sampling(
     context: &Context<'_>,
     filter: vk::Filter,
     address: vk::SamplerAddressMode,
     steep: f32,
-) -> Result<Sampler> {
+) -> vk::SamplerCreateInfo<'static> {
     let most = context.device.properties().limits.max_sampler_anisotropy;
-    let info = vk::SamplerCreateInfo::default()
+    vk::SamplerCreateInfo::default()
         .mag_filter(filter)
         .min_filter(filter)
         .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
@@ -102,32 +103,77 @@ pub fn sampler(
         .address_mode_w(address)
         .anisotropy_enable(steep > 1.0 && context.features.sampler_anisotropy == vk::TRUE)
         .max_anisotropy(steep.min(most))
-        .max_lod(vk::LOD_CLAMP_NONE);
+        .max_lod(vk::LOD_CLAMP_NONE)
+}
+
+/// Make the sampler of [`sampling`].
+pub fn sampler(
+    context: &Context<'_>,
+    filter: vk::Filter,
+    address: vk::SamplerAddressMode,
+    steep: f32,
+) -> Result<Sampler> {
+    let info = sampling(context, filter, address, steep);
     Ok(unsafe { Sampler::new(context.device, &info) }?)
 }
 
-/// Read a KTX file with its own levels, as a 2D texture or a cube.
-pub fn read(context: &Context<'_>, path: &str, faces: u32) -> Result<Image> {
+/// What a KTX file holds.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Shape {
+    Flat,
+    Cube,
+    Array,
+}
+
+fn open(context: &Context<'_>, path: &str) -> Result<Vec<u8>> {
     let file = context.platform.read(path);
-    let file = file.ok_or_else(|| Failure::File(path.into()))?;
+    file.ok_or_else(|| Failure::File(path.into()))
+}
+
+/// Read the first level of a KTX file, and make the others here.
+pub fn reduced(context: &Context<'_>, path: &str) -> Result<Image> {
+    let file = open(context, path)?;
     let ktx = Ktx::parse(&file)?;
-    if ktx.faces != faces {
-        return Err(Failure::Data("KTX faces"));
+    if (ktx.faces, ktx.layers, ktx.format) != (1, 0, vk::Format::R8G8B8A8_UNORM) {
+        return Err(Failure::Data("KTX shape"));
     }
+    let picture = Picture {
+        width: ktx.width,
+        height: ktx.height,
+        pixels: ktx.levels[0].to_vec(),
+    };
+    texture(context, &picture, true)
+}
+
+/// Read a KTX file with its own levels.
+pub fn read(context: &Context<'_>, path: &str, shape: Shape) -> Result<Image> {
+    let file = open(context, path)?;
+    let ktx = Ktx::parse(&file)?;
+    let found = match (ktx.faces, ktx.layers) {
+        (6, _) => Shape::Cube,
+        (_, 0) => Shape::Flat,
+        _ => Shape::Array,
+    };
+    if found != shape {
+        return Err(Failure::Data("KTX shape"));
+    }
+    let layers = ktx.faces * ktx.layers.max(1);
     let info = ImageInfo {
-        format: vk::Format::R8G8B8A8_UNORM,
+        format: ktx.format,
         extent: vk::Extent2D {
             width: ktx.width,
             height: ktx.height,
         },
         levels: ktx.levels.len() as u32,
+        samples: vk::SampleCountFlags::TYPE_1,
         usage: vk::ImageUsageFlags::TRANSFER_DST | vk::ImageUsageFlags::SAMPLED,
         aspect: vk::ImageAspectFlags::COLOR,
     };
     let device = context.device;
-    let image = match faces {
-        6 => Image::cube(device, &info),
-        _ => Image::new(device, &info),
+    let image = match shape {
+        Shape::Flat => Image::new(device, &info),
+        Shape::Cube => Image::cube(device, &info),
+        Shape::Array => Image::array(device, &info, layers),
     }?;
     let staging = Buffer::with(
         device,
@@ -143,7 +189,7 @@ pub fn read(context: &Context<'_>, path: &str, faces: u32) -> Result<Image> {
                 aspect_mask: info.aspect,
                 mip_level: level,
                 base_array_layer: 0,
-                layer_count: faces,
+                layer_count: layers,
             })
             .image_extent(vk::Extent3D {
                 width: (ktx.width >> level).max(1),
@@ -203,6 +249,7 @@ pub fn texture(context: &Context<'_>, picture: &Picture, reduce: bool) -> Result
         } else {
             1
         },
+        samples: vk::SampleCountFlags::TYPE_1,
         usage: vk::ImageUsageFlags::TRANSFER_DST
             | vk::ImageUsageFlags::TRANSFER_SRC
             | vk::ImageUsageFlags::SAMPLED,

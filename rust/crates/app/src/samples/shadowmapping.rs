@@ -78,16 +78,8 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
     let sampler = gpu::sampler(context, filter, edge, 1.0)?;
 
-    let uniform = Slot {
-        binding: 0,
-        kind: vk::DescriptorType::UNIFORM_BUFFER,
-        stages: vertex | fragment,
-    };
-    let picture = Slot {
-        binding: 1,
-        kind: vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-        stages: fragment,
-    };
+    let uniform = Slot::new(0, vk::DescriptorType::UNIFORM_BUFFER, vertex | fragment);
+    let picture = Slot::new(1, vk::DescriptorType::COMBINED_IMAGE_SAMPLER, fragment);
     let light_slots = DescriptorLayout::new(device, &[uniform])?;
     let scene_slots = DescriptorLayout::new(device, &[uniform, picture])?;
     let lights = gpu::uniforms(context, 64)?;

@@ -37,7 +37,10 @@ case $part in
         export VK_LOADER_DEBUG=layer
         check() {
             local sample=$1 log=$out/$1.log
-            "$bin" "$sample" "$out" >"$log" 2>&1 || { cat "$log"; return 1; }
+            local settings=(brief)
+            # Fine details depend on the size, and the original drew at 3840x2160.
+            case $sample in computeparticles|indirectdraw) settings+=(large) ;; esac
+            "$bin" "$sample" "$out" "${settings[@]}" >"$log" 2>&1 || { cat "$log"; return 1; }
             grep -E '^(sample|GPU|screen)' "$log"
             # A missing layer would be as silent as a correct program.
             grep -q 'Insert instance layer "VK_LAYER_KHRONOS_validation"' "$log" ||
@@ -51,7 +54,7 @@ case $part in
             local reference=../ps5/reference/$sample.png
             [[ ! -f $reference ]] ||
                 python3 tools/compare.py "$out/screenshots/$sample.ppm" "$reference" \
-                    --box 15 0 85 100 --tolerance 2
+                    --box 15 0 85 100 --tolerance 1
         }
         # Independent processes, so they may share the machine.
         jobs=()

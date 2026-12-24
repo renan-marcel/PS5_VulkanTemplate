@@ -13,11 +13,15 @@ pub struct Settings {
     pub screenshot: bool,
     /// Draw and save the moment of the original demo's pictures.
     pub reference: bool,
+    /// Draw only some frames of a counted run. For slow, simulated GPUs.
+    pub brief: bool,
+    /// Draw 3840x2160 pixels without a display.
+    pub large: bool,
 }
 
 impl Settings {
-    /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot` or
-    /// `reference` per line. Lines that start with `#` are comments.
+    /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot`,
+    /// `reference`, `brief` or `large` per line. Lines that start with `#` are comments.
     pub fn parse(text: &[u8]) -> Result<Self> {
         let text = core::str::from_utf8(text).map_err(|_| Error::Data("test run is not text"))?;
         let mut settings = Self::default();
@@ -33,6 +37,8 @@ impl Settings {
                 },
                 ("screenshot", "") => settings.screenshot = true,
                 ("reference", "") => settings.reference = true,
+                ("brief", "") => settings.brief = true,
+                ("large", "") => settings.large = true,
                 _ => return Err(Error::Data("line of the test run")),
             }
         }
@@ -44,6 +50,9 @@ impl Settings {
         }
         if settings.sample.as_deref() == Some("all") && !settings.counted() {
             return Err(Error::Data("all samples without an end"));
+        }
+        if settings.brief && !settings.counted() {
+            return Err(Error::Data("brief without an end"));
         }
         Ok(settings)
     }
@@ -67,7 +76,7 @@ mod tests {
                 sample: Some("foundation".into()),
                 frames: Some(300),
                 screenshot: true,
-                reference: false,
+                ..Settings::default()
             })
         );
         let all = Settings::parse(b"sample all\nreference").unwrap();
@@ -81,6 +90,7 @@ mod tests {
             b"screenshot",
             b"reference\nframes 3",
             b"sample all",
+            b"brief",
             b"other",
             b"\xff",
         ] {

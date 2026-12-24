@@ -16,11 +16,19 @@ const FORMAT: vk::SurfaceFormatKHR = vk::SurfaceFormatKHR {
     format: vk::Format::B8G8R8A8_UNORM,
     color_space: vk::ColorSpaceKHR::SRGB_NONLINEAR,
 };
-/// Size of the picture without a display.
-const HEADLESS: vk::Extent2D = vk::Extent2D {
-    width: 1920,
-    height: 1080,
-};
+/// Sizes of the picture without a display.
+const HEADLESS: [vk::Extent2D; 2] = [
+    vk::Extent2D {
+        width: 1920,
+        height: 1080,
+    },
+    vk::Extent2D {
+        width: 3840,
+        height: 2160,
+    },
+];
+/// Brief runs draw one frame of this many.
+const BRIEF: u64 = 10;
 pub(crate) const WAIT_NS: u64 = 5_000_000_000;
 /// Time step of counted runs, which must draw the same every time.
 const STEP: f32 = 1.0 / 60.0;
@@ -59,6 +67,16 @@ pub trait Sample {
     /// The color behind the scene.
     fn background(&self) -> [f32; 4] {
         [0.0; 4]
+    }
+
+    /// Samples per pixel of the screen's pass.
+    fn samples(&self) -> vk::SampleCountFlags {
+        vk::SampleCountFlags::TYPE_1
+    }
+
+    /// Whether the GPU also moves the scene, so no frame can be left out.
+    fn moves_on_gpu(&self) -> bool {
+        false
     }
 
     /// Record passes of its own, before the one of the screen.
@@ -102,6 +120,10 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
     let features = vk::PhysicalDeviceFeatures {
         sampler_anisotropy: found.sampler_anisotropy,
         fill_mode_non_solid: found.fill_mode_non_solid,
+        multi_draw_indirect: found.multi_draw_indirect,
+        draw_indirect_first_instance: found.draw_indirect_first_instance,
+        sample_rate_shading: found.sample_rate_shading,
+        large_points: found.large_points,
         ..Default::default()
     };
     let mut modern = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
@@ -122,6 +144,44 @@ fn depth_format(device: &Device) -> Result<vk::Format> {
         .ok_or(ps5_vulkan::Error::Unsupported("depth format").into())
 }
 
+/// Images with several samples per pixel, drawn before the screen's own.
+struct Smooth {
+    color: Image,
+    depth: Image,
+}
+
+impl Smooth {
+    /// `None` for one sample.
+    fn new(context: &Context<'_>, samples: vk::SampleCountFlags) -> Result<Option<Self>> {
+        if samples == vk::SampleCountFlags::TYPE_1 {
+            return Ok(None);
+        }
+        let image = |format, usage, aspect| {
+            let info = ImageInfo {
+                format,
+                extent: context.extent,
+                levels: 1,
+                samples,
+                usage,
+                aspect,
+            };
+            Image::new(context.device, &info)
+        };
+        Ok(Some(Self {
+            color: image(
+                context.color,
+                vk::ImageUsageFlags::COLOR_ATTACHMENT,
+                vk::ImageAspectFlags::COLOR,
+            )?,
+            depth: image(
+                context.depth,
+                vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
+                depth_aspect(context.depth),
+            )?,
+        }))
+    }
+}
+
 struct Screen {
     chain: Swapchain,
     views: Vec<ImageView>,
@@ -130,9 +190,9 @@ struct Screen {
 }
 
 impl Screen {
-    fn open(platform: &dyn Platform, device: &Device, output: Output) -> Result<Self> {
+    fn open(platform: &dyn Platform, device: &Device, output: Output, large: bool) -> Result<Self> {
         let (surface, extent) = match output {
-            Output::Headless => (Surface::headless(device)?, HEADLESS),
+            Output::Headless => (Surface::headless(device)?, HEADLESS[usize::from(large)]),
             Output::Display => {
                 let modes = device.display_modes()?;
                 for m in &modes {
@@ -159,6 +219,7 @@ impl Screen {
             format,
             extent,
             levels: 1,
+            samples: vk::SampleCountFlags::TYPE_1,
             usage: vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT,
             aspect: depth_aspect(format),
         };
@@ -180,26 +241,35 @@ impl Screen {
     ///
     /// # Safety
     /// `frame` is new, and `index` is its image.
-    unsafe fn begin(&self, frame: &mut Recording, index: usize, background: [f32; 4]) {
+    unsafe fn begin(
+        &self,
+        frame: &mut Recording,
+        index: usize,
+        background: [f32; 4],
+        smooth: Option<&Smooth>,
+    ) {
+        let depth_image = smooth.map_or(&self.depth, |s| &s.depth);
         let view = &self.views[index];
         frame.keep(view);
-        frame.keep(&self.depth);
+        frame.keep(depth_image);
         unsafe { frame.transition(ImageUse::Discard, ImageUse::Color) };
         let stages = vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
-            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS;
-        // Both frames in flight use this image, one after the other.
-        let depth = vk::ImageMemoryBarrier::default()
-            .image(self.depth.raw())
+            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS
+            | vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT;
+        // Both frames in flight use these images, one after the other.
+        let shared = vk::ImageMemoryBarrier::default()
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED);
+        let mut barriers = Vec::from([shared
+            .image(depth_image.raw())
             .src_access_mask(vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE)
             .dst_access_mask(
                 vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_READ
                     | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
             )
             .new_layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
-            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .subresource_range(self.depth.range());
-        let color = [vk::RenderingAttachmentInfo::default()
+            .subresource_range(depth_image.range())]);
+        let mut color = vk::RenderingAttachmentInfo::default()
             .image_view(view.raw())
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
             .load_op(vk::AttachmentLoadOp::CLEAR)
@@ -208,9 +278,28 @@ impl Screen {
                 color: vk::ClearColorValue {
                     float32: background,
                 },
-            })];
+            });
+        if let Some(smooth) = smooth {
+            frame.keep(&smooth.color);
+            let write = vk::AccessFlags::COLOR_ATTACHMENT_WRITE;
+            barriers.push(
+                shared
+                    .image(smooth.color.raw())
+                    .src_access_mask(write)
+                    .dst_access_mask(write | vk::AccessFlags::COLOR_ATTACHMENT_READ)
+                    .new_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+                    .subresource_range(smooth.color.range()),
+            );
+            color = color
+                .image_view(smooth.color.view())
+                .store_op(vk::AttachmentStoreOp::DONT_CARE)
+                .resolve_mode(vk::ResolveModeFlags::AVERAGE)
+                .resolve_image_view(view.raw())
+                .resolve_image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL);
+        }
+        let color = [color];
         let far = vk::RenderingAttachmentInfo::default()
-            .image_view(self.depth.view())
+            .image_view(depth_image.view())
             .image_layout(vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
             .load_op(vk::AttachmentLoadOp::CLEAR)
             .store_op(vk::AttachmentStoreOp::DONT_CARE)
@@ -234,19 +323,22 @@ impl Screen {
                 vk::DependencyFlags::empty(),
                 &[],
                 &[],
-                &[depth],
+                &barriers,
             );
             api.cmd_begin_rendering(commands, &info);
             view_all(frame, self.extent);
         }
     }
 
-    /// Draw and show one frame. `copy` also reads the picture back.
+    /// Draw and show one frame. `copy` also reads the picture back. Without
+    /// `draw`, only the background is shown.
     fn show(
         &self,
         frame: Frame,
         sample: &mut dyn Sample,
+        smooth: Option<&Smooth>,
         slot: usize,
+        draw: bool,
         copy: bool,
     ) -> Result<Pending> {
         let acquired = frame.acquire(&self.chain, WAIT_NS)?;
@@ -255,8 +347,10 @@ impl Screen {
         // One pass over the frame's own image. The caller waited for `slot`.
         unsafe {
             sample.prepare(&mut frame, slot)?;
-            self.begin(&mut frame, index, sample.background());
-            sample.draw(&mut frame, slot)?;
+            self.begin(&mut frame, index, sample.background(), smooth);
+            if draw {
+                sample.draw(&mut frame, slot)?;
+            }
             let (api, commands) = frame.raw();
             api.cmd_end_rendering(commands);
             if copy {
@@ -318,6 +412,8 @@ fn play(
     };
     let created = platform.now();
     let mut sample = (entry.create)(context)?;
+    let smooth = Smooth::new(context, sample.samples())?;
+    let smooth = smooth.as_ref();
     let mut slots = Vec::with_capacity(SLOTS);
     for _ in 0..SLOTS {
         slots.push(Some(Slot::Rest(Frame::new(device, 1)?)));
@@ -334,9 +430,10 @@ fn play(
     input.update(&pad[..count]);
     // The picture is the last frame, drawn with a frame of its own.
     let normal = limit.map(|n| u64::from(n) - u64::from(screenshot));
-    let mut frames = 0;
+    // Only brief runs have steps without a frame.
+    let (mut steps, mut frames) = (0, 0);
     let mut end = End::Counted;
-    while normal.is_none_or(|n| frames < n) {
+    while normal.is_none_or(|n| steps < n) {
         let count = platform.pad(&mut pad).min(pad.len());
         input.update(&pad[..count]);
         if input.pressed != 0 {
@@ -367,7 +464,14 @@ fn play(
             Some(_) => sample.step(&Input::default(), STEP),
             None => sample.step(&input, passed),
         }
-        slots[slot] = Some(Slot::Busy(screen.show(frame, &mut *sample, slot, false)?));
+        let draw = !settings.brief || steps.is_multiple_of(BRIEF);
+        steps += 1;
+        if !draw && !sample.moves_on_gpu() {
+            slots[slot] = Some(Slot::Rest(frame));
+            continue;
+        }
+        let pending = screen.show(frame, &mut *sample, smooth, slot, draw, false)?;
+        slots[slot] = Some(Slot::Busy(pending));
         frames += 1;
         if now.saturating_sub(report) >= REPORT_NS {
             let fps = (frames - reported) as f64 * 1e9 / (now - report) as f64;
@@ -378,13 +482,14 @@ fn play(
     for slot in slots.into_iter().flatten() {
         slot.rest()?;
     }
-    if screenshot && normal == Some(frames) {
+    if screenshot && normal == Some(steps) {
         let vk::Extent2D { width, height } = screen.extent;
         let (width, height) = (width as usize, height as usize);
         let frame = Frame::new(device, width * height)?;
+        let slot = frames as usize % SLOTS;
         sample.step(&Input::default(), STEP);
         let frame = screen
-            .show(frame, &mut *sample, 0, true)?
+            .show(frame, &mut *sample, smooth, slot, true, true)?
             .wait(WAIT_NS)
             .map_err(Error::from)?;
         frames += 1;
@@ -427,7 +532,7 @@ pub unsafe fn run(
     if let Ok(name) = gpu.device_name_as_c_str() {
         platform.log(format_args!("GPU {}", name.to_string_lossy()));
     }
-    let screen = Screen::open(platform, &device, output)?;
+    let screen = Screen::open(platform, &device, output, settings.large)?;
     let context = Context {
         device: &device,
         platform,
