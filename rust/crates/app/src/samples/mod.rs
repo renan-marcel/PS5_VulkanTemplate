@@ -18,6 +18,7 @@ mod meshshader;
 mod multisampling;
 mod parallaxmapping;
 mod pbrtexture;
+mod planarreflections;
 mod rayquery;
 mod shadowmapping;
 mod starter;
@@ -91,6 +92,7 @@ pub const ALL: &[Entry] = &[
     texturemipmapgen::ENTRY,
     pbrtexture::ENTRY,
     parallaxmapping::ENTRY,
+    planarreflections::ENTRY,
     dynamicrendering::ENTRY,
     computeparticles::ENTRY,
     descriptorindexing::ENTRY,
@@ -127,6 +129,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "planarreflections" => planarreflections::VARIANTS,
         "parallaxmapping" => parallaxmapping::VARIANTS,
         _ => &[],
     }
