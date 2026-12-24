@@ -192,3 +192,60 @@ impl Default for CueEvent {
         Self::DEFAULT
     }
 }
+
+static NAMES: [&str; CUE_COUNT] = [
+    "focus",
+    "select",
+    "back",
+    "tab",
+    "open",
+    "modal_open",
+    "modal_close",
+    "toggle",
+    "slider",
+    "error",
+    "notify",
+    "launch",
+    "favorite_on",
+    "favorite_off",
+    "saved",
+    "welcome",
+    "resume",
+    "tick",
+    "type",
+    "place",
+    "mark",
+    "erase",
+    "rotate",
+    "slide",
+    "flip",
+    "pickup",
+    "drop",
+    "connect",
+    "reveal",
+    "cascade",
+    "merge",
+    "spawn",
+    "invalid",
+    "undo",
+    "redo",
+    "new_game",
+    "restart",
+    "solve",
+    "complete",
+    "new_record",
+    "explode",
+    "game_over",
+];
+
+pub fn cue_name(cue: Cue) -> &'static str {
+    NAMES[cue as usize]
+}
+
+pub fn sound_set_name(set: SoundSet) -> &'static str {
+    match set {
+        SoundSet::Paper => "paper",
+        SoundSet::Glass => "glass",
+        SoundSet::Count => "",
+    }
+}

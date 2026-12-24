@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Every sample, by name.
 use crate::{Context, Error, Extras, Result, Sample};
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, string::String, vec::Vec};
 
 mod bloom;
 mod computeparticles;
@@ -21,6 +21,7 @@ mod rayquery;
 mod shadowmapping;
 mod starter;
 mod texturemipmapgen;
+mod uikit;
 mod uioverlay;
 mod uiscreen;
 
@@ -67,6 +68,7 @@ pub const ALL: &[Entry] = &[
     uiscreen::ENTRY,
     uioverlay::ENTRY,
     imgui::ENTRY,
+    uikit::ENTRY,
 ];
 
 /// The samples that this GPU can run.
@@ -74,10 +76,40 @@ pub fn usable(extras: &Extras) -> Vec<&'static Entry> {
     ALL.iter().filter(|entry| (entry.needs)(extras)).collect()
 }
 
-/// Find the position of a sample in a list.
-pub fn find(list: &[&Entry], name: &str) -> Result<usize> {
-    list.iter()
-        .position(|entry| entry.name == name)
+/// A place in a list of samples, and what the sample shows there. Most samples
+/// have only one thing to show, with an empty name.
+pub type Choice = (usize, &'static str);
+
+/// What a sample can start with, by name.
+fn variants(entry: &Entry) -> &'static [&'static str] {
+    match entry.name {
+        "uikit" => uikit::VARIANTS,
+        _ => &[],
+    }
+}
+
+/// Everything that a list of samples can show.
+pub fn choices(list: &[&'static Entry]) -> impl Iterator<Item = Choice> {
+    list.iter().enumerate().flat_map(|(at, entry)| {
+        let own = variants(entry).iter().copied();
+        [""].into_iter()
+            .chain(own)
+            .map(move |variant| (at, variant))
+    })
+}
+
+/// The name in files and test runs: `sample`, or `sample.variant`.
+pub fn full_name(entry: &Entry, variant: &str) -> String {
+    match variant {
+        "" => entry.name.into(),
+        _ => format!("{}.{variant}", entry.name),
+    }
+}
+
+/// Find a sample in a list by its full name.
+pub fn find(list: &[&'static Entry], name: &str) -> Result<Choice> {
+    choices(list)
+        .find(|&(at, variant)| full_name(list[at], variant) == name)
         .ok_or_else(|| Error::Sample(name.into()))
 }
 
@@ -89,8 +121,17 @@ mod tests {
     fn other_samples_run_without_extras() {
         let plain = usable(&Extras::default());
         assert_eq!(plain.len(), ALL.len() - 3);
-        assert!(find(&plain, "starter").is_ok());
-        for name in ["descriptorindexing", "meshshader", "rayquery", "other"] {
+        assert_eq!(find(&plain, "starter"), Ok((0, "")));
+        let last = plain.len() - 1;
+        assert_eq!(find(&plain, "uikit.neon"), Ok((last, "neon")));
+        for name in [
+            "descriptorindexing",
+            "meshshader",
+            "rayquery",
+            "other",
+            "uikit.other",
+            "starter.",
+        ] {
             let missing = Error::Sample(name.into());
             assert_eq!(find(&plain, name), Err(missing));
         }

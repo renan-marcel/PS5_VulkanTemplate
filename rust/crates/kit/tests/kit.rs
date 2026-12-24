@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The parts that every design uses.
 use kit::{
+    app::{concept::Context, shell::Shell, tour::Tour},
+    audio::cues::Cue,
+    concepts::registry::DESIGN_COUNT,
     core::{
-        input::{Action, Direction, InputTracker, PadSample},
+        input::{Action, Direction, InputFrame, InputTracker, PadSample, action_bit},
         settings::Settings,
     },
     gfx::{
         draw_list::{Color, DrawList, Rect, fit_viewport},
         font::{Align, Font},
+        layer::Layer,
     },
     ui::theme::themes,
 };
@@ -142,4 +146,57 @@ fn themes_have_different_names() {
     names.dedup();
     assert_eq!(names.len(), themes().len());
     assert!(names.contains(&"tiles"));
+}
+
+/// Every design, one after the other, with the buttons of the shell.
+#[test]
+fn the_shell_switches_designs() {
+    let context = Context::default();
+    let mut shell = Shell::new(&context, 1, "test");
+    let press = |action| InputFrame {
+        pressed: action_bit(action),
+        held: action_bit(action),
+        connected: true,
+        ..InputFrame::default()
+    };
+    let still = InputFrame::default();
+    let has_glass = |shell: &Shell| shell.layers().iter().any(|l| matches!(l, Layer::Glass));
+    for index in 0..DESIGN_COUNT {
+        assert_eq!(shell.current(), index);
+        shell.update(&press(Action::Touch), 0.05);
+        assert_eq!(shell.feedback().cues.last().unwrap().cue, Cue::ModalOpen);
+        shell.update(&still, 0.05);
+        shell.compose();
+        assert!(has_glass(&shell), "{index}");
+        shell.update(&press(Action::Back), 0.05);
+        // Until the panel is gone and the last switch is over.
+        for _ in 0..40 {
+            shell.update(&still, 0.05);
+        }
+        shell.compose();
+        // The design that leaves is drawn below the new one.
+        let before = shell.layers().len();
+        shell.update(&press(Action::PageNext), 0.05);
+        shell.compose();
+        assert!(shell.layers().len() > before, "{index}");
+    }
+    assert_eq!(shell.current(), 0);
+    shell.update(&press(Action::PagePrev), 0.05);
+    assert_eq!(shell.current(), DESIGN_COUNT - 1);
+}
+
+#[test]
+fn tours_start_on_their_design() {
+    let mut shell = Shell::new(&Context::default(), 1, "test");
+    assert!(Tour::new(&shell, "other").is_none());
+    let names: Vec<_> = shell.designs().iter().map(|d| d.info().id).collect();
+    for (index, name) in names.into_iter().enumerate() {
+        let mut tour = Tour::new(&shell, name).unwrap();
+        for _ in 0..600 {
+            let input = tour.step(&mut shell, 1.0 / 60.0);
+            shell.update(&input, 1.0 / 60.0);
+        }
+        shell.compose();
+        assert_eq!(shell.current(), index, "{name}");
+    }
 }

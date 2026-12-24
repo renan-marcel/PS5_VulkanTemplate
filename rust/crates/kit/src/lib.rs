@@ -25,3 +25,23 @@ pub mod demo;
 pub mod gfx;
 pub mod math;
 pub mod ui;
+
+/// Sorts by a function that tells whether one thing goes before another, and
+/// leaves equal things in their order.
+/// The same with a function that takes values.
+pub(crate) fn order_values<T: Copy>(items: &mut [T], before: impl Fn(T, T) -> bool) {
+    order(items, |a, b| before(*a, *b));
+}
+
+pub(crate) fn order<T>(items: &mut [T], before: impl Fn(&T, &T) -> bool) {
+    use ::core::cmp::Ordering::{Equal, Greater, Less};
+    items.sort_by(|a, b| {
+        if before(a, b) {
+            Less
+        } else if before(b, a) {
+            Greater
+        } else {
+            Equal
+        }
+    });
+}

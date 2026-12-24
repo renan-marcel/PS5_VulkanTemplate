@@ -173,15 +173,19 @@ fn reference_runs_save_every_sample() {
     );
     clean("reference");
     let files = desk.files.borrow();
-    assert_eq!(files.len(), samples::ALL.len());
-    for (entry, (path, _)) in samples::ALL.iter().zip(files.iter()) {
-        assert_eq!(*path, format!("screenshots/{}.ppm", entry.name));
+    let all: Vec<_> = samples::ALL.iter().collect();
+    let choices: Vec<_> = samples::choices(&all).collect();
+    assert_eq!(files.len(), choices.len());
+    for ((at, variant), (path, _)) in choices.into_iter().zip(files.iter()) {
+        let entry = all[at];
+        let name = samples::full_name(entry, variant);
+        assert_eq!(*path, format!("screenshots/{name}.ppm"));
         // One frame of ten, and the picture. Particles need all of them.
         let frames = match entry.name {
             "computeparticles" => entry.frames,
             _ => (entry.frames - 1).div_ceil(10) + 1,
         };
-        let end = format!("sample {}: ok, {frames} frames", entry.name);
+        let end = format!("sample {name}: ok, {frames} frames");
         assert!(desk.lines.borrow().iter().any(|l| l.starts_with(&end)));
     }
 }

@@ -13,6 +13,7 @@ use kit::gfx::{
         VIRTUAL_WIDTH, fit_viewport, is_font_handle,
     },
     font::Font,
+    layer::Layer,
 };
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Device, Image, Pipeline, PipelineLayout,
@@ -26,6 +27,8 @@ const GLASS_EXTENT: vk::Extent2D = vk::Extent2D {
     width: 480,
     height: 270,
 };
+/// Draws that blur a copy.
+const BLURS: usize = 4;
 /// Blurred copies of one frame.
 const MOST_GLASS: usize = 4;
 /// Format of the pictures that are drawn here.
@@ -39,17 +42,9 @@ const SCREEN: [f32; 2] = [VIRTUAL_WIDTH, VIRTUAL_HEIGHT];
 unsafe impl Plain for Instance {}
 unsafe impl Plain for MeshVertex {}
 
-/// Something to draw over what came before.
-pub enum Layer<'a> {
-    Backdrop(&'a BackdropSpec),
-    List(&'a DrawList),
-    /// Blur a copy of all of that.
-    Glass,
-}
-
 /// A layer whose data is in the buffers.
 enum Step {
-    Backdrop(BackdropSpec),
+    Backdrop(BackdropSpec, f32),
     List {
         runs: Vec<Run>,
         /// Where its instances and its corners start.
@@ -70,8 +65,9 @@ impl Sheet {
     fn note(&mut self, layers: &[Layer<'_>]) -> Vec<Step> {
         let mut glass = 0;
         let steps = layers.iter().filter_map(|layer| match layer {
-            Layer::Backdrop(spec) => {
-                (spec.mode != BackdropMode::None).then_some(Step::Backdrop(**spec))
+            Layer::Backdrop(spec, opacity) => {
+                let shown = spec.mode != BackdropMode::None && *opacity > 0.0;
+                shown.then_some(Step::Backdrop(**spec, *opacity))
             }
             Layer::List(list) => {
                 let list = list.recording();
@@ -196,7 +192,7 @@ pub struct Paint {
 }
 
 /// Turn a backdrop into the shader's values.
-fn backdrop_words(spec: &BackdropSpec, extent: vk::Extent2D, flip: f32) -> [u32; 26] {
+fn backdrop_words(spec: &BackdropSpec, opacity: f32, extent: vk::Extent2D, flip: f32) -> [u32; 26] {
     let mut words = [0; 26];
     let size = [extent.width as f32, extent.height as f32];
     let colors = spec.colors.iter().flat_map(|c| [c.r, c.g, c.b, c.a]);
@@ -204,7 +200,7 @@ fn backdrop_words(spec: &BackdropSpec, extent: vk::Extent2D, flip: f32) -> [u32;
     let values = (size.into_iter().chain([spec.time, 0.0]))
         .chain(colors)
         .chain(spec.params)
-        .chain([1.0, flip]);
+        .chain([opacity, flip]);
     for (word, value) in words.iter_mut().zip(values) {
         *word = value.to_bits();
     }
@@ -384,7 +380,7 @@ impl Paint {
             fresh.push(Fresh {
                 target,
                 steps: sheet.note(&[
-                    Layer::Backdrop(&drawing.backdrop),
+                    Layer::Backdrop(&drawing.backdrop, 1.0),
                     Layer::List(&drawing.list),
                 ]),
                 canvas: size.map(|v| v as f32),
@@ -473,7 +469,16 @@ impl Paint {
                 }
                 self.copy(frame, &self.steps[..at], &self.slots[slot], index);
             }
-            self.counts = [self.steps.len(), sheet.instances.len()];
+            // A blurred copy draws what comes before it once more.
+            let (mut shown, mut copied) = (0, 0);
+            for step in &self.steps {
+                match step {
+                    Step::Backdrop(..) => shown += 1,
+                    Step::List { runs, .. } => shown += runs.len(),
+                    Step::Glass(_) => copied += shown + BLURS,
+                }
+            }
+            self.counts = [shown + copied, sheet.instances.len()];
         }
         Ok(())
     }
@@ -536,13 +541,14 @@ impl Paint {
         unsafe {
             draw::view_all(frame, place.extent);
             match step {
-                Step::Backdrop(spec) => {
+                Step::Backdrop(spec, opacity) => {
                     // Those from here on go over the finished picture.
-                    let pipeline = match spec.mode as u32 >= BackdropMode::Scanlines as u32 {
+                    let over = spec.mode as u32 >= BackdropMode::Scanlines as u32;
+                    let pipeline = match over || *opacity < 1.0 {
                         true => &place.looks.veil,
                         false => &place.looks.backdrop,
                     };
-                    let words = backdrop_words(spec, place.extent, place.flip);
+                    let words = backdrop_words(spec, *opacity, place.extent, place.flip);
                     frame.bind_pipeline(pipeline, &[]);
                     draw::push(frame, &self.backdrop_layout, FRAGMENT, &words);
                     draw::cover(frame);

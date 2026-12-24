@@ -74,6 +74,8 @@ pub struct Context<'a> {
     pub choices: &'a [&'static samples::Entry],
     /// Place of the last one that ran.
     pub last: Cell<usize>,
+    /// What the sample shows, if it has a choice.
+    pub variant: Cell<&'static str>,
 }
 
 impl Context<'_> {
@@ -499,7 +501,8 @@ fn play(
     settings: &Settings,
 ) -> Result<End> {
     let (device, platform) = (context.device, context.platform);
-    platform.log(format_args!("sample {}: {}", entry.name, entry.controls));
+    let name = samples::full_name(entry, context.variant.get());
+    platform.log(format_args!("sample {name}: {}", entry.controls));
     let (limit, screenshot) = match settings.reference {
         true => (Some(entry.frames), true),
         false => (settings.frames, settings.screenshot),
@@ -600,7 +603,7 @@ fn play(
             .wait(WAIT_NS)
             .map_err(Error::from)?;
         frames += 1;
-        let path = format!("screenshots/{}.ppm", entry.name);
+        let path = format!("screenshots/{name}.ppm");
         if !platform.write(&path, &picture::ppm(frame.readback(), width, height)) {
             return Err(Error::File(path));
         }
@@ -610,8 +613,7 @@ fn play(
     device.wait_idle()?;
     drop(sample);
     platform.log(format_args!(
-        "sample {}: ok, {frames} frames in {seconds:.1} s, {:.1} fps",
-        entry.name,
+        "sample {name}: ok, {frames} frames in {seconds:.1} s, {:.1} fps",
         frames as f64 / seconds.max(1e-9)
     ));
     Ok(end)
@@ -633,11 +635,13 @@ pub unsafe fn run(
     let (device, features, extras) = open_device(&instance)?;
     let list = samples::usable(&extras);
     // Nothing is the menu.
-    let mut at = match settings.sample.as_deref() {
-        _ if all => Some(0),
-        Some(name) if name != samples::menu::ENTRY.name => Some(samples::find(&list, name)?),
-        _ => None,
+    let plan: Vec<_> = match settings.sample.as_deref() {
+        _ if all => samples::choices(&list).collect(),
+        Some(name) if name != samples::menu::ENTRY.name => [samples::find(&list, name)?].into(),
+        _ => Vec::new(),
     };
+    let mut plan = plan.into_iter();
+    let mut now = plan.next();
     let gpu = device.properties();
     if let Ok(name) = gpu.device_name_as_c_str() {
         platform.log(format_args!("GPU {}", name.to_string_lossy()));
@@ -653,17 +657,24 @@ pub unsafe fn run(
         reference: settings.reference,
         choices: &list,
         last: Cell::new(0),
+        variant: Cell::new(""),
     };
     platform.log(format_args!(
         "L1 and R1 change the sample, Options opens the menu and leaves it"
     ));
     loop {
-        let entry = at.map_or(&samples::menu::ENTRY, |at| list[at]);
-        context.last.set(at.unwrap_or(context.last.get()));
-        at = match (play(&context, &screen, entry, settings)?, at) {
-            (End::Open(next), _) => Some(next),
-            (End::Move(places), Some(at)) => Some((at + places) % list.len()),
-            (End::Counted, Some(at)) if all && at + 1 < list.len() => Some(at + 1),
+        let (entry, variant) = now.map_or((&samples::menu::ENTRY, ""), |(at, v)| (list[at], v));
+        context
+            .last
+            .set(now.map_or(context.last.get(), |(at, _)| at));
+        context.variant.set(variant);
+        now = match (play(&context, &screen, entry, settings)?, now) {
+            (End::Open(next), _) => Some((next, "")),
+            (End::Move(places), Some((at, _))) => Some(((at + places) % list.len(), "")),
+            (End::Counted, _) => match plan.next() {
+                None => break,
+                next => next,
+            },
             (End::Leave, Some(_)) if !settings.counted() => None,
             _ => break,
         };
