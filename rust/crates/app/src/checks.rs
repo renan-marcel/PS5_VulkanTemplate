@@ -615,10 +615,7 @@ fn cloth(context: &Context<'_>) -> Result<()> {
         let mut longest = 0.0_f32;
         let mut wrong = 0;
         for (at, words) in runs[0].iter().enumerate() {
-            let places: Vec<_> = words
-                .chunks_exact(4)
-                .map(place)
-                .collect();
+            let places: Vec<_> = words.chunks_exact(4).map(place).collect();
             let ball = forces((at + 1) as f32 * 3.0 * STEP);
             for (i, place) in places.iter().enumerate() {
                 let first = (i as u32).is_multiple_of(side);
