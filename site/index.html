@@ -1,0 +1,188 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Vulkan no PS5, em Rust e em C++</title>
+<meta name="description" content="Amostras Vulkan para PS5 em duas versões, Rust e C++. Compare as imagens feitas no console e baixe os títulos.">
+<meta property="og:title" content="Vulkan no PS5, em Rust e em C++">
+<meta property="og:image" content="https://renan-marcel.github.io/PS5_VulkanTemplate/img/rust/indirectdraw.webp">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c1f13);--ink:light-dark(#11301c,#eef6e9);--soft:light-dark(#47604f,#b3c8b6);--field:light-dark(#ffe45c,#ffe45c);--deep:light-dark(#143d23,#07150c);--accent:light-dark(#c4242b,#ff8a80);--line:light-dark(#d5dfd3,#2b4a35)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 system-ui,"Segoe UI",sans-serif;overflow-x:clip}
+nav,.band{padding-inline:max(5vw,16px)}
+nav{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:center;background:#ffe45c;color:#11301c}
+nav a{color:inherit;text-decoration:none;padding:12px 0}
+nav b{margin-right:auto;padding:12px 0}
+nav a:hover{text-decoration:underline}
+.band{padding-block:clamp(32px,5vw,64px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.top{background:#ffe45c;color:#11301c;padding-block:clamp(16px,3vw,36px) 28px}
+h1,h2,h3{line-height:1.08;letter-spacing:-.025em;margin:0 0 14px;text-wrap:balance}
+h1{font-size:clamp(34px,5vw,56px);font-weight:750;max-width:18ch}
+.top h1,.top p{max-width:1240px}
+h2{font-size:clamp(27px,3.4vw,38px)}
+h3{font-size:22px}
+p{max-width:66ch;margin:0 0 16px}
+.top p{margin-bottom:0}
+a{color:var(--accent);text-underline-offset:4px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.stage{background:var(--deep);color:#eef6e9;padding-block:0 28px}
+.compare{position:relative;aspect-ratio:16/9;max-width:1240px;margin-inline:auto;background:#000;overflow:hidden;--at:50%}
+.compare img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cpp{clip-path:inset(0 0 0 var(--at))}
+.compare i{position:absolute;inset:0 auto 0 var(--at);width:3px;margin-left:-1px;background:#ffe45c;pointer-events:none}
+.compare i::after{content:"";position:absolute;top:50%;left:50%;width:34px;height:34px;margin:-17px;border-radius:50%;background:#ffe45c;border:3px solid #11301c}
+.compare span{position:absolute;bottom:12px;padding:3px 11px;border-radius:5px;background:#07150ce0;font-weight:650;pointer-events:none}
+.compare input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize;touch-action:pan-y}
+.compare:has(input:focus-visible){outline:3px solid #ffe45c;outline-offset:3px}
+.about{padding-top:18px;min-height:98px}
+.about h2{font-size:24px;margin-bottom:4px}
+.about p{margin:0;color:#c4d8c5}
+.picks{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;padding-top:14px}
+.picks button{padding:0;border:3px solid transparent;border-radius:6px;background:none;cursor:pointer;aspect-ratio:16/9;overflow:hidden}
+.picks button[aria-pressed=true]{border-color:#ffe45c}
+.picks img{width:100%;height:100%;object-fit:cover;display:block}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.title{padding:24px;border:1px solid var(--line);border-radius:10px;display:flex;flex-direction:column}
+.title p{flex:1}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 18px;margin:0 0 20px}
+dt{color:var(--soft)}dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.get{display:inline-block;align-self:start;padding:12px 20px;border-radius:7px;background:#c4242b;color:#fff;font-weight:650;text-decoration:none}
+.get:hover{background:#9f1a21}
+.note{color:var(--soft);font-size:15px;margin-top:18px}
+.screens{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(270px,100%),1fr));gap:18px;padding:0;margin:24px auto 0;list-style:none}
+.screens img{width:100%;height:auto;aspect-ratio:16/9;display:block;border-radius:6px;background:#07150c}
+.screens li{font-size:15px;line-height:1.4}
+.screens b{display:block;margin-top:8px}
+.tint{background:light-dark(#eef4ea,#122b1b)}
+ol{padding-left:22px;max-width:70ch}li+li{margin-top:8px}.screens li+li{margin-top:0}
+code{font:15px ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+pre{overflow-x:auto;padding:16px;border-radius:8px;background:#07150c;color:#eef6e9}
+footer{border-top:1px solid var(--line);color:var(--soft);font-size:15px}
+@media(max-width:760px){.two{grid-template-columns:minmax(0,1fr)}.picks{grid-template-columns:repeat(4,minmax(0,1fr))}.stage{padding-inline:0}.stage>:not(.compare){padding-inline:16px}}
+</style>
+</head>
+<body>
+<nav aria-label="Principal"><b>PS5 Vulkan Template</b><a href="#baixar">Baixar</a><a href="#telas">Interfaces</a><a href="#compilar">Compilar</a><a href="https://github.com/renan-marcel/PS5_VulkanTemplate">GitHub</a></nav>
+<main>
+<header class="band top">
+<h1>O mesmo Vulkan no PS5, em Rust e em C++</h1>
+<p>Estas imagens saíram do console, uma de cada versão, no mesmo quadro da cena. Arraste para comparar: a diferença visível é a janela de ajustes, que só o C++ mostra.</p>
+</header>
+<section class="band stage" aria-label="Comparação das duas versões">
+<div class="compare">
+<img id="rust" src="img/rust/indirectdraw.webp" alt="Cena desenhada pela versão em Rust" width="1440" height="810">
+<img id="cpp" src="img/cpp/indirectdraw.webp" alt="A mesma cena desenhada pela versão em C++" width="1440" height="810">
+<i></i><span style="left:12px">Rust</span><span style="right:12px">C++</span>
+<input id="slide" type="range" min="0" max="100" value="50" aria-label="Quanto da imagem em Rust aparece">
+</div>
+<div class="about" aria-live="polite"><h2 id="name">Desenho indireto</h2><p id="text">A GPU lê de um buffer o que desenhar: 12.288 plantas.</p></div>
+<div class="picks" id="picks"></div>
+</section>
+<section class="band" id="baixar">
+<h2 id="version">Baixar os títulos</h2>
+<p>São dois títulos separados, que podem ficar juntos no console. É preciso um PS5 que rode homebrew. Os testes foram feitos no firmware 13.60, em 3840x2160.</p>
+<div class="two">
+<div class="title"><h3>Vulkan Rust Samples</h3>
+<p>20 amostras e 21 telas de interface, com som, vibração e barra de luz.</p>
+<dl><dt>Título</dt><dd>PPSA99230</dd><dt>Execuções no PS5</dt><dd>41 de 41 sem erro</dd><dt>Maior diferença média</dt><dd>0,28 em 255</dd></dl>
+<a class="get" data-kind="rust" href="https://github.com/renan-marcel/PS5_VulkanTemplate/releases/latest">Baixar em Rust</a></div>
+<div class="title"><h3>Vulkan Template</h3>
+<p>O demo original em C++, com 19 amostras, janelas de ajustes e 30 temas.</p>
+<dl><dt>Título</dt><dd>PPSA99130</dd><dt>Execuções no PS5</dt><dd>39 de 39 sem erro</dd><dt>Maior diferença média</dt><dd>0,41 em 255</dd></dl>
+<a class="get" data-kind="cpp" href="https://github.com/renan-marcel/PS5_VulkanTemplate/releases/latest">Baixar em C++</a></div>
+</div>
+<p class="note">Os números são da versão 1.0.0. A diferença é a de cada imagem para a referência gerada no PC. No C++, som e controle não foram conferidos nesse teste. <a href="https://github.com/renan-marcel/PS5_VulkanTemplate/releases">Notas e somas de verificação</a></p>
+<h3 style="margin-top:36px">Instalar</h3>
+<ol><li>Baixe o <code>.zip</code> e extraia.</li><li>Copie a pasta <code>PPSA…</code> para <code>/data/homebrew</code> no console, por FTP em modo binário.</li><li>Abra o título. Se ele não aparecer, registre a pasta com o carregador de homebrew do seu console.</li></ol>
+</section>
+<section class="band tint" id="telas">
+<h2>21 interfaces completas, traduzidas para Rust</h2>
+<p>Vêm do kit <a href="https://github.com/mihawk-99/PS5_VKHomebrewUI">PS5_VKHomebrewUI</a>, criado por BlackBearReloaded. As imagens são da versão em Rust, no PS5. O C++ tem as mesmas telas.</p>
+<ul class="screens" id="screens"></ul>
+</section>
+<section class="band" id="compilar">
+<h2>Compilar as duas versões</h2>
+<p>Um comando baixa as revisões certas do SDK e do driver RADV, compila tudo e monta os dois <code>.zip</code>. É o mesmo que o GitHub executa a cada versão.</p>
+<pre><code>git clone https://github.com/renan-marcel/PS5_VulkanTemplate
+cd PS5_VulkanTemplate
+bash rust/tools/build-title.sh trabalho saida</code></pre>
+<p>Ele roda no Debian 13. Os pacotes necessários estão no <a href="https://github.com/renan-marcel/PS5_VulkanTemplate/blob/main/rust/README.md#gerar-os-títulos">guia em Rust</a>. Para criar o seu próprio título em C++, veja o <a href="https://github.com/renan-marcel/PS5_VulkanTemplate/blob/main/ps5/README.md">guia do port</a>, em inglês.</p>
+</section>
+</main>
+<footer class="band"><div>Baseado nos <a href="https://github.com/SaschaWillems/Vulkan">exemplos Vulkan de Sascha Willems</a> e no <a href="https://github.com/mihawk-99/PS5_VulkanTemplate">PS5_VulkanTemplate de Mihawk</a>. Os títulos são GPL-3.0-or-later. Autores e licenças dos modelos e texturas: <a href="https://github.com/renan-marcel/PS5_VulkanTemplate/blob/main/ps5/ASSETS.md">ASSETS.md</a>. Projeto independente, sem ligação com a Sony Interactive Entertainment.</div></footer>
+<script>
+{
+const $ = id => document.getElementById(id);
+const samples = [
+  ['indirectdraw', 'Desenho indireto', 'A GPU lê de um buffer o que desenhar: 12.288 plantas.'],
+  ['instancing', 'Instâncias', '8.192 pedras em um único desenho, cada uma com seus dados.'],
+  ['pbrtexture', 'Materiais físicos', 'Metal e rugosidade iluminados por um céu real, em HDR.'],
+  ['bloom', 'Brilho', 'As partes claras são borradas em duas passagens e somadas à cena.'],
+  ['deferred', 'Luz adiada', 'Posições, normais e cores primeiro; as luzes depois, em uma passagem.'],
+  ['rayquery', 'Ray query', 'Sombras traçadas por raios dentro do fragment shader.'],
+  ['shadowmapping', 'Mapa de sombras', 'A profundidade vista pela luz decide o que fica na sombra.'],
+  ['gltfloading', 'Modelo glTF', 'Malhas, materiais e texturas de um arquivo glTF.'],
+  ['computeparticles', 'Partículas', 'Um compute shader move as partículas, desenhadas como pontos.'],
+  ['multisampling', 'Multisampling', 'Bordas suaves com várias amostras por pixel.'],
+  ['texturemipmapgen', 'Mipmaps', 'Versões menores da textura, feitas na hora pela GPU.'],
+  ['meshshader', 'Mesh shader', 'Geometria criada no shader, sem buffer de vértices.'],
+  ['descriptorindexing', 'Texturas sem amarração', 'Um só conjunto de texturas, escolhidas pelo índice no shader.'],
+  ['dynamicrendering', 'Renderização dinâmica', 'Desenho sem objetos de render pass nem framebuffer.'],
+  ['imgui', 'Janelas', 'Dear ImGui sobre uma cena 3D. Em Rust, é uma versão menor, escrita do zero.'],
+  ['starter', 'Ponto de partida', 'Um modelo com textura e luz, para começar o seu título.'],
+];
+const picks = $('picks');
+for (const [id, name, text] of samples) {
+  const button = document.createElement('button'), image = new Image();
+  button.type = 'button';
+  button.setAttribute('aria-pressed', id === 'indirectdraw');
+  image.loading = 'lazy'; image.alt = name; image.src = `img/rust/${id}.webp`;
+  button.append(image);
+  button.onclick = () => {
+    for (const other of picks.children) other.setAttribute('aria-pressed', other === button);
+    $('rust').src = `img/rust/${id}.webp`; $('cpp').src = `img/cpp/${id}.webp`;
+    $('name').textContent = name; $('text').textContent = text;
+  };
+  picks.append(button);
+}
+$('slide').oninput = e => e.target.parentNode.style.setProperty('--at', e.target.value + '%');
+
+const screens = [
+  ['aurora', 'Aurora', 'Tela inicial de um console'], ['boot', 'Boot', 'Abertura de um jogo'],
+  ['carousel', 'Carousel', 'Coleção em capas que giram'], ['components', 'Components', 'Biblioteca de componentes'],
+  ['constellation', 'Constellation', 'Árvore de habilidades'], ['dashboard', 'Dashboard', 'Painel com gráficos'],
+  ['editorial', 'Editorial', 'Página de revista'], ['files', 'Files', 'Gerenciador de arquivos'],
+  ['hud', 'HUD', 'Informações durante o jogo'], ['inventory', 'Inventory', 'Inventário de itens'],
+  ['keyboard', 'Keyboard', 'Teclado e cadastro'], ['neon', 'Neon', 'Menu de jogo de corrida'],
+  ['paper', 'Paper', 'Biblioteca em cartões'], ['player', 'Player', 'Tocador de música'],
+  ['radial', 'Radial', 'Menu em círculo'], ['settings', 'Settings', 'Configurações'],
+  ['store', 'Store', 'Página de loja'], ['terminal', 'Terminal', 'Terminal de fósforo verde'],
+  ['themes', 'Themes', 'Trinta temas'], ['toolbox', 'Toolbox', 'Formas, sons e ícones'],
+  ['trophies', 'Trophies', 'Sala de troféus'],
+];
+for (const [id, name, text] of screens) {
+  const item = document.createElement('li'), image = new Image(960, 540), title = document.createElement('b');
+  image.loading = 'lazy'; image.alt = `${name}: ${text}`; image.src = `img/rust/ui-${id}.webp`;
+  title.textContent = name;
+  item.append(image, title, text);
+  $('screens').append(item);
+}
+
+// Written by the workflow. Without it the buttons still open the latest release.
+fetch('release.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(release => {
+  $('version').textContent = `Baixar a versão ${release.tag.replace('rust-v', '')}`;
+  for (const link of document.querySelectorAll('.get')) {
+    const file = release.files.find(f => f.name.includes(`-${link.dataset.kind}-v`));
+    if (!file) continue;
+    link.href = file.url;
+    link.textContent += ` (${Math.round(file.size / 1e6)} MB)`;
+  }
+}).catch(e => console.warn('release.json', e));
+}
+</script>
+</body>
+</html>
