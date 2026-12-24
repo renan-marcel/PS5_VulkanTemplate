@@ -576,10 +576,14 @@ fn cloth(context: &Context<'_>) -> Result<()> {
             },
         )?;
         // Steps that one submission has must not matter, nor what was before.
-        let mut runs: [Vec<Vec<u32>>; 2] = Default::default();
+        let mut runs: [Vec<Vec<u32>>; 3] = Default::default();
         let mut touched = 0;
-        for (run, each) in runs.iter_mut().zip([1, 3]) {
-            let steps: Vec<_> = (1..=STEPS).map(|at| forces(at as f32 * STEP)).collect();
+        // The last one has a little more wind, by about ten rounding errors.
+        for (run, (each, more)) in runs.iter_mut().zip([(1, 0.0), (3, 0.0), (1, 1e-6)]) {
+            let mut steps: Vec<_> = (1..=STEPS).map(|at| forces(at as f32 * STEP)).collect();
+            for force in &mut steps {
+                force.wind *= 1.0 + more;
+            }
             for (at, steps) in steps.chunks(each).enumerate() {
                 // The run ends before the next one starts.
                 unsafe {
@@ -601,13 +605,19 @@ fn cloth(context: &Context<'_>) -> Result<()> {
                 }
             }
         }
+        // Rounding errors must not decide what the picture shows after 60 steps.
+        let place = |words: &[u32]| Vec3::from([words[0], words[1], words[2]].map(f32::from_bits));
+        let pairs = runs[0][19].chunks_exact(4).zip(runs[2][19].chunks_exact(4));
+        let mut drift: Vec<f32> = pairs.map(|(a, b)| place(a).distance(place(b))).collect();
+        drift.sort_by(f32::total_cmp);
+        let drift = drift[drift.len() * 95 / 100];
         let tied = at_rest(side);
         let mut longest = 0.0_f32;
         let mut wrong = 0;
         for (at, words) in runs[0].iter().enumerate() {
             let places: Vec<_> = words
                 .chunks_exact(4)
-                .map(|w| Vec3::from([w[0], w[1], w[2]].map(f32::from_bits)))
+                .map(place)
                 .collect();
             let ball = forces((at + 1) as f32 * 3.0 * STEP);
             for (i, place) in places.iter().enumerate() {
@@ -621,9 +631,10 @@ fn cloth(context: &Context<'_>) -> Result<()> {
         let same = runs[0] == runs[1];
         context.platform.log(format_args!(
             "cloth {side}x{side}: threads up to {longest:.3} times as long, {touched} points \
-             touched the ball"
+             touched the ball, an error grows to {:.3} mm",
+            drift * 1000.0
         ));
-        if wrong > 0 || !same || touched == 0 || longest > 1.5 {
+        if wrong > 0 || !same || touched == 0 || longest > 1.25 || drift > 3e-3 {
             context.platform.log(format_args!(
                 "cloth {side}x{side}: {wrong} points wrong, the same again: {same}"
             ));
