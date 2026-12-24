@@ -36,7 +36,7 @@ case $part in
         export VK_LOADER_DEBUG=layer
         grep -ho 'name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2 | while read -r sample; do
             log=$out/$sample.log
-            "$bin" "$sample" "${FRAMES:-300}" "$out" >"$log" 2>&1 || { cat "$log"; exit 1; }
+            "$bin" "$sample" "${FRAMES:-359}" "$out" >"$log" 2>&1 || { cat "$log"; exit 1; }
             grep -E '^(sample|GPU|screen)' "$log"
             # A missing layer would be as silent as a correct program.
             grep -q 'Insert instance layer "VK_LAYER_KHRONOS_validation"' "$log" ||

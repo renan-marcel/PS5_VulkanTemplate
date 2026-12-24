@@ -9,7 +9,10 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod camera;
+mod gpu;
 pub mod input;
+mod model;
 mod picture;
 mod run;
 pub mod samples;

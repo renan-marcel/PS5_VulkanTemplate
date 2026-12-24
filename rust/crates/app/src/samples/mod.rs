@@ -4,6 +4,7 @@ use crate::{Context, Error, Result, Sample};
 use alloc::boxed::Box;
 
 mod foundation;
+mod starter;
 
 /// A sample that can be created.
 pub struct Entry {
@@ -16,7 +17,7 @@ pub struct Entry {
 }
 
 /// The first one runs by default.
-pub const ALL: &[Entry] = &[foundation::ENTRY];
+pub const ALL: &[Entry] = &[starter::ENTRY, foundation::ENTRY];
 
 /// Find a sample.
 pub fn find(name: Option<&str>) -> Result<&'static Entry> {

@@ -19,6 +19,17 @@ pub struct Desk {
     leave: Option<u32>,
     asked: Cell<u32>,
     full: bool,
+    model: Option<String>,
+}
+
+impl Desk {
+    /// Serve this text as every glTF file.
+    pub fn with(model: &str) -> Self {
+        Self {
+            model: Some(model.into()),
+            ..Self::default()
+        }
+    }
 }
 
 impl Platform for Desk {
@@ -31,9 +42,18 @@ impl Platform for Desk {
         self.time.get()
     }
 
+    /// Every model is the small one of the fixtures.
     fn read(&self, path: &str) -> Option<Vec<u8>> {
-        // The tests run in the crate's folder.
-        std::fs::read(format!("../../{path}")).ok()
+        let file = match path.rsplit_once('.')?.1 {
+            "gltf" => match &self.model {
+                Some(text) => text.as_bytes(),
+                None => include_bytes!("../fixtures/small.gltf"),
+            },
+            "bin" => include_bytes!("../fixtures/small.bin"),
+            "png" => include_bytes!("../fixtures/small.png"),
+            _ => return None,
+        };
+        Some(file.into())
     }
 
     fn write(&self, path: &str, bytes: &[u8]) -> bool {

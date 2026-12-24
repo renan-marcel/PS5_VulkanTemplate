@@ -12,3 +12,6 @@ samples in the rest of this repository stay under the MIT License.
 | RADV and the Mesa runtime | MIT, and the licenses listed by Mesa | https://github.com/mihawk-99/PS5_Mesa |
 | PS5 Payload SDK and its platform layer | GPL-3.0-or-later, and the licenses listed there | https://github.com/renan-marcel/PS5_PayloadSDK |
 | `ash` | MIT or Apache-2.0 | https://github.com/ash-rs/ash |
+| `glam`, `serde`, `serde_json` | MIT or Apache-2.0 | https://crates.io |
+| `zune-png` and its parts | MIT, Apache-2.0 or Zlib | https://github.com/etemesi254/zune-image |
+| Lantern model | CC0-1.0, Microsoft (sbtron) | https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/Lantern |

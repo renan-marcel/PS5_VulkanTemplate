@@ -69,5 +69,8 @@ cp "$rust/sce_sys/param.json" "$rust/../ps5/sce_sys/icon0.png" "$folder/sce_sys/
 cp "$vulkan/runtime/libc.prx" "$folder/sce_module/"
 cp "$vulkan/LICENSE" "$folder/LICENSE.txt"
 cp "$rust/NOTICE.md" "$folder/"
+[[ -f $rust/assets/lantern/Lantern.gltf ]] || { echo "run tools/assets.py first" >&2; exit 2; }
+mkdir -p "$folder/assets"
+cp -r "$rust/assets/." "$folder/assets/"
 (cd "$folder" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >"$out/SHA256SUMS")
 echo "$title: $folder, eboot.bin $(stat -c %s "$folder/eboot.bin") bytes"
