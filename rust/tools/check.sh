@@ -24,7 +24,8 @@ case $part in
         cargo clippy -p "$title" --target "$target" --locked -- -D warnings
         ;;
     test)
-        cargo test --workspace --exclude "$title" --locked
+        # The PC program has no tests, and needs the Vulkan loader to link.
+        cargo test --workspace --exclude "$title" --exclude host --locked
         ;;
     host)
         : "${out:?output folder}"
