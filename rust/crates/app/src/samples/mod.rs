@@ -31,6 +31,7 @@ mod texturemipmapgen;
 mod uikit;
 mod uioverlay;
 mod uiscreen;
+mod water;
 
 /// A page of the menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +100,7 @@ pub const ALL: &[Entry] = &[
     pbrtexture::ENTRY,
     parallaxmapping::ENTRY,
     planarreflections::ENTRY,
+    water::ENTRY,
     gltfskinning::ENTRY,
     ssao::ENTRY,
     shadowmappingcascade::ENTRY,
@@ -139,6 +141,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "water" => water::VARIANTS,
         "computecloth" => computecloth::VARIANTS,
         "computecullandlod" => computecullandlod::VARIANTS,
         "gltfskinning" => gltfskinning::VARIANTS,

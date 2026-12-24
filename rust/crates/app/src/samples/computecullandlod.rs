@@ -60,7 +60,7 @@ const LIMITS: [f32; LODS - 1] = [9.0, 22.0, 62.0, 208.0];
 const UNIFORM: usize = (3 * 16 + 3 * 4) * 4;
 
 /// Numbers from 0 to 1 at whole places, and smooth between them.
-fn noise(at: Vec3) -> f32 {
+pub fn noise(at: Vec3) -> f32 {
     let hash = |x: i32, y: i32, z: i32| {
         let mut h = (x as u32).wrapping_mul(0x9e37_79b1)
             ^ (y as u32).wrapping_mul(0x85eb_ca77)
@@ -80,7 +80,7 @@ fn noise(at: Vec3) -> f32 {
 
 /// One rock in a ball with a radius of one. Each part is a level of detail, and
 /// all of them share the vertices.
-fn rock() -> Model {
+pub fn rock() -> Model {
     // Twelve corners, and twenty triangles between them.
     let t = (1.0 + libm::sqrtf(5.0)) / 2.0;
     let corners = [

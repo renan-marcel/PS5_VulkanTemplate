@@ -2,3 +2,5 @@ parallaxmapping.normal parallaxmapping.flat 0
 planarreflections.mirror planarreflections.through 0.01
 shadowmappingcascade shadowmappingcascade.separate 0
 computecullandlod computecullandlod.all 0
+water.mirror water.turned 0.01
+water.under water.dry 0

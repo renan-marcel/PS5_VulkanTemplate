@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 27 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 28 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -28,7 +28,7 @@ Tudo abaixo roda no PS5.
 | --- | --- |
 | Base | `foundation`: tela e controle. `starter`: modelo 3D com textura, luz e profundidade |
 | Animação | `gltfskinning`: um robô que anda, corre e pula, movido pelo esqueleto |
-| Reflexos | `planarreflections` |
+| Reflexos | `planarreflections`, `water` |
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
 | Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod` |
@@ -94,6 +94,7 @@ esquerdo anda e o direito olha em volta.
 | `ssao` | Efeito | Qualidade | Só o efeito |
 | `shadowmappingcascade` | Sombras | Quantos mapas | Cor de cada mapa |
 | `planarreflections` | Espelho | Resolução do espelho | Mostra o espelho |
+| `water` | Lança uma bola | Ondas | Mostra as imagens que a água usa; esquerda e direita mudam a resolução |
 | `parallaxmapping` | Método | Sombras das pedras | Compara os métodos |
 | `rayquery` | Para a luz | | |
 | `computecullandlod` | Descarte | Quantas pedras | Cor de cada nível de detalhe |
