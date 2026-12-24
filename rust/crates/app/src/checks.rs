@@ -8,13 +8,16 @@ use crate::{
 };
 use alloc::{format, vec, vec::Vec};
 use ps5_vulkan::{
-    Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, Pipeline, PipelineLayout,
-    Role, Slot, Stage, ash, vk,
+    Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, ImagePart, Pipeline,
+    PipelineLayout, Role, Slot, Stage, ash, levels, vk,
 };
 
 type Check = fn(&Context<'_>) -> Result<()>;
 
-const ALL: &[(&str, Check)] = &[("storage images", storage_images)];
+const ALL: &[(&str, Check)] = &[
+    ("storage images", storage_images),
+    ("image parts", image_parts),
+];
 
 /// Run every check. The log has one line for each, and the first one that fails
 /// ends the program.
@@ -147,6 +150,11 @@ fn compare(
     Err(Error::Data("what the GPU wrote"))
 }
 
+/// What `paint.comp` writes.
+fn color(seed: u32) -> impl Fn(u32, u32) -> u32 {
+    move |x, y| (x & 255) | (y & 255) << 8 | (x >> 8 | (y >> 8) << 4) << 16 | (seed & 255) << 24
+}
+
 /// Paint two images in turn. Copies and shaders must find the same colors.
 fn storage_images(context: &Context<'_>) -> Result<()> {
     let device = context.device;
@@ -214,12 +222,9 @@ fn storage_images(context: &Context<'_>) -> Result<()> {
                 if seed == 0 {
                     continue;
                 }
-                let color = |x: u32, y: u32| {
-                    (x & 255) | (y & 255) << 8 | (x >> 8 | (y >> 8) << 4) << 16 | seed << 24
-                };
                 for (how, buffer) in [("copied", copied), ("read", seen)] {
                     let what = format!("{how} {width}x{height}");
-                    compare(context, &what, &words(buffer)?, width, color)?;
+                    compare(context, &what, &words(buffer)?, width, color(seed))?;
                 }
             }
         }
@@ -241,6 +246,82 @@ fn storage_images(context: &Context<'_>) -> Result<()> {
     };
     if Image::new(device, &info).is_ok() != can {
         return Err(Error::Data("storage image of another format"));
+    }
+    Ok(())
+}
+
+/// Paint every level of every layer on its own, then one of them again.
+fn image_parts(context: &Context<'_>) -> Result<()> {
+    const LAYERS: u32 = 4;
+    let device = context.device;
+    let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
+    let exact = gpu::sampler(context, vk::Filter::NEAREST, edge, 1.0)?;
+    let extent = vk::Extent2D {
+        width: 37,
+        height: 21,
+    };
+    let info = ImageInfo {
+        format: CANVAS,
+        extent,
+        levels: levels(extent),
+        samples: vk::SampleCountFlags::TYPE_1,
+        usage: vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED,
+        aspect: vk::ImageAspectFlags::COLOR,
+    };
+    let image = Image::array(device, &info, LAYERS)?;
+    let mut parts = Vec::new();
+    for layer in 0..LAYERS {
+        for level in 0..info.levels {
+            let part = ImagePart::new(&image, level, layer)?;
+            let seen = paper(context, part.extent())?;
+            let kind = vk::DescriptorType::STORAGE_IMAGE;
+            let resources = [(kind, Binding::StoragePart(&part))];
+            let paint = Work::new(context, shader!("rust/checks/paint.comp.spv"), &resources)?;
+            let resources = [
+                (
+                    vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+                    Binding::TexturePart(&part, &exact),
+                ),
+                (vk::DescriptorType::STORAGE_BUFFER, Binding::Storage(&seen)),
+            ];
+            let look = Work::new(context, shader!("rust/checks/look.comp.spv"), &resources)?;
+            parts.push((part, seen, paint, look, layer * 32 + level + 1));
+        }
+    }
+    // From now on only the parts keep the image.
+    drop(image);
+    let again = info.levels as usize + 1;
+    let (painted, read) = (Role::COMPUTE_STORAGE, Role::COMPUTE_TEXTURE);
+    for round in 0..2 {
+        if round == 1 {
+            parts[again].4 = 200;
+        }
+        // Each run ends before the next one starts.
+        unsafe {
+            device.run(WAIT_NS, |api, commands| {
+                for (at, (part, _, paint, _, seed)) in parts.iter().enumerate() {
+                    // The second time, the others stay as they are.
+                    if round == 0 || at == again {
+                        part.change(api, commands, Role::NEW, painted);
+                        paint.record(api, commands, *seed, part.extent());
+                        part.change(api, commands, painted, read);
+                    }
+                }
+                for (part, _, _, look, _) in &parts {
+                    look.record(api, commands, 0, part.extent());
+                }
+                show(api, commands);
+            })
+        }?;
+        for (part, seen, _, _, seed) in &parts {
+            let range = part.range();
+            let what = format!(
+                "level {} of layer {}",
+                range.base_mip_level, range.base_array_layer
+            );
+            let width = part.extent().width;
+            compare(context, &what, &words(seen)?, width, color(*seed))?;
+        }
     }
     Ok(())
 }
