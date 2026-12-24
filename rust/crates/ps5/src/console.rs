@@ -249,10 +249,13 @@ impl Platform for Console {
 
     fn light(&self, color: Option<[u8; 3]>) {
         let Some(handle) = self.pad else { return };
-        match color {
+        let status = match color {
             Some([r, g, b]) => unsafe { scePadSetLightBar(handle, &[r, g, b, 0]) },
             None => unsafe { scePadResetLightBar(handle) },
         };
+        if status < 0 {
+            self.log(format_args!("no light: {status:#010x}"));
+        }
     }
 
     fn quiet(&self) {
