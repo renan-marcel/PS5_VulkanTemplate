@@ -27,7 +27,8 @@ unsafe extern "system" {
 #[unsafe(no_mangle)]
 extern "C" fn main(_: c_int, _: *const *const c_char) -> c_int {
     let mut console = Console::open();
-    let settings = match console.read("test-run.txt") {
+    // Whoever opens the title after a test finds the menu.
+    let settings = match console.take("test-run.txt") {
         Some(text) => {
             console.start_report();
             Settings::parse(&text)
