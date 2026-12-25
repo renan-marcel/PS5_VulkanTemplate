@@ -29,3 +29,7 @@ raytracingshadows.low raytracingshadows 0.3
 raytracingsoftshadows.hard raytracingshadows.low 0
 raytracingsoftshadows.hardmask raytracingshadows.lowmask 0
 raytracingsoftshadows.eight raytracingsoftshadows.many 1.5
+raytracingreflections.query raytracingreflections 0.02
+raytracingreflections.flat raytracingreflections.glass 1 34 77 12 20
+raytracingreflections.gaps raytracingreflections 1
+raytracingreflections.most raytracingreflections.full 1.5
