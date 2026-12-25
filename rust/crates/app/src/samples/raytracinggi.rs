@@ -40,14 +40,14 @@ pub const VARIANTS: &[&str] = &[
 const SIZES: [vk::Extent2D; 2] = [size(960, 540), size(480, 270)];
 const PICTURE: vk::Extent2D = size(1920, 1080);
 /// In percent. The last one is the lamp.
-const SHINES: [u32; 2] = [0, 100];
+pub const SHINES: [u32; 2] = [0, 100];
 /// Half of the box's width.
 pub const HALF: f32 = 1.5;
 /// Middle of the lamp, and half of its width.
 pub const LAMP: (Vec3, f32) = (Vec3::new(0.0, 2.98, 0.0), 0.4);
 /// Strength of the lamp, and of what comes from outside.
 pub const STRENGTH: [f32; 2] = [32.0, 0.4];
-const CAMERA: Camera = Camera {
+pub const CAMERA: Camera = Camera {
     position: Vec3::new(0.0, 1.5, -5.2),
     rotation: Vec3::ZERO,
     angle: 45.0,
@@ -63,8 +63,8 @@ const WAYS: [(Way, &str); 3] = [
     (Way::Sum, "the sum of all frames"),
 ];
 
-/// The box, open toward the camera, with two blocks, and then the lamp.
-pub fn cornell() -> Vec<Part> {
+/// The box, open toward the camera, with or without two blocks, and then the lamp.
+pub fn cornell(blocks: bool) -> Vec<Part> {
     let (white, red, green) = (
         Vec3::new(0.73, 0.71, 0.68),
         Vec3::new(0.63, 0.06, 0.05),
@@ -77,7 +77,7 @@ pub fn cornell() -> Vec<Part> {
     room.sheet(y - z, x, y, white);
     room.sheet(y - x, -z, y, red);
     room.sheet(y + x, z, y, green);
-    for (place, half, turn) in [
+    let all = [
         (
             Vec3::new(-0.5, 0.0, -0.45),
             Vec3::new(0.42, 0.9, 0.42),
@@ -88,7 +88,8 @@ pub fn cornell() -> Vec<Part> {
             Vec3::new(0.42, 0.42, 0.42),
             -0.3,
         ),
-    ] {
+    ];
+    for (place, half, turn) in all.into_iter().filter(|_| blocks) {
         let mut block = Model::empty();
         block.cuboid(Vec3::Y * half.y, half, white);
         let turn = Mat4::from_rotation_y(turn);
@@ -119,7 +120,7 @@ struct Bounces {
 }
 
 fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
-    let hybrid = Hybrid::new(context, PICTURE, cornell(), &SHINES)?;
+    let hybrid = Hybrid::new(context, PICTURE, cornell(true), &SHINES)?;
     let light = Radiance::new(context, &hybrid, SIZES)?;
     let composer = shader!("rust/raytracinggi/compose.frag.spv");
     // The shader reads the sets of the hybrid and two textures.

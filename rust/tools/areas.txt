@@ -48,3 +48,7 @@ raytracingprocedural.normals 700 900 100 60 202 204 # The floor points up.
 raytracingdenoiser.why 60 860 60 60 36 42 # Old frames are right on a floor that was there.
 raytracinggi.off 0 0 1000 1000 0 0           # No light at all is black, also after it was bright.
 raytracinggi.sum 480 890 10 15 130 138       # The floor, as a program for the CPU sees it.
+pathtracing.blocks 465 320 15 20 155 161      # The wall, as the sum of raytracinggi.
+pathtracing.blocks 465 890 15 20 134 140      # The floor, too.
+pathtracing 605 875 15 12 240 255             # Light that glass collects on the floor.
+pathtracing.one 605 875 15 12 0 12            # It needs more than one bounce.

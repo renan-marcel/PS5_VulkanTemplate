@@ -3,6 +3,10 @@
 #include "../rays/seen.glsl"
 #include "../rays/chance.glsl"
 #include "../rays/bounce.glsl"
+#define HIT_ONLY
+#include "../raytracingreflections/hit.glsl"
+
+layout (location = 0) rayPayloadEXT Hit found;
 
 layout (set = 2, binding = 0, rgba16f) writeonly uniform image2D result;
 // Everything since the last change.

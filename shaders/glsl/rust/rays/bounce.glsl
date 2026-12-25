@@ -1,13 +1,9 @@
 // Light from a square lamp that looks down, and light that surfaces scatter.
-// Needs room.glsl, a scene, and chance.glsl. All results are for a white surface:
+// Needs room.glsl and a scene. All results are for a white surface:
 // its color comes later.
 //
 // The numbers of the room: strength of the lamp, and of what comes from outside.
 // Its second flag swaps red and green everywhere.
-
-#define HIT_ONLY
-#include "../raytracingreflections/hit.glsl"
-layout (location = 0) rayPayloadEXT Hit found;
 
 const float PI = 3.14159265;
 

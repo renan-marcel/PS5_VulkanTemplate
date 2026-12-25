@@ -279,7 +279,8 @@ fn reference_runs_save_every_sample() {
                 | "multithreadrecording"
                 | "freezediagnostic"
                 | "descriptorbenchmark"
-                | "geometrybenchmark",
+                | "geometrybenchmark"
+                | "pathtracing",
                 _,
             ) => entry.frames,
             ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,

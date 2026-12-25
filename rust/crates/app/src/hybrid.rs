@@ -237,7 +237,21 @@ impl Hybrid {
     /// # Safety
     /// As for [`crate::Sample::prepare`].
     pub unsafe fn run(&self, frame: &mut Recording, slot: usize, values: &Values) -> Result<()> {
-        let (uniform, set) = &self.slots[slot];
+        // The caller promises the same.
+        unsafe {
+            self.set(slot, values)?;
+            self.geometry.run(frame, &self.slots[slot].1, &self.things);
+            share(frame);
+        }
+        Ok(())
+    }
+
+    /// Only change what the shaders know, for rays that start at the camera.
+    ///
+    /// # Safety
+    /// The GPU must have finished the last frame of this slot.
+    pub unsafe fn set(&self, slot: usize, values: &Values) -> Result<()> {
+        let (uniform, _) = &self.slots[slot];
         let projection = values.camera.projection(self.aspect);
         let view = values.camera.view();
         let [x, y, z, w] = values.flags.map(f32::from_bits);
@@ -250,12 +264,7 @@ impl Hybrid {
                 Vec4::from(values.numbers),
             ],
         );
-        // The GPU finished the last frame of this slot.
-        unsafe {
-            uniform.write(0, gpu::bytes(&data))?;
-            self.geometry.run(frame, set, &self.things);
-            share(frame);
-        }
+        unsafe { uniform.write(0, gpu::bytes(&data)) }?;
         Ok(())
     }
 }
