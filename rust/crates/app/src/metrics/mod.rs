@@ -21,7 +21,7 @@ pub struct Pass {
 }
 
 /// Points of the GPU's clock. The first one is the start of the frame.
-const POINTS: u32 = 16;
+const POINTS: u32 = 24;
 /// The most passes that are timed.
 pub const PASSES: usize = POINTS as usize - 1;
 

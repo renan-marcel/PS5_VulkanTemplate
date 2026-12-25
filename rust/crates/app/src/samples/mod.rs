@@ -20,6 +20,7 @@ mod instancing;
 pub mod menu;
 mod meshshader;
 mod multisampling;
+mod orbitalstation;
 mod parallaxmapping;
 mod pbrtexture;
 mod planarreflections;
@@ -113,6 +114,7 @@ pub const ALL: &[Entry] = &[
     volumetriclighting::ENTRY,
     reprojection::ENTRY,
     temporalupscale::ENTRY,
+    orbitalstation::ENTRY,
     gltfskinning::ENTRY,
     ssao::ENTRY,
     shadowmappingcascade::ENTRY,
@@ -156,6 +158,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
         "hizocclusion" => hizocclusion::VARIANTS,
         "volumetriclighting" => volumetriclighting::VARIANTS,
         "reprojection" => reprojection::VARIANTS,
+        "orbitalstation" => orbitalstation::VARIANTS,
         "temporalupscale" => temporalupscale::VARIANTS,
         "ssr" => ssr::VARIANTS,
         "terraintessellation" => terraintessellation::VARIANTS,

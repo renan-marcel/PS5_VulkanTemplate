@@ -92,7 +92,7 @@ case $part in
                 for variant in $list; do echo "$name.$variant"; done
             done)
         # The slowest ones first, so that none is left alone at the end.
-        slow='temporalupscale temporalupscale.720 temporalupscale.1440 instancing computeparticles rayquery indirectdraw'
+        slow='orbitalstation orbitalstation.room orbitalstation.door orbitalstation.corridor orbitalstation.economy orbitalstation.high orbitalstation.plain orbitalstation.alarm orbitalstation.ways temporalupscale temporalupscale.720 temporalupscale.1440 instancing computeparticles rayquery indirectdraw'
         rest=$(printf '%s\n' $samples $others | grep -vxF "$(printf '%s\n' $slow)")
         for sample in $slow $rest; do
             while (($(jobs -pr | wc -l) >= ${JOBS:-20})); do sleep 0.1; done

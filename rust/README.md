@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 34 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 35 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -22,7 +22,9 @@ Atualizar por cima mantém os ajustes, que ficam em `ui-settings.bin`.
 
 ## Conteúdo
 
-Tudo abaixo roda no PS5.
+Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `water`,
+`terraintessellation`, `ssr`, `hizocclusion`, `volumetriclighting`, `reprojection`,
+`temporalupscale` e `orbitalstation`. As outras rodam no PS5.
 
 | Parte | Amostras |
 | --- | --- |
@@ -32,6 +34,7 @@ Tudo abaixo roda no PS5.
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
 | Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade`, `volumetriclighting` |
 | Entre quadros | `reprojection`: o quadro anterior levado para onde tudo está agora. `temporalupscale`: uma imagem 4K feita de vários quadros menores |
+| Tudo junto | `orbitalstation`: um passeio por uma estação, da sala de controle ao convés aberto, com um planeta e milhares de pedras |
 | Terreno | `terraintessellation` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
@@ -78,6 +81,8 @@ e Options volta ao menu. Apertar o analógico direito (R3) mostra ou esconde as 
 do quadro, da CPU, das esperas, da GPU e de cada passe, um gráfico dos últimos quadros e a memória.
 Sem relógio na GPU, aparece "unavailable" em vez de zero. As interfaces completas ficam com o
 controle inteiro e não mostram isso. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
+Na `orbitalstation`, a câmera anda sozinha até um analógico se mover ou Cross ser apertado, e
+Circle recomeça o passeio.
 Na `deferred`, na `indirectdraw`, na `texturemipmapgen` e na `pbrtexture`, o
 esquerdo anda e o direito olha em volta.
 
@@ -93,6 +98,7 @@ esquerdo anda e o direito olha em volta.
 | `texturemipmapgen` | Filtro | Menos desfoque | Mais desfoque |
 | `pbrtexture` | Céu | Mais escuro | Mais claro |
 | `temporalupscale` | Vários quadros, um quadro esticado ou 4K real | Tamanho dos quadros | Movimento de cada ponto |
+| `orbitalstation` | Abre ou fecha a porta mais próxima | Iluminação | Qualidade; esquerda e direita mostram as imagens internas, baixo e cima tiram e devolvem os efeitos |
 | `reprojection` | Quadro anterior deslocado, sem deslocar ou quadro atual | Para o tempo | Movimento de cada ponto |
 | `gltfskinning` | Para o tempo | Outro movimento | Mostra os ossos |
 | `ssao` | Efeito | Qualidade | Só o efeito |
