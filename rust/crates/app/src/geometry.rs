@@ -58,9 +58,19 @@ pub struct Geometry {
 }
 
 impl Geometry {
-    /// As large as the screen. Set 0 of `scene` starts with the projection and
-    /// the view. `shines` are in percent.
+    /// As large as the screen.
     pub fn new(context: &Context<'_>, scene: &DescriptorLayout, shines: &[u32]) -> Result<Self> {
+        Self::sized(context, context.extent, scene, shines)
+    }
+
+    /// Set 0 of `scene` starts with the projection and
+    /// the view. `shines` are in percent.
+    pub fn sized(
+        context: &Context<'_>,
+        extent: vk::Extent2D,
+        scene: &DescriptorLayout,
+        shines: &[u32],
+    ) -> Result<Self> {
         let device = context.device;
         let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
         let kind = vk::DescriptorType::COMBINED_IMAGE_SAMPLER;
@@ -90,7 +100,7 @@ impl Geometry {
         };
         let repeat = vk::SamplerAddressMode::REPEAT;
         Ok(Self {
-            images: Target::with_depth(device, context.extent, &[COLOR, NORMALS], DEPTH)?,
+            images: Target::with_depth(device, extent, &[COLOR, NORMALS], DEPTH)?,
             pipelines: pipelines.collect::<Result<_>>()?,
             smooth: gpu::sampler(context, vk::Filter::LINEAR, repeat, 16.0)?,
             flat: gpu::texture(context, &flat, false)?,

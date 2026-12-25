@@ -1,6 +1,10 @@
 // The triangles of a world, and what each object in it is made of.
 #extension GL_EXT_nonuniform_qualifier : require
 
+#ifndef WORLD
+#define WORLD 0
+#endif
+
 struct Thing {
 	uint index;    // Its first corner.
 	uint vertex;   // Its first vertex.
@@ -14,10 +18,10 @@ struct Material {
 	vec4 numbers; // Each kind has its own.
 };
 
-layout (set = 0, binding = 3, std430) readonly buffer Vertices { float numbers[]; } vertices;
-layout (set = 0, binding = 4, std430) readonly buffer Indices { uint corners[]; } indices;
-layout (set = 0, binding = 5, std430) readonly buffer Things { Thing things[]; };
-layout (set = 0, binding = 6, std430) readonly buffer Materials { Material materials[]; };
+layout (set = WORLD, binding = 3, std430) readonly buffer Vertices { float numbers[]; } vertices;
+layout (set = WORLD, binding = 4, std430) readonly buffer Indices { uint corners[]; } indices;
+layout (set = WORLD, binding = 5, std430) readonly buffer Things { Thing things[]; };
+layout (set = WORLD, binding = 6, std430) readonly buffer Materials { Material materials[]; };
 
 // As in the space of the object itself.
 struct Corner {

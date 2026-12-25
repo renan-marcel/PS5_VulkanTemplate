@@ -152,7 +152,7 @@ impl Tracer {
     /// The shaders must match the slots and the words.
     pub unsafe fn new(
         context: &Context<'_>,
-        slots: &DescriptorLayout,
+        slots: &[&DescriptorLayout],
         words: u32,
         shaders: &[Stage<'_>],
         groups: &RayGroups<'_>,
@@ -162,7 +162,7 @@ impl Tracer {
             .size(words * 4);
         let ranges = [range];
         let ranges = if words > 0 { &ranges[..] } else { &[] };
-        let layout = PipelineLayout::new(context.device, &[slots], ranges)?;
+        let layout = PipelineLayout::new(context.device, slots, ranges)?;
         // The caller promises the rest.
         let pipeline = unsafe { RayPipeline::new(&layout, shaders, groups, 1, None) }?;
         Ok(Self { layout, pipeline })
@@ -171,23 +171,24 @@ impl Tracer {
     /// Start one ray for every pixel, with the start shader at `first`.
     ///
     /// # Safety
-    /// The set and the words must match, and its images must be ready.
+    /// The sets and the words must match, and its images must be ready.
     pub unsafe fn run(
         &self,
         frame: &mut Recording,
-        set: &DescriptorSet,
+        sets: &[&DescriptorSet],
         words: &[u32],
         first: u32,
         extent: vk::Extent2D,
     ) -> Result<()> {
-        frame.keep(set);
+        sets.iter().for_each(|set| frame.keep(*set));
+        let sets: Vec<_> = sets.iter().map(|set| set.raw()).collect();
         frame.keep(&self.pipeline);
         let (api, commands) = frame.raw();
         let point = vk::PipelineBindPoint::RAY_TRACING_KHR;
         let layout = self.layout.raw();
         unsafe {
             api.cmd_bind_pipeline(commands, point, self.pipeline.pipeline().raw());
-            api.cmd_bind_descriptor_sets(commands, point, layout, 0, &[set.raw()], &[]);
+            api.cmd_bind_descriptor_sets(commands, point, layout, 0, &sets, &[]);
             if !words.is_empty() {
                 let stage = vk::ShaderStageFlags::RAYGEN_KHR;
                 api.cmd_push_constants(commands, layout, stage, 0, gpu::bytes(words));
@@ -456,7 +457,7 @@ impl Canvases {
             let (api, commands) = frame.raw();
             let image = &canvas.image;
             image.change(api, commands, Role::NEW, Role::RAY_STORAGE);
-            tracer.run(frame, &canvas.sets[scene], &[], 0, self.sizes[size])?;
+            tracer.run(frame, &[&canvas.sets[scene]], &[], 0, self.sizes[size])?;
             let (api, commands) = frame.raw();
             image.change(api, commands, Role::RAY_STORAGE, Role::FRAGMENT_TEXTURE);
             frame.mark();

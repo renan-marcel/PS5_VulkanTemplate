@@ -26,6 +26,7 @@ mod gpu;
 mod gui;
 mod history;
 mod hiz;
+mod hybrid;
 pub mod input;
 mod ktx;
 mod lab;
