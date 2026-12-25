@@ -121,7 +121,7 @@ pub fn heights(context: &Context<'_>, more: vk::BufferUsageFlags) -> Result<Buff
     let layout = PipelineLayout::new(device, &[&slots], &[words])?;
     let code = shader!("rust/terraintessellation/height.comp.spv");
     // The shader has this set and this constant.
-    let pipeline = unsafe { Pipeline::compute(&layout, &Stage::new(compute, code)) }?;
+    let pipeline = unsafe { crate::watch::compute(&layout, &Stage::new(compute, code)) }?;
     let size = (TEXELS * TEXELS * 2) as usize;
     let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC | more;
     let buffer = Buffer::new(device, size, usage, Place::Device)?;

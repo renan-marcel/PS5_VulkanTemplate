@@ -9,7 +9,11 @@
 //! settings are more lines of a `test-run.txt`.
 mod threads;
 
-use app::{Platform, Settings, crew::Crew, input::PadSample};
+use app::{
+    Platform, Settings,
+    crew::{Crew, Handle},
+    input::PadSample,
+};
 use ps5_vulkan::{Output, vk};
 use std::{ffi::c_char, fmt, fs, path::PathBuf, process::ExitCode, sync::OnceLock, time::Instant};
 
@@ -54,6 +58,10 @@ impl Platform for Desk {
 
     fn crew(&self, size: usize) -> Option<Box<dyn Crew>> {
         Some(Box::new(threads::crew(size)))
+    }
+
+    fn patrol(&self, look: app::Patrol) -> Option<Box<dyn Handle>> {
+        threads::patrol(look)
     }
 
     fn stored(&self, path: &str) -> Option<Vec<u8>> {

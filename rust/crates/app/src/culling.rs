@@ -186,7 +186,7 @@ impl Culling {
         let shader = Stage::new(compute, code);
         Ok(Self {
             // The shader has this set.
-            pipeline: unsafe { Pipeline::compute(&layout, &shader) }?,
+            pipeline: unsafe { crate::watch::compute(&layout, &shader) }?,
             layout,
             start,
             frames,

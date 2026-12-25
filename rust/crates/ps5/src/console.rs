@@ -2,7 +2,11 @@
 //! Log, files, time and controller of the console.
 use crate::{speaker::Speaker, threads};
 use alloc::{boxed::Box, ffi::CString, format, vec::Vec};
-use app::{Fill, Platform, crew::Crew, input::PadSample};
+use app::{
+    Fill, Platform,
+    crew::{Crew, Handle},
+    input::PadSample,
+};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_long, c_void};
 use core::fmt;
@@ -180,6 +184,10 @@ impl Platform for Console {
 
     fn crew(&self, size: usize) -> Option<Box<dyn Crew>> {
         threads::crew(size)
+    }
+
+    fn patrol(&self, look: app::Patrol) -> Option<Box<dyn Handle>> {
+        threads::patrol(look)
     }
 
     fn log(&self, line: fmt::Arguments<'_>) {

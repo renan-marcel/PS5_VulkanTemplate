@@ -135,7 +135,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         uniforms,
         move_sets,
         // The shaders read these records and these sets.
-        advance: unsafe { Pipeline::compute(&move_layout, &shader) }?,
+        advance: unsafe { crate::watch::compute(&move_layout, &shader) }?,
         move_layout,
         look_set,
         show: unsafe { look.build(&look_layout) }?,

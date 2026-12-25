@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Threads of the console.
-use alloc::boxed::Box;
-use app::crew::{Band, Bell, Crew, Gate};
+use alloc::{boxed::Box, sync::Arc};
+use app::crew::{Band, Bell, Crew, Gate, Handle};
 use core::{
     cell::UnsafeCell,
     ffi::{c_int, c_void},
     ptr::null_mut,
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 /// The console's locks, conditions and attributes are pointers to its own
@@ -14,6 +15,7 @@ type Object = *mut c_void;
 type Main = unsafe extern "C" fn(*mut c_void) -> *mut c_void;
 
 unsafe extern "C" {
+    fn sceKernelUsleep(microseconds: u32) -> c_int;
     fn pthread_mutex_init(lock: *mut Object, attributes: *const Object) -> c_int;
     fn pthread_mutex_lock(lock: *mut Object) -> c_int;
     fn pthread_mutex_unlock(lock: *mut Object) -> c_int;
@@ -149,6 +151,37 @@ fn start(work: Work) -> Option<Thread> {
         return None;
     }
     Some(Thread(thread))
+}
+
+/// A thread that runs until this is dropped.
+struct Patrol {
+    stop: Arc<AtomicBool>,
+    /// Dropped after the sign to stop, and waits for the thread.
+    _thread: Thread,
+}
+
+impl Drop for Patrol {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
+}
+
+/// See [`app::Platform::patrol`].
+pub fn patrol(mut look: app::Patrol) -> Option<Box<dyn Handle>> {
+    let stop = Arc::new(AtomicBool::new(false));
+    let own = stop.clone();
+    let main = move || {
+        while !own.load(Ordering::Relaxed) {
+            unsafe { sceKernelUsleep(100_000) };
+            // The report belongs to the main thread.
+            look(&|line| crate::console::print(format_args!("{line}")));
+        }
+    };
+    let thread = start(Box::new(main))?;
+    Some(Box::new(Patrol {
+        stop,
+        _thread: thread,
+    }))
 }
 
 /// Up to `size` threads, or nothing if the console gives none.

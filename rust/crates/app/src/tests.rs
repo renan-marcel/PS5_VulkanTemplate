@@ -275,7 +275,8 @@ fn reference_runs_save_every_sample() {
                 | "computecloth"
                 | "memorystress"
                 | "pipelinecache"
-                | "multithreadrecording",
+                | "multithreadrecording"
+                | "freezediagnostic",
                 _,
             ) => entry.frames,
             ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,

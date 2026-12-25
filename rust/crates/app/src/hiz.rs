@@ -123,7 +123,7 @@ impl Pyramid {
             boxes: DescriptorSet::new(&slots, &[Binding::Storage(boxes)])?,
             // The shaders have these sets and these constants.
             solid: unsafe { solid.build(&solid_layout) }?,
-            reduce: unsafe { Pipeline::compute(&layout, &reduce) }?,
+            reduce: unsafe { crate::watch::compute(&layout, &reduce) }?,
             extent,
             depth,
             image,

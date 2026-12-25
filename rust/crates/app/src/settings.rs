@@ -23,15 +23,21 @@ pub struct Settings {
     pub overlay: bool,
     /// Measure each sample like this, and save the times of every frame.
     pub benchmark: Option<Protocol>,
+    /// Say when nothing goes on for this many seconds. Runs with a user do it after
+    /// [`Settings::PATIENCE`].
+    pub watch: Option<u32>,
     /// Compare what the GPU does with what the CPU expects, before any sample.
     /// Without a sample, end after it.
     pub check: bool,
 }
 
 impl Settings {
+    /// Seconds without progress that are not normal.
+    pub const PATIENCE: u32 = 2;
+
     /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot`,
-    /// `reference`, `brief`, `large`, `measure`, `overlay`, `check` or
-    /// `benchmark [WARMUP FRAMES REPEATS]` per line. Lines that start with `#` are comments.
+    /// `reference`, `brief`, `large`, `measure`, `overlay`, `check`,
+    /// `watch SECONDS` or `benchmark [WARMUP FRAMES REPEATS]` per line. Lines that start with `#` are comments.
     pub fn parse(text: &[u8]) -> Result<Self> {
         let text = core::str::from_utf8(text).map_err(|_| Error::Data("test run is not text"))?;
         let mut settings = Self::default();
@@ -55,6 +61,10 @@ impl Settings {
                     protocol => settings.benchmark = protocol,
                 },
                 ("overlay", "") => settings.overlay = true,
+                ("watch", seconds) => match seconds.trim().parse() {
+                    Ok(seconds) if seconds > 0 => settings.watch = Some(seconds),
+                    _ => return Err(Error::Data("seconds of the watch")),
+                },
                 ("check", "") => settings.check = true,
                 _ => return Err(Error::Data("line of the test run")),
             }
@@ -82,6 +92,12 @@ impl Settings {
             return Err(Error::Data("overlay without measure"));
         }
         Ok(settings)
+    }
+
+    /// Seconds without progress after which the log says so.
+    pub fn patience(&self) -> Option<u32> {
+        let user = (!self.counted()).then_some(Self::PATIENCE);
+        self.watch.or(user)
     }
 
     /// Whether the run ends by itself.
@@ -112,9 +128,15 @@ mod tests {
         assert!(bench.counted());
         assert_eq!(bench.benchmark.map(Protocol::length), Some(3));
         assert_eq!(Settings::parse(b""), Ok(Settings::default()));
+        assert_eq!(Settings::default().patience(), Some(Settings::PATIENCE));
+        assert_eq!(all.patience(), None);
+        let watched = Settings::parse(b"sample all\nreference\nwatch 5").unwrap();
+        assert_eq!(watched.patience(), Some(5));
         for wrong in [
             &b"frames 0"[..],
             b"frames x",
+            b"watch",
+            b"watch 0",
             b"frames",
             b"sample",
             b"screenshot",

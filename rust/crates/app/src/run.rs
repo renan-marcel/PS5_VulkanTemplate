@@ -6,8 +6,9 @@ use crate::{
     input::{Input, PadSample, button},
     metrics::{Hud, Meter, Pass, Timing},
     picture, samples,
+    watch::{Step, Verdict, Watch},
 };
-use alloc::{format, vec::Vec};
+use alloc::{format, rc::Rc, vec::Vec};
 use core::cell::Cell;
 use ps5_vulkan::{
     Device, DisplayMode, Frame, Image, ImageInfo, ImageUse, ImageView, Instance, Output, Pending,
@@ -71,6 +72,8 @@ pub struct Context<'a> {
     pub depth: vk::Format,
     /// Enabled optional features.
     pub features: vk::PhysicalDeviceFeatures,
+    /// The journal of the frames.
+    pub watch: Rc<Watch>,
     /// Whether the picture must be the one of the original demo.
     pub reference: bool,
     /// Whether a user has the controller, so there are sounds and saved settings.
@@ -153,6 +156,9 @@ pub trait Sample {
 
     /// Take the times of the last frame with this slot, if somebody measures them.
     fn measured(&mut self, _slot: usize, _: &Timing) {}
+
+    /// The program stopped, or goes on after a stop.
+    fn news(&mut self, _: &Verdict) {}
 
     /// Record passes of its own, before the one of the screen.
     ///
@@ -504,11 +510,15 @@ impl Screen {
         hud: Option<&mut Hud>,
     ) -> Result<Pending> {
         let now = || context.platform.now();
+        let watch = &context.watch;
+        watch.step(Step::Work);
         sample.work(context.platform)?;
+        watch.step(Step::Acquire);
         let before = now();
         let acquired = frame.acquire(&self.chain, WAIT_NS)?;
         let waited = now().saturating_sub(before);
         let index = acquired.index();
+        watch.step(Step::Record);
         let mut frame = acquired.begin()?;
         // One pass over the frame's own image. The caller waited for `slot`.
         unsafe {
@@ -543,10 +553,16 @@ impl Screen {
             }
         }
         let recorded = frame.finish()?;
+        watch.step(Step::Recorded);
+        watch.made(context.device.memory().bytes);
+        watch.step(Step::Submit);
         let start = now();
         let mut pending = recorded.submit()?;
+        watch.step(Step::Submitted);
         let before = now();
+        watch.step(Step::Present);
         pending.present()?;
+        watch.step(Step::Presented);
         if let Some(meter) = meter {
             let now = now();
             meter.waited(waited);
@@ -576,6 +592,17 @@ impl Slot {
             Self::Busy(pending) => Ok(pending.wait(WAIT_NS)?),
         }
     }
+}
+
+/// Wait for the GPU's end of a frame.
+fn rest(watch: &Watch, slot: Slot) -> Result<Frame> {
+    if matches!(slot, Slot::Rest(_)) {
+        return slot.rest();
+    }
+    watch.step(Step::Fence);
+    let frame = slot.rest()?;
+    watch.step(Step::Finished);
+    Ok(frame)
 }
 
 /// Why a sample ended.
@@ -614,6 +641,9 @@ fn play(
         None => (settings.frames, settings.screenshot),
     };
     let created = platform.now();
+    let watch = &context.watch;
+    watch.at(0, 0);
+    watch.step(Step::Load);
     let _quiet = Quiet(platform);
     let mut sample = (entry.create)(context)?;
     let smooth = Smooth::new(context, sample.samples())?;
@@ -647,7 +677,7 @@ fn play(
     // The picture is the last frame, drawn with a frame of its own.
     let normal = limit.map(|n| u64::from(n) - u64::from(screenshot));
     // Only brief runs have steps without a frame.
-    let (mut steps, mut frames) = (0, 0);
+    let (mut steps, mut frames) = (0, 0_u32);
     let mut end = End::Counted;
     while normal.is_none_or(|n| steps < n) {
         let count = platform.pad(&mut pad).min(pad.len());
@@ -681,8 +711,15 @@ fn play(
             return Err(Error::Data("frame slot"));
         };
         let before = platform.now();
-        let frame = frame.rest()?;
+        // The slot has an older frame.
+        watch.at((frames + 1).saturating_sub(SLOTS as u32), slot);
+        let frame = rest(watch, frame)?;
+        watch.at(frames + 1, slot);
         let now = platform.now();
+        while let Some(verdict) = watch.news() {
+            verdict.tell(platform);
+            sample.news(&verdict);
+        }
         if let Some(meter) = &mut meter {
             if let Some(timing) = meter.finish(slot, &frame)? {
                 sample.measured(slot, &timing);
@@ -741,7 +778,8 @@ fn play(
     for at in frames as usize..frames as usize + SLOTS {
         let slot = at % SLOTS;
         if let Some(frame) = slots[slot].take() {
-            let frame = frame.rest()?;
+            watch.at((at as u32 + 1).saturating_sub(SLOTS as u32), slot);
+            let frame = rest(watch, frame)?;
             if let Some(meter) = &mut meter {
                 meter.finish(slot, &frame)?;
             }
@@ -761,6 +799,7 @@ fn play(
         let (width, height) = (width as usize, height as usize);
         let frame = Frame::new(device, width * height)?;
         let slot = frames as usize % SLOTS;
+        watch.at(frames + 1, slot);
         sample.step(&STILL, STEP);
         let frame = screen
             .show(
@@ -855,6 +894,10 @@ pub unsafe fn run(
         color: FORMAT.format,
         depth: screen.depth.info().format,
         features,
+        watch: Rc::new(Watch::new(
+            platform,
+            settings.patience().map(|s| u64::from(s) * 1_000_000_000),
+        )),
         reference: settings.reference,
         live: !settings.counted(),
         choices: &list,
@@ -884,9 +927,15 @@ pub unsafe fn run(
             .set(now.map_or(context.last.get(), |(at, _)| at));
         context.variant.set(variant);
         let end = match settings.benchmark {
-            Some(protocol) => benchmark(&context, &screen, entry, settings, protocol)?,
-            None => play(&context, &screen, entry, settings, None)?,
+            Some(protocol) => benchmark(&context, &screen, entry, settings, protocol),
+            None => play(&context, &screen, entry, settings, None),
         };
+        // What did the program do when a wait took too long?
+        let end = end.inspect_err(|error| {
+            if matches!(error, Error::Vulkan(ps5_vulkan::Error::Timeout(_))) {
+                context.watch.tell(platform);
+            }
+        })?;
         now = match (end, now) {
             (End::Open(group, next), _) => {
                 context.group.set(group);
