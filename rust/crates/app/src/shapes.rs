@@ -96,6 +96,19 @@ impl Model {
         self.lathe(base, &rows, sides, color);
     }
 
+    /// A closed line of points, each a radius and a height, that turns around the
+    /// Y axis. Its normals are smooth.
+    pub fn turned(&mut self, base: Vec3, line: &[[f32; 2]], sides: u32, color: Vec3) {
+        let at = |at: usize| Vec2::from(line[at.min(line.len() - 1)]);
+        let rows: Vec<_> = (0..line.len())
+            .map(|row| {
+                let way = (at(row + 1) - at(row.max(1) - 1)).normalize_or_zero();
+                [line[row][0], line[row][1], way.y, -way.x]
+            })
+            .collect();
+        self.lathe(base, &rows, sides, color);
+    }
+
     pub fn ball(&mut self, middle: Vec3, radius: f32, sides: u32, color: Vec3) {
         let rows: Vec<_> = (0..=sides / 2)
             .map(|row| {

@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 44 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 45 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -25,7 +25,7 @@ Atualizar por cima mantém os ajustes, que ficam em `ui-settings.bin`.
 Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `water`,
 `terraintessellation`, `ssr`, `hizocclusion`, `volumetriclighting`, `reprojection`,
 `temporalupscale`, `orbitalstation`,
-`memorystress`, `texturecompression`, `pipelinecache`, `multithreadrecording`, `freezediagnostic`, `framepacing`, `descriptorbenchmark`, `geometrybenchmark` e `raytracingbasic`. As outras rodam no PS5.
+`memorystress`, `texturecompression`, `pipelinecache`, `multithreadrecording`, `freezediagnostic`, `framepacing`, `descriptorbenchmark`, `geometrybenchmark`, `raytracingbasic` e `raytracingmaterials`. As outras rodam no PS5.
 
 | Parte | Amostras |
 | --- | --- |
@@ -39,7 +39,7 @@ Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `wa
 | Terreno | `terraintessellation` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
-| Laboratório de ray tracing | `rayquery`, em Luz e sombra, também aparece aqui. `raytracingbasic`: um raio por pixel em um triângulo ou em três esferas, sem desenhar geometria. |
+| Laboratório de ray tracing | `rayquery`, em Luz e sombra, também aparece aqui. `raytracingbasic`: um raio por pixel em um triângulo ou em três esferas, sem desenhar geometria. `raytracingmaterials`: barro, metal e luz na mesma malha, escolhidos pela tabela de shaders e por uma lista. |
 | Testes do hardware | `memorystress`: uma alocação por objeto contra blocos divididos, com limite, falha simulada e procura de vazamentos. `texturecompression`: imagens em BC1, BC3, BC4, BC5, BC6H e BC7 contra os originais. `pipelinecache`: criar as mesmas pipelines do zero, da memória, do armazenamento e sob demanda. `multithreadrecording`: os mesmos desenhos gravados por uma a oito threads. `freezediagnostic`: o diário de cada quadro e o que ele diz quando nada avança. `framepacing`: a mesma animação a 30, 40 e 60 quadros por segundo, e quão regulares eles são. `descriptorbenchmark`: sete formas de dar valores a um desenho e quatro de escolher sua textura. `geometrybenchmark`: os mesmos triângulos feitos por vertex, mesh, tesselação e geometry shader, com trabalho fixo e com escolha do que desenhar |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
 | Interfaces | `uiscreen`: tela inicial de um console. `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D. `uikit`: 21 telas completas e a biblioteca de componentes |
@@ -120,6 +120,7 @@ esquerdo anda e o direito olha em volta.
 | `texturecompression` | Mede o tempo da GPU | Outra imagem | Tempos; esquerda e direita mudam o nível, cima e baixo a exposição |
 | `geometrybenchmark` | Começa ou cancela | Quantos domos | Tempos. Analógicos: câmera. Círculo: volta a câmera |
 | `raytracingbasic` | Triângulo ou três esferas | Resolução dos raios | O que os raios acertam. Analógicos: câmera |
+| `raytracingmaterials` | Passa os materiais adiante | Isola um objeto | Número de cada objeto. Analógicos: câmera |
 | `descriptorbenchmark` | Começa ou cancela | Quantos desenhos | Tempos. Para cima: descritores escritos uma vez ou em cada quadro |
 | `framepacing` | Mede as três taxas ou cancela | Atrasos | Tempos. Direcionais: taxa |
 | `freezediagnostic` | Ocupa a CPU um pouco além do limite | Limite | Tempos |

@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What samples that trace rays share: shapes, and scenes made of them.
 use crate::{
-    Context, Error, Result, camera::Camera, gpu, gpu::shader, model::floats, run::WAIT_NS,
+    Context, Error, Result,
+    camera::Camera,
+    draw::{self, Look},
+    gpu,
+    gpu::shader,
+    metrics::Pass,
+    model::{Model, Vertex, floats},
+    run::WAIT_NS,
 };
 use alloc::{format, vec::Vec};
 use glam::{Mat4, Vec3};
 use ps5_vulkan::{
     AccelerationStructure, Binding, Buffer, DescriptorLayout, DescriptorSet, Hit, Image, ImageInfo,
-    PipelineLayout, Place, RayGroups, RayPipeline, Recording, Slot, Stage, vk,
+    Pipeline, PipelineLayout, Place, RayGroups, RayPipeline, Recording, Role, Slot, Stage, vk,
 };
 
 /// Triangles for rays. The points are the first three floats of each vertex.
@@ -215,6 +222,274 @@ pub fn camera(camera: &Camera, aspect: f32, flags: [u32; 4]) -> Vec<f32> {
 /// Bytes of [`camera`].
 pub const CAMERA: usize = (2 * 16 + 4) * 4;
 
+/// One kind of surface, as `rays/world.glsl` reads it.
+#[derive(Clone, Copy)]
+pub struct Material {
+    pub color: Vec3,
+    pub kind: u32,
+    pub numbers: [f32; 4],
+}
+
+/// One use of a mesh of a [`World`].
+#[derive(Clone, Copy)]
+pub struct Object {
+    pub mesh: usize,
+    pub place: Mat4,
+    /// Its place in the list of materials.
+    pub material: u32,
+    /// For shaders to tell it from the others.
+    pub id: u32,
+    pub mask: u8,
+    /// Where its hit shaders start in the table.
+    pub record: u32,
+}
+
+/// Meshes that rays can hit and shaders can read.
+pub struct World {
+    shapes: Vec<AccelerationStructure>,
+    /// First index and first vertex of each mesh.
+    starts: Vec<[u32; 2]>,
+    vertices: Buffer,
+    indices: Buffer,
+    materials: Buffer,
+    kinds: u32,
+}
+
+/// Objects at their places in a [`World`].
+pub struct Placed {
+    pub scene: AccelerationStructure,
+    pub things: Buffer,
+}
+
+impl World {
+    pub fn new(context: &Context<'_>, models: &[Model], materials: &[Material]) -> Result<Self> {
+        let (mut vertices, mut indices) = (Vec::new(), Vec::new());
+        let (mut shapes, mut starts) = (Vec::new(), Vec::new());
+        for model in models {
+            starts.push([indices.len() as u32, vertices.len() as u32]);
+            shapes.push(shape(
+                context,
+                &Shape {
+                    vertices: gpu::bytes(&model.vertices),
+                    stride: size_of::<Vertex>(),
+                    indices: &model.indices,
+                    opaque: true,
+                },
+            )?);
+            vertices.extend_from_slice(&model.vertices);
+            indices.extend_from_slice(&model.indices);
+        }
+        let words: Vec<_> = materials
+            .iter()
+            .map(|kind| {
+                let [r, g, b] = kind.color.to_array().map(f32::to_bits);
+                let [x, y, z, w] = kind.numbers.map(f32::to_bits);
+                [r, g, b, kind.kind, x, y, z, w]
+            })
+            .collect();
+        let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+        Ok(Self {
+            vertices: gpu::buffer(context, gpu::bytes(&vertices), usage)?,
+            indices: gpu::buffer(context, gpu::bytes(&indices), usage)?,
+            materials: gpu::buffer(context, gpu::bytes(&words), usage)?,
+            kinds: materials.len() as u32,
+            shapes,
+            starts,
+        })
+    }
+
+    /// Refuses meshes and materials that do not exist, before the GPU reads them.
+    pub fn place(&self, context: &Context<'_>, objects: &[Object]) -> Result<Placed> {
+        let unknown =
+            |object: &Object| object.mesh >= self.shapes.len() || object.material >= self.kinds;
+        if objects.iter().any(unknown) {
+            return Err(Error::Data("mesh or material of an object"));
+        }
+        let things: Vec<_> = objects
+            .iter()
+            .map(|object| {
+                let [index, vertex] = self.starts[object.mesh];
+                [index, vertex, object.material, object.id]
+            })
+            .collect();
+        let copies: Vec<_> = (0..)
+            .zip(objects)
+            .map(|(at, object)| Copied {
+                mask: object.mask,
+                record: object.record,
+                ..Copied::new(&self.shapes[object.mesh], object.place, at)
+            })
+            .collect();
+        let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+        Ok(Placed {
+            scene: scene(context, &copies)?,
+            things: gpu::buffer(context, gpu::bytes(&things), usage)?,
+        })
+    }
+
+    /// What `rays/world.glsl` reads, after the scene itself.
+    pub fn bindings<'a>(&'a self, placed: &'a Placed) -> [Binding<'a>; 5] {
+        [
+            Binding::Scene(&placed.scene),
+            Binding::Storage(&self.vertices),
+            Binding::Storage(&self.indices),
+            Binding::Storage(&placed.things),
+            Binding::Storage(&self.materials),
+        ]
+    }
+}
+
+/// The slots of a [`Canvases`]: the scene, the image, the camera, and as many
+/// buffers.
+pub fn slots(
+    context: &Context<'_>,
+    stages: vk::ShaderStageFlags,
+    buffers: u32,
+) -> Result<DescriptorLayout> {
+    let mut slots = Vec::from([
+        Slot::new(0, vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, stages),
+        Slot::new(1, vk::DescriptorType::STORAGE_IMAGE, stages),
+        Slot::new(2, vk::DescriptorType::UNIFORM_BUFFER, stages),
+    ]);
+    let kind = vk::DescriptorType::STORAGE_BUFFER;
+    slots.extend((3..3 + buffers).map(|binding| Slot::new(binding, kind, stages)));
+    Ok(DescriptorLayout::new(context.device, &slots)?)
+}
+
+struct Canvas {
+    image: Image,
+    /// One for each scene.
+    sets: Vec<DescriptorSet>,
+    shown: DescriptorSet,
+}
+
+/// Pictures that rays fill and the screen shows, for each frame in flight and in
+/// more than one size.
+pub struct Canvases {
+    sizes: Vec<vk::Extent2D>,
+    slots: Vec<(Buffer, Vec<Canvas>)>,
+    layout: PipelineLayout,
+    show: Pipeline,
+}
+
+impl Canvases {
+    /// `slots` are those of [`slots`]. Each of the scenes gives the first binding,
+    /// and those after the camera, whose values have `bytes` bytes.
+    pub fn new(
+        context: &Context<'_>,
+        sizes: &[vk::Extent2D],
+        slots: &DescriptorLayout,
+        bytes: usize,
+        scenes: &[&[Binding<'_>]],
+    ) -> Result<Self> {
+        let device = context.device;
+        let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
+        let kind = vk::DescriptorType::COMBINED_IMAGE_SAMPLER;
+        let show_slots = DescriptorLayout::new(device, &[Slot::new(0, kind, fragment)])?;
+        let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
+        let smooth = gpu::sampler(context, vk::Filter::LINEAR, edge, 1.0)?;
+        let canvas = |uniform: &Buffer, &extent: &vk::Extent2D| -> Result<_> {
+            let image = canvas(context, vk::Format::R8G8B8A8_UNORM, extent)?;
+            let set = |scene: &&[Binding<'_>]| {
+                let mut bindings = Vec::from([
+                    scene[0],
+                    Binding::StorageImage(&image),
+                    Binding::Uniform(uniform),
+                ]);
+                bindings.extend_from_slice(&scene[1..]);
+                Ok(DescriptorSet::new(slots, &bindings)?)
+            };
+            let sets = scenes.iter().map(set).collect::<Result<_>>()?;
+            let shown = DescriptorSet::new(&show_slots, &[Binding::Texture(&image, &smooth)])?;
+            Ok(Canvas { image, sets, shown })
+        };
+        let slots = gpu::uniforms(context, bytes)?.into_iter().map(|uniform| {
+            let canvases = sizes.iter().map(|size| canvas(&uniform, size));
+            let canvases = canvases.collect::<Result<_>>()?;
+            Ok((uniform, canvases))
+        });
+        let slots = slots.collect::<Result<_>>()?;
+        let layout = PipelineLayout::new(device, &[&show_slots], &[])?;
+        let show = Look {
+            shaders: &[
+                Stage::new(vertex, shader!("rust/ssao/cover.vert.spv")),
+                Stage::new(fragment, shader!("rust/multithreadrecording/show.frag.spv")),
+            ],
+            colors: &[context.color],
+            depth: context.depth,
+            ..Look::DEFAULT
+        };
+        Ok(Self {
+            sizes: sizes.into(),
+            slots,
+            // The shaders read one texture.
+            show: unsafe { show.build(&layout) }?,
+            layout,
+        })
+    }
+
+    pub fn pass(&self, size: usize) -> Pass {
+        Pass {
+            name: "rays",
+            extent: self.sizes[size],
+        }
+    }
+
+    /// Trace one picture as a measured pass, with the camera's `values`.
+    ///
+    /// # Safety
+    /// As for [`crate::Sample::prepare`], and the tracer must have these slots.
+    pub unsafe fn run(
+        &self,
+        frame: &mut Recording,
+        slot: usize,
+        [size, scene]: [usize; 2],
+        tracer: &Tracer,
+        values: &[f32],
+    ) -> Result<()> {
+        let (uniform, canvases) = &self.slots[slot];
+        let canvas = &canvases[size];
+        frame.keep(&canvas.image);
+        // The GPU finished the last frame of this slot.
+        unsafe {
+            uniform.write(0, gpu::bytes(values))?;
+            let (api, commands) = frame.raw();
+            let image = &canvas.image;
+            image.change(api, commands, Role::NEW, Role::RAY_STORAGE);
+            tracer.run(frame, &canvas.sets[scene], &[], 0, self.sizes[size])?;
+            let (api, commands) = frame.raw();
+            image.change(api, commands, Role::RAY_STORAGE, Role::FRAGMENT_TEXTURE);
+            frame.mark();
+        }
+        Ok(())
+    }
+
+    /// Show the picture of this frame.
+    ///
+    /// # Safety
+    /// As for [`crate::Sample::draw`], after [`Self::run`] with this size.
+    pub unsafe fn draw(&self, frame: &mut Recording, slot: usize, size: usize) {
+        unsafe {
+            frame.bind_pipeline(&self.show, &[]);
+            draw::bind(frame, &self.layout, 0, &self.slots[slot].1[size].shown);
+            draw::cover(frame);
+        }
+    }
+}
+
+/// A hit without other shaders than the one at this place.
+pub fn closest(at: usize) -> Hit {
+    Hit {
+        closest: Some(at),
+        ..Hit::default()
+    }
+}
+
+/// A size of a picture.
+pub const fn size(width: u32, height: u32) -> vk::Extent2D {
+    vk::Extent2D { width, height }
+}
+
 /// Trace rays with every part of a table, and compare each of them with the CPU.
 pub fn check(context: &Context<'_>) -> Result<()> {
     const SIZE: [u32; 3] = [64, 48, 1];
@@ -224,6 +499,7 @@ pub fn check(context: &Context<'_>) -> Result<()> {
         return Ok(());
     }
     let device = context.device;
+    refusals(context)?;
     let points = [[-1.0_f32, -1.0, 0.0], [1.0, -1.0, 0.0], [-1.0, 1.0, 0.0]];
     let triangle = shape(
         context,
@@ -278,14 +554,10 @@ pub fn check(context: &Context<'_>) -> Result<()> {
         Stage::new(On::CLOSEST_HIT_KHR, shader!("rust/checks/away.rchit.spv")),
         Stage::new(On::CALLABLE_KHR, shader!("rust/checks/rays.rcall.spv")),
     ];
-    let hit = |closest| Hit {
-        closest: Some(closest),
-        ..Hit::default()
-    };
     let groups = RayGroups {
         first: &[0, 1],
         miss: &[2, 3],
-        hit: &[hit(4), hit(5)],
+        hit: &[closest(4), closest(5)],
         call: &[6],
     };
     // The shaders read this set, and only the first ones start rays.
@@ -358,6 +630,46 @@ pub fn check(context: &Context<'_>) -> Result<()> {
             .log(format_args!("rays, start {first}: {seen:?} as expected"));
         if seen.contains(&0) {
             return Err(Error::Data("rays that find nothing new"));
+        }
+    }
+    Ok(())
+}
+
+/// What does not exist never reaches the GPU.
+fn refusals(context: &Context<'_>) -> Result<()> {
+    let mut model = Model::empty();
+    model.ball(Vec3::ZERO, 1.0, 8, Vec3::ONE);
+    let material = Material {
+        color: Vec3::ONE,
+        kind: 0,
+        numbers: [0.0; 4],
+    };
+    let world = World::new(context, &[model], &[material; 2])?;
+    let object = Object {
+        mesh: 0,
+        place: Mat4::IDENTITY,
+        material: 1,
+        id: 0,
+        mask: 1,
+        record: 0,
+    };
+    world.place(context, &[object])?;
+    let wrong = [
+        Object {
+            material: 2,
+            ..object
+        },
+        Object { mesh: 1, ..object },
+        Object {
+            record: 1 << 24,
+            ..object
+        },
+    ];
+    for wrong in wrong {
+        match world.place(context, &[object, wrong]) {
+            Err(Error::Data(_)) => {}
+            Err(error) => return Err(error),
+            Ok(_) => return Err(Error::Data("an object that should be refused")),
         }
     }
     Ok(())
