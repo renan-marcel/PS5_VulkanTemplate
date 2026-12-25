@@ -24,6 +24,7 @@ mod multisampling;
 mod orbitalstation;
 mod parallaxmapping;
 mod pbrtexture;
+pub mod pipelinecache;
 mod planarreflections;
 mod rayquery;
 mod reprojection;
@@ -129,6 +130,7 @@ pub const ALL: &[Entry] = &[
     foundation::ENTRY,
     memorystress::ENTRY,
     texturecompression::ENTRY,
+    pipelinecache::ENTRY,
     uiscreen::ENTRY,
     uioverlay::ENTRY,
     imgui::ENTRY,

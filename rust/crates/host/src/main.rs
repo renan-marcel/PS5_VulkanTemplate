@@ -4,7 +4,8 @@
 //!
 //! `host SAMPLE OUTPUT_FOLDER [SETTING...]`, from the `rust` folder. `all` runs
 //! every sample, and `check` compares what the GPU does with what the CPU expects.
-//! With the setting `benchmark` it saves measurements instead. The
+//! With the setting `benchmark` it saves measurements instead, and with `frames N`
+//! it draws as many as for a user. The
 //! settings are more lines of a `test-run.txt`.
 use app::{Platform, Settings, input::PadSample};
 use ps5_vulkan::{Output, vk};
@@ -40,6 +41,10 @@ impl Platform for Desk {
             && fs::write(path, bytes).is_ok()
     }
 
+    fn stored(&self, path: &str) -> Option<Vec<u8>> {
+        fs::read(self.output.join(path)).ok()
+    }
+
     fn pad(&self, _: &mut [PadSample]) -> usize {
         0
     }
@@ -51,7 +56,8 @@ fn main() -> ExitCode {
         eprintln!("usage: host SAMPLE OUTPUT_FOLDER [SETTING...]");
         return ExitCode::from(2);
     };
-    let length = match more.iter().any(|line| line.starts_with("benchmark")) {
+    let own = |line: &String| line.starts_with("benchmark") || line.starts_with("frames");
+    let length = match more.iter().any(own) {
         true => "",
         false => "reference",
     };

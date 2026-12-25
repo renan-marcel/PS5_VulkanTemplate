@@ -20,7 +20,7 @@ use crate::{
         computecullandlod::scatter,
         gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
         hizocclusion::{city, standing},
-        memorystress,
+        memorystress, pipelinecache,
         terraintessellation::{TEXELS, height, heights},
         texturecompression,
     },
@@ -47,6 +47,7 @@ const ALL: &[(&str, Check)] = &[
     ("motion", motion),
     ("memory", memorystress::check),
     ("textures", texturecompression::check),
+    ("pipelines", pipelinecache::check),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails

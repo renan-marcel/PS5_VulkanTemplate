@@ -580,7 +580,7 @@ impl MemoryStress {
             maps: Default::default(),
             fail: variant == "fail",
             half: variant == "half",
-            asked: context.reference.then_some(Ask::Start),
+            asked: (!context.live).then_some(Ask::Start),
         };
         sample.write();
         Ok(sample)

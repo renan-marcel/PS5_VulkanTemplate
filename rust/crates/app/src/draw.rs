@@ -8,7 +8,7 @@ use crate::{
 use alloc::vec::Vec;
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Device, Image, ImageInfo, Pipeline,
-    PipelineLayout, Recording, Sampler, Stage, ash,
+    PipelineCache, PipelineLayout, Recording, Sampler, Stage, ash,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stages},
 };
 
@@ -107,6 +107,18 @@ impl Look<'_> {
     /// The shaders must match each other, the layout, the fields and the
     /// formats.
     pub unsafe fn build(&self, layout: &PipelineLayout) -> Result<Pipeline> {
+        unsafe { self.build_with(layout, None) }
+    }
+
+    /// Compile it, or take it from a cache.
+    ///
+    /// # Safety
+    /// As for [`Look::build`].
+    pub unsafe fn build_with(
+        &self,
+        layout: &PipelineLayout,
+        cache: Option<&PipelineCache>,
+    ) -> Result<Pipeline> {
         let mut bindings = Vec::new();
         if !self.fields.is_empty() {
             let stride = size_of::<Vertex>() as u32;
@@ -204,7 +216,7 @@ impl Look<'_> {
         if self.points > 0 {
             info = info.tessellation_state(&patches);
         }
-        Ok(unsafe { Pipeline::graphics(layout, self.shaders, info) }?)
+        Ok(unsafe { Pipeline::cached(layout, self.shaders, info, cache) }?)
     }
 }
 
