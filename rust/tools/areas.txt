@@ -24,3 +24,7 @@ raytracingbasic.mask 480 500 40 40 254 255     # Inside of the triangle.
 raytracingbasic.mask 20 20 200 900 0 1         # Beside it.
 raytracingmaterials.ids 20 20 900 100 0 0      # Nothing is numbered in the sky.
 raytracingmaterials.ids 100 850 700 100 51 51  # The floor.
+raytracingshadows.mask 420 850 120 100 0 0       # Under the plate, which hides the lamp.
+raytracingshadows.undermask 420 850 120 100 255 255  # The lamp is under the plate.
+raytracingshadows.mask 540 630 60 30 255 255     # Open floor.
+raytracingshadows.mapmask 540 630 60 30 255 255  # The same with the map.

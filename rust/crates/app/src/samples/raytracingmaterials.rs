@@ -189,7 +189,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         aspect: context.aspect(),
         canvases,
         // The shaders read these slots.
-        tracer: unsafe { Tracer::new(context, &slots, 0, &shaders, &groups) }?,
+        tracer: unsafe { Tracer::new(context, &[&slots], 0, &shaders, &groups) }?,
         camera: CAMERA,
         turn: usize::from(variant.starts_with("next")),
         alone: if variant == "alone" { 2 } else { 0 },
