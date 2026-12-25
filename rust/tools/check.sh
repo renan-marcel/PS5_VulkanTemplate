@@ -65,7 +65,6 @@ case $part in
                     --box "${box[@]}" --tolerance 1
         }
         samples=$(grep -ho '^    name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2)
-        designs=$(sed -n '/VARIANTS/,/^\];/s/^ *"\([a-z]*\)",/uikit.\1/p' crates/app/src/samples/uikit.rs)
         # The measurements over a picture, which is not compared.
         cover() {
             local log=$out/overlay.log
@@ -86,14 +85,15 @@ case $part in
         python3 tools/bench.py "$out/benchmarks/shadowmapping.json"
         # Independent processes, so they may share the machine.
         jobs=()
-        # What other samples can start with, listed in one line of each.
-        others=$(sed -n '/^    name: "/{s/.*name: "\([a-z_]*\)".*/\1/;h};/VARIANTS: .*];$/{s/.*= &\[//;s/[],;"]//g;G;s/\(.*\)\n\(.*\)/\2 \1/p}' \
+        # What other samples can start with, from the list in each.
+        others=$(sed -n '/^    name: "/{s/.*name: "\([a-z_]*\)".*/\1/;h}
+            /VARIANTS:/{:a;/;$/!{N;ba};s/\n */ /g;s/.*= &\[//;s/[],;"]/ /g;G;s/\(.*\)\n\(.*\)/\2 \1/p}' \
             crates/app/src/samples/*.rs | while read -r name list; do
                 for variant in $list; do echo "$name.$variant"; done
             done)
         # The slowest ones first, so that none is left alone at the end.
-        slow='instancing computeparticles rayquery indirectdraw'
-        rest=$(printf '%s\n' $samples $designs $others | grep -vxF "$(printf '%s\n' $slow)")
+        slow='temporalupscale temporalupscale.720 temporalupscale.1440 instancing computeparticles rayquery indirectdraw'
+        rest=$(printf '%s\n' $samples $others | grep -vxF "$(printf '%s\n' $slow)")
         for sample in $slow $rest; do
             while (($(jobs -pr | wc -l) >= ${JOBS:-20})); do sleep 0.1; done
             check "$sample" &

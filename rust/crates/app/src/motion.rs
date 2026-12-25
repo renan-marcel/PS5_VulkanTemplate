@@ -96,6 +96,9 @@ pub struct Film {
     pub was: Image,
     pub depth: Image,
     pub extent: vk::Extent2D,
+    /// Added to the level of textures. Below zero for frames that add up to a
+    /// larger picture.
+    pub detail: f32,
 }
 
 impl Film {
@@ -121,6 +124,7 @@ impl Film {
             was: image(WAS, color)?,
             depth: image(DEPTH, vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT)?,
             extent,
+            detail: 0.0,
         })
     }
 
@@ -136,6 +140,11 @@ impl Film {
         for image in self.colors().into_iter().chain([&self.depth]) {
             unsafe { image.change(api, commands, Role::NEW, READ) };
         }
+    }
+
+    /// Bytes of its images.
+    pub fn bytes(&self) -> u64 {
+        4 * 4 * u64::from(self.extent.width) * u64::from(self.extent.height)
     }
 
     pub fn pass(&self) -> Pass {
@@ -279,7 +288,7 @@ impl Moving {
         })
     }
 
-    fn uniform(now: &Moment, before: &Moment, aspect: f32, shift: Vec2) -> Vec<f32> {
+    fn uniform([now, before]: [&Moment; 2], aspect: f32, shift: Vec2, detail: f32) -> Vec<f32> {
         let light = LIGHT.normalize();
         let (flat, view) = (now.camera.projection(aspect), now.camera.view());
         // The picture moves by `shift`, in parts of its size.
@@ -293,7 +302,7 @@ impl Moving {
             light.extend(0.0),
             now.camera.eye().extend(1.0),
             lens(&flat),
-            Vec4::new(now.time, before.time, map.texel, 0.0),
+            Vec4::new(now.time, before.time, map.texel, detail),
         ];
         let mut values = floats(&matrices, &vectors);
         matrices.clear();
@@ -372,11 +381,16 @@ impl Moving {
         &self,
         slot: usize,
         film: &Film,
-        [now, before]: [&Moment; 2],
+        moments: [&Moment; 2],
         shift: [f32; 2],
     ) -> Result<()> {
         let size = Vec2::new(film.extent.width as f32, film.extent.height as f32);
-        let values = Self::uniform(now, before, size.x / size.y, Vec2::from(shift) / size);
+        let values = Self::uniform(
+            moments,
+            size.x / size.y,
+            Vec2::from(shift) / size,
+            film.detail,
+        );
         Ok(unsafe { self.slots[slot].0.write(0, gpu::bytes(&values)) }?)
     }
 

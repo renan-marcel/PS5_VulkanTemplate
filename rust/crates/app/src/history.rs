@@ -48,12 +48,12 @@ impl Order {
     }
 }
 
-/// Shifts smaller than a pixel, which fill it evenly over eight frames. From
-/// -0.5 to 0.5.
-pub fn jitter(frame: u32) -> [f32; 2] {
+/// Shifts smaller than a pixel, from -0.5 to 0.5, which fill it evenly over
+/// `count` frames.
+pub fn jitter(frame: u32, count: u32) -> [f32; 2] {
     // Halton's numbers for 2 and 3.
     let part = |base: u32| {
-        let (mut at, mut size, mut sum) = (frame % 8 + 1, 1.0, 0.0);
+        let (mut at, mut size, mut sum) = (frame % count + 1, 1.0, 0.0);
         while at > 0 {
             size /= base as f32;
             sum += size * (at % base) as f32;
@@ -117,13 +117,13 @@ mod tests {
 
     #[test]
     fn shifts_stay_in_the_pixel() {
-        let all: [[f32; 2]; 8] = core::array::from_fn(|frame| jitter(frame as u32));
+        let all: [[f32; 2]; 8] = core::array::from_fn(|frame| jitter(frame as u32, 8));
         for axis in [0, 1] {
             let sum: f32 = all.iter().map(|shift| shift[axis]).sum();
             assert!(sum.abs() < 0.7, "{sum}");
             assert!(all.iter().all(|shift| shift[axis].abs() < 0.5));
         }
-        assert_eq!(jitter(3), jitter(11));
-        assert_ne!(jitter(3), jitter(4));
+        assert_eq!(jitter(3, 8), jitter(11, 8));
+        assert_ne!(jitter(3, 8), jitter(4, 8));
     }
 }

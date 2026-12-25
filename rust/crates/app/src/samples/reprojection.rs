@@ -81,6 +81,7 @@ struct Reprojection {
     shift: [f32; 2],
     camera: Camera,
     time: f32,
+    /// Counts steps.
     frame: u32,
     stopped: bool,
     what: What,
@@ -178,13 +179,14 @@ impl Sample for Reprojection {
             self.camera = CAMERA;
             self.order.cut();
         }
+        self.frame = self.frame.wrapping_add(1);
         if !self.stopped {
             self.time += seconds;
         }
     }
 
-    fn needs_all(&self) -> bool {
-        true
+    fn needs(&self) -> u32 {
+        3
     }
 
     fn mode(&self) -> &'static str {
@@ -211,14 +213,13 @@ impl Sample for Reprojection {
             (Some((moment, shift)), Some(_)) => (moment, *shift),
             _ => (&now, [0.0; 2]),
         };
-        let own = jitter(self.frame);
+        let own = jitter(self.frame.wrapping_sub(1), 8);
         let film = &self.films[self.turn.write];
         // The GPU finished the last frame of this slot. The one before this one
         // comes first on the same queue, and only this frame's film changes.
         unsafe { self.yard.moving.run(frame, slot, film, [&now, before], own) }?;
         self.shift = [shift[0] - own[0], shift[1] - own[1]];
         self.last = Some((now, own));
-        self.frame += 1;
         Ok(())
     }
 

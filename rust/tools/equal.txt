@@ -10,3 +10,6 @@ volumetriclighting.off volumetriclighting.clear 0
 volumetriclighting volumetriclighting.many 1
 volumetriclighting.few volumetriclighting.many 1
 reprojection reprojection.now 1 10 83 78 15
+temporalupscale temporalupscale.native 1.3
+temporalupscale.720 temporalupscale.native 1.6
+temporalupscale.1440 temporalupscale.native 1.1

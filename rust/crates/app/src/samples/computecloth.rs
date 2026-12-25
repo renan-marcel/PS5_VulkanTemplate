@@ -345,8 +345,8 @@ impl Sample for ComputeCloth {
         BACKGROUND
     }
 
-    fn needs_all(&self) -> bool {
-        true
+    fn needs(&self) -> u32 {
+        u32::MAX
     }
 
     fn mode(&self) -> &'static str {

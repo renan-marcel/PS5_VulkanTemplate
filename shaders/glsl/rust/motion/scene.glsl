@@ -15,6 +15,7 @@ layout (set = 0, binding = 0) uniform Scene {
 	float time;
 	float time_before;
 	float texel;      // Of the shadow map, in meters.
+	float detail;     // Added to the level of textures.
 	mat4 places[MOVERS];
 	mat4 places_before[MOVERS];
 	mat4 joints[JOINTS];

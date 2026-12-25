@@ -176,8 +176,8 @@ impl Sample for ComputeParticles {
         [0.025, 0.025, 0.025, 1.0]
     }
 
-    fn needs_all(&self) -> bool {
-        true
+    fn needs(&self) -> u32 {
+        u32::MAX
     }
 
     fn passes(&self) -> Vec<Pass> {

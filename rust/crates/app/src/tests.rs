@@ -237,12 +237,16 @@ fn reference_runs_save_every_sample() {
         let entry = all[at];
         let name = samples::full_name(entry, variant);
         assert_eq!(*path, format!("screenshots/{name}.ppm"));
-        // One frame of ten, and the picture. What the GPU moves needs all, and so do
-        // pictures made with the last one.
-        let frames = match entry.name {
-            "computeparticles" | "computecloth" | "reprojection" => entry.frames,
-            _ => (entry.frames - 1).div_ceil(10) + 1,
+        // One frame of ten, and those that the picture is made of. What the GPU moves
+        // needs all.
+        let needs = match (entry.name, variant) {
+            ("computeparticles" | "computecloth", _) => entry.frames,
+            ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,
+            ("temporalupscale", _) => 96,
+            _ => 1,
         };
+        let drawn = |step: &u32| step.is_multiple_of(10) || entry.frames - step <= needs;
+        let frames = (0..entry.frames).filter(drawn).count();
         let end = format!("sample {name}: ok, {frames} frames");
         assert!(desk.lines.borrow().iter().any(|l| l.starts_with(&end)));
     }

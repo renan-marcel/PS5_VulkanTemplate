@@ -14,7 +14,7 @@ void main()
 {
 	vec3 color = inColor, normal = normalize(inNormal);
 	if (inKind >= 0.0) {
-		vec4 leaf = texture(leaves, vec3(inPlace, inKind));
+		vec4 leaf = texture(leaves, vec3(inPlace, inKind), scene.detail);
 		if (leaf.a < 0.5) {
 			discard;
 		}
@@ -23,7 +23,7 @@ void main()
 		normal = vec3(0.0, 1.0, 0.0);
 	} else if (inKind == -2.0) {
 		// Tiles, which become a tone where they are smaller than a pixel.
-		vec2 at = inPosition.xz, wide = fwidth(at);
+		vec2 at = inPosition.xz, wide = fwidth(at) * exp2(scene.detail);
 		vec2 wave = abs(fract(at * 0.5) * 2.0 - 1.0) - 0.5;
 		wave = clamp(wave / max(wide, 1e-4) + 0.5, 0.0, 1.0);
 		float tile = mix(wave.x, 1.0 - wave.x, wave.y);

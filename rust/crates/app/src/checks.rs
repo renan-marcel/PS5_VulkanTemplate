@@ -1187,7 +1187,7 @@ fn motion(context: &Context<'_>) -> Result<()> {
             Some((was, before, shift)) if valid => (*was, before, *shift),
             _ => (now, &moment, [0.0; 2]),
         };
-        let own = jitter(count);
+        let own = jitter(count, 8);
         let film = &films[turn.write];
         let lens = lens(&camera.projection(size.x / size.y));
         let words_in = [
