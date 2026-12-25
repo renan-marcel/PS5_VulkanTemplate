@@ -251,6 +251,9 @@ o original fez as imagens. `all` inclui todas essas telas.
 outra duração, use `frames N` e, se quiser a imagem, `screenshot`. O passo de tempo
 é fixo e o controle é ignorado, menos Options. **O título fecha sozinho no fim.**
 
+O título apaga o `test-run.txt` ao ler, então a próxima abertura mostra o menu. Para repetir um
+teste, envie o arquivo outra vez.
+
 `measure` mede os quadros de uma execução dessas e escreve o resumo no registro: p50, p95,
 p99 e o maior valor do quadro inteiro, da CPU, das esperas, da GPU e de cada passe, além da
 memória que as amostras alocaram. `overlay` também mostra isso sobre a imagem, que então
@@ -291,7 +294,8 @@ gráficas, ray query contra pipeline, cena dos raios refeita ou atualizada, somb
 oclusão, luz rebatida, filtros, path tracing e a estação em cinco qualidades. O que a GPU não
 consegue rodar fica registrado como omitido. O path tracing usa sempre 64 quadros sem
 aquecimento, para dar o tempo até 64 amostras por pixel. `resume` pula o que já tem arquivo,
-inclusive de uma falha, então uma nova execução continua do ponto seguinte. Se o programa
+inclusive de uma falha: envie o mesmo `test-run.txt` outra vez e a execução continua do ponto
+seguinte. Se o programa
 perder o progresso, ele para com um erro em vez de esperar para sempre.
 
 Junte as pastas `benchmarks` de cada aparelho:

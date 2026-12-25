@@ -37,6 +37,7 @@ unsafe extern "C" {
     fn fseek(file: *mut c_void, offset: c_long, origin: c_int) -> c_int;
     fn ftell(file: *mut c_void) -> c_long;
     fn mkdir(path: *const c_char, mode: u16) -> c_int;
+    fn remove(path: *const c_char) -> c_int;
 }
 
 const CLOCK_MONOTONIC: c_int = 4;
@@ -99,6 +100,19 @@ impl Console {
         }
     }
 
+    /// Read a file and delete it: the next start does not find it again.
+    pub fn take(&self, path: &str) -> Option<Vec<u8>> {
+        let bytes = self.read(path)?;
+        let name = full(path)?;
+        // SAFETY: the name ends with a zero and outlives the call.
+        if unsafe { remove(name.as_ptr()) } != 0 {
+            self.log(format_args!(
+                "{path} stays, and the next start reads it again"
+            ));
+        }
+        Some(bytes)
+    }
+
     /// Copy the log to `test-results.txt` from here on.
     pub fn start_report(&mut self) {
         self.report = File::open("test-results.txt", c"wb");
@@ -141,12 +155,17 @@ fn open_pad() -> Result<i32, i32> {
     }
 }
 
+/// Where a file of the title's folder is.
+fn full(path: &str) -> Option<CString> {
+    CString::new(format!("/app0/{path}")).ok()
+}
+
 /// An open file.
 struct File(*mut c_void);
 
 impl File {
     fn open(path: &str, mode: &CStr) -> Option<Self> {
-        let path = CString::new(format!("/app0/{path}")).ok()?;
+        let path = full(path)?;
         let file = unsafe { fopen(path.as_ptr(), mode.as_ptr()) };
         (!file.is_null()).then_some(Self(file))
     }
