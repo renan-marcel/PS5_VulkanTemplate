@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The interface kit over a 3D scene: what a game shows while it runs, and its
 //! pause menu.
-use super::{Entry, starter::Scene};
+use super::{Entry, Group, starter::Scene};
 use crate::{
     Context, Platform, Result, Sample,
     draw::Target,
@@ -29,6 +29,7 @@ use ps5_vulkan::{Recording, vk};
 
 pub const ENTRY: Entry = Entry {
     name: "uioverlay",
+    group: Group::Graphics,
     title: "UI over a game",
     about: "The interface kit over a 3D scene, which its plates blur",
     needs: |_| true,

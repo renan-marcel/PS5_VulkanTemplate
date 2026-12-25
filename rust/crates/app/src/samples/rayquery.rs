@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Shadows from rays that the fragment shader sends to the light.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -20,6 +20,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "rayquery",
+    group: Group::Graphics,
     title: "Ray queries",
     about: "Shadows from rays that the fragment shader traces",
     needs: |extras| extras.rays,

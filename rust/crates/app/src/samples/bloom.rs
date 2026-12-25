@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The glowing parts are drawn alone, blurred in two passes, and added to the
 //! scene.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -20,6 +20,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "bloom",
+    group: Group::Graphics,
     title: "Bloom",
     about: "Bright parts blurred in two passes and added back",
     needs: |_| true,

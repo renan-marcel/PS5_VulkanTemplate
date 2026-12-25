@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Shadows from the depth that the light sees.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -19,6 +19,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "shadowmapping",
+    group: Group::Graphics,
     title: "Shadow mapping",
     about: "The depth that a light sees, filtered into soft shadows",
     needs: |_| true,

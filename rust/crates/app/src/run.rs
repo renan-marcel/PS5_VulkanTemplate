@@ -76,6 +76,8 @@ pub struct Context<'a> {
     pub choices: &'a [&'static samples::Entry],
     /// Place of the last one that ran.
     pub last: Cell<usize>,
+    /// The page of the menu that it was chosen on.
+    pub group: Cell<samples::Group>,
     /// What the sample shows, if it has a choice.
     pub variant: Cell<&'static str>,
 }
@@ -96,8 +98,9 @@ pub trait Sample {
     /// the motors of the controller, files. Only runs with a user call it.
     fn act(&mut self, _: &dyn Platform) {}
 
-    /// The place of the sample that the user chose, if this is the menu.
-    fn opened(&self) -> Option<usize> {
+    /// The page and the place of the sample that the user chose, if this is the
+    /// menu.
+    fn opened(&self) -> Option<(samples::Group, usize)> {
         None
     }
 
@@ -495,7 +498,7 @@ enum End {
     /// The user wants the sample this many places ahead.
     Move(usize),
     /// The user chose the sample at this place.
-    Open(usize),
+    Open(samples::Group, usize),
     Leave,
 }
 
@@ -588,9 +591,9 @@ fn play(
             end = End::Leave;
             break;
         }
-        if let Some(at) = sample.opened() {
+        if let Some((group, at)) = sample.opened() {
             slots[slot] = Some(Slot::Rest(frame));
-            end = End::Open(at);
+            end = End::Open(group, at);
             break;
         }
         let draw = !settings.brief || steps.is_multiple_of(BRIEF);
@@ -677,6 +680,7 @@ pub unsafe fn run(
         live: !settings.counted(),
         choices: &list,
         last: Cell::new(0),
+        group: Cell::new(samples::Group::Graphics),
         variant: Cell::new(""),
     };
     platform.log(format_args!(
@@ -689,7 +693,10 @@ pub unsafe fn run(
             .set(now.map_or(context.last.get(), |(at, _)| at));
         context.variant.set(variant);
         now = match (play(&context, &screen, entry, settings)?, now) {
-            (End::Open(next), _) => Some((next, "")),
+            (End::Open(group, next), _) => {
+                context.group.set(group);
+                Some((next, ""))
+            }
             (End::Move(places), Some((at, _))) => Some(((at + places) % list.len(), "")),
             (End::Counted, _) => match plan.next() {
                 None => break,

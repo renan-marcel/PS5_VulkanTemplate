@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Particles that a compute shader moves, and that never leave the GPU.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, SLOTS, Sample,
     draw::{self, Blend, Look, Records},
@@ -18,6 +18,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "computeparticles",
+    group: Group::Graphics,
     title: "Compute particles",
     about: "Particles moved by a compute shader and drawn as points",
     needs: |_| true,

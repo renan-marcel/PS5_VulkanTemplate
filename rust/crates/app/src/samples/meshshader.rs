@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Triangles made by the GPU alone, without vertices or indices.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -18,6 +18,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "meshshader",
+    group: Group::Graphics,
     title: "Mesh shader",
     about: "Geometry from task and mesh shaders, without vertices",
     needs: |extras| extras.mesh,

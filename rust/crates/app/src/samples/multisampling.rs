@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Smooth edges from several samples per pixel.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -17,6 +17,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "multisampling",
+    group: Group::Graphics,
     title: "Multisampling",
     about: "Smooth edges from several samples per pixel",
     needs: |_| true,

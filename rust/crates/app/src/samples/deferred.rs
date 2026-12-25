@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Positions, normals and colors go to images first. One pass over the screen
 //! then lights every pixel once.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -20,6 +20,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "deferred",
+    group: Group::Graphics,
     title: "Deferred shading",
     about: "Positions, normals and colors in several targets, then the lights in one pass",
     needs: |_| true,

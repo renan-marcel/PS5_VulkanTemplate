@@ -63,8 +63,11 @@ Decisões:
 
 ## Controles
 
-O título abre em um menu: os botões direcionais ou o analógico esquerdo escolhem,
-Cross abre a amostra e Options sai.
+O título abre em um menu com páginas: gráficos, testes do hardware e do driver, e
+laboratório de ray tracing. Os botões direcionais ou o analógico esquerdo escolhem, L1, R1,
+esquerda e direita trocam de página, Cross abre a amostra e Options sai. Uma amostra pode
+aparecer em duas páginas, mas é a mesma, com o mesmo nome nos testes. Uma página sem nenhuma
+amostra que a GPU consiga rodar não aparece.
 
 Nas amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
 e Options volta ao menu. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.

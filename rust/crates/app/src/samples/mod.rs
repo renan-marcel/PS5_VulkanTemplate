@@ -25,10 +25,40 @@ mod uikit;
 mod uioverlay;
 mod uiscreen;
 
+/// A page of the menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    /// Techniques and interfaces.
+    Graphics,
+    /// What measures or stresses the console and its driver.
+    Tests,
+    /// Everything that traces rays.
+    Rays,
+}
+
+impl Group {
+    /// In the order of the menu.
+    pub const ALL: [Self; 3] = [Self::Graphics, Self::Tests, Self::Rays];
+
+    /// Name for people.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Graphics => "Graphics",
+            Self::Tests => "Hardware & Driver Tests",
+            Self::Rays => "Ray Tracing Laboratory",
+        }
+    }
+}
+
+/// Samples that a second page of the menu also shows, by name.
+const SHORTCUTS: &[(Group, &str)] = &[(Group::Tests, "foundation"), (Group::Rays, "rayquery")];
+
 /// A sample that can be created.
 pub struct Entry {
-    /// Name used in files and test runs.
+    /// Name used in files, reports and test runs. It never changes.
     pub name: &'static str,
+    /// Its page of the menu.
+    pub group: Group,
     /// Name for people.
     pub title: &'static str,
     /// What it shows.
@@ -76,6 +106,17 @@ pub fn usable(extras: &Extras) -> Vec<&'static Entry> {
     ALL.iter().filter(|entry| (entry.needs)(extras)).collect()
 }
 
+/// The places of a list of samples on each page of the menu, shortcuts last.
+/// Pages without samples are left out.
+pub fn pages(list: &[&'static Entry]) -> Vec<(Group, Vec<usize>)> {
+    let pages = Group::ALL.map(|group| {
+        let own = (0..list.len()).filter(|&at| list[at].group == group);
+        let others = (0..list.len()).filter(|&at| SHORTCUTS.contains(&(group, list[at].name)));
+        (group, own.chain(others).collect::<Vec<_>>())
+    });
+    pages.into_iter().filter(|(_, at)| !at.is_empty()).collect()
+}
+
 /// A place in a list of samples, and what the sample shows there. Most samples
 /// have only one thing to show, with an empty name.
 pub type Choice = (usize, &'static str);
@@ -116,6 +157,35 @@ pub fn find(list: &[&'static Entry], name: &str) -> Result<Choice> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortcuts_are_the_same_samples() {
+        for (i, entry) in ALL.iter().enumerate() {
+            assert!(ALL[..i].iter().all(|other| other.name != entry.name));
+        }
+        for &(group, name) in SHORTCUTS {
+            let entry = ALL.iter().find(|entry| entry.name == name).unwrap();
+            assert_ne!(entry.group, group);
+        }
+        let all: Vec<_> = ALL.iter().collect();
+        let shown: usize = pages(&all).iter().map(|(_, at)| at.len()).sum();
+        assert_eq!(shown, ALL.len() + SHORTCUTS.len());
+        // Tests and reports go through each sample once.
+        let names = choices(&all).filter(|(_, variant)| variant.is_empty());
+        assert_eq!(names.count(), ALL.len());
+    }
+
+    #[test]
+    fn pages_without_rays_stay() {
+        let plain = usable(&Extras::default());
+        let found = pages(&plain);
+        let groups: Vec<_> = found.iter().map(|&(group, _)| group).collect();
+        assert_eq!(groups, [Group::Graphics, Group::Tests]);
+        for (_, places) in &found {
+            assert!(places.iter().all(|&at| plain[at].name != "rayquery"));
+        }
+        assert_eq!(pages(&[]), []);
+    }
 
     #[test]
     fn other_samples_run_without_extras() {

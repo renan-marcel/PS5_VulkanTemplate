@@ -3,7 +3,7 @@
 //!
 //! A variant names a design. It plays the design's tour, the scripted input
 //! that the pictures of the original were made with.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Error, Platform, Result, Sample,
     input::Input,
@@ -19,6 +19,7 @@ use ps5_vulkan::Recording;
 
 pub const ENTRY: Entry = Entry {
     name: "uikit",
+    group: Group::Graphics,
     title: "UI designs",
     about: "Twenty-one complete interfaces, from a console's home screen to an inventory",
     needs: |_| true,

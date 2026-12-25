@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A glTF scene as its file describes it: each part keeps its own matrix, and
 //! the vertex shader puts it in place.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -19,6 +19,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "gltfloading",
+    group: Group::Graphics,
     title: "glTF model loading",
     about: "A glTF scene: meshes, materials, textures and the tree of nodes",
     needs: |_| true,
