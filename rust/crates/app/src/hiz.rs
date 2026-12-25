@@ -139,10 +139,6 @@ impl Pyramid {
         &self.image
     }
 
-    pub fn levels(&self) -> u32 {
-        self.parts.len() as u32
-    }
-
     /// Both are measured on their own.
     pub fn passes(&self) -> [Pass; 2] {
         let extent = self.extent;

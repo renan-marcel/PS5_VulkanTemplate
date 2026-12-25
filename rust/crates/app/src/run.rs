@@ -122,8 +122,9 @@ pub trait Sample {
         vk::SampleCountFlags::TYPE_1
     }
 
-    /// Whether the GPU also moves the scene, so no frame can be left out.
-    fn moves_on_gpu(&self) -> bool {
+    /// Whether a frame needs the picture of the last one, or the GPU also moves
+    /// the scene. Then no frame can be left out.
+    fn needs_all(&self) -> bool {
         false
     }
 
@@ -694,7 +695,7 @@ fn play(
         }
         let draw = !settings.brief || steps.is_multiple_of(BRIEF);
         steps += 1;
-        if !draw && !sample.moves_on_gpu() {
+        if !draw && !sample.needs_all() {
             slots[slot] = Some(Slot::Rest(frame));
             continue;
         }

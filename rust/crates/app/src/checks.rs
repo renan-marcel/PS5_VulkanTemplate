@@ -8,8 +8,11 @@ use crate::{
     culling::{Culling, LODS, Object, View},
     draw::{self, Look, depth_aspect},
     gpu::{self, shader},
+    history::{Key, Order, jitter},
     hiz::Pyramid,
-    model::moved,
+    model::{Model, moved},
+    motion::{Film, Moment, Moving, mark, mover},
+    occlusion::lens,
     random::Random,
     run::WAIT_NS,
     samples::{
@@ -22,7 +25,7 @@ use crate::{
 };
 use alloc::{format, vec, vec::Vec};
 use core::f32::consts::FRAC_PI_2;
-use glam::{Quat, Vec2, Vec3, Vec4};
+use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, ImagePart, Pipeline,
     PipelineLayout, Place, Role, Slot, Stage, ash, levels, vk,
@@ -39,6 +42,7 @@ const ALL: &[(&str, Check)] = &[
     ("land", land),
     ("patches", patches),
     ("occlusion", occlusion),
+    ("motion", motion),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
@@ -1093,4 +1097,197 @@ fn hides(
         hidden += found.hidden;
     }
     Ok(hidden)
+}
+
+/// A wall on the left, a sheet that moves in front of it, and the sky, for which
+/// the CPU knows where each pixel was.
+fn motion(context: &Context<'_>) -> Result<()> {
+    let device = context.device;
+    let extent = vk::Extent2D {
+        width: 320,
+        height: 180,
+    };
+    let size = Vec2::new(320.0, 180.0);
+    let camera = Camera {
+        rotation: Vec3::ZERO,
+        angle: 60.0,
+        near: 0.1,
+        far: 100.0,
+        flip: true,
+        walk: Some(1.0),
+        ..Camera::ORBIT
+    };
+    let mut model = Model::empty();
+    let (wall, sheet) = (10.0, 5.0);
+    model.cuboid(
+        Vec3::new(-20.0, 0.0, -wall - 0.1),
+        Vec3::new(20.0, 30.0, 0.1),
+        Vec3::ONE,
+    );
+    let from = mark(&mut model, 0, -1.0);
+    model.cuboid(Vec3::ZERO, Vec3::new(0.5, 0.5, 0.01), Vec3::ONE);
+    mark(&mut model, from, mover(1));
+    let moving = Moving::new(context, &model, None)?;
+    let films = [Film::new(device, extent)?, Film::new(device, extent)?];
+    // The first frame has a last one that nothing filled.
+    unsafe {
+        device.run(WAIT_NS, |api, commands| {
+            films.iter().for_each(|film| film.open(api, commands));
+        })
+    }?;
+    let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
+    let exact = gpu::sampler(context, vk::Filter::NEAREST, edge, 1.0)?;
+
+    // How long a pixel is at a distance.
+    let pixel = |away: f32| 2.0 * libm::tanf(30.0_f32.to_radians()) * away / size.y;
+    // The camera's place and turn, and the sheet's place, both in meters.
+    let still = (0.0, 0.0, -1.0);
+    let (step, side) = (pixel(sheet), pixel(wall));
+    let frames = [
+        ("first", still, false),
+        ("still", still, true),
+        ("still again", still, true),
+        ("a pixel", (0.0, 0.0, -1.0 + step), true),
+        ("back", still, true),
+        ("a part of a pixel", (0.0, 0.0, -1.0 - 0.25 * step), true),
+        ("far", (0.0, 0.0, -1.0 + 40.0 * step), true),
+        ("the camera", (side, 0.0, -1.0 + 40.0 * step), true),
+        ("a turn", (side, 180.0, -1.0), true),
+        ("after the turn", (side, 180.0, -1.0), true),
+        ("a cut", still, false),
+        ("after the cut", still, true),
+    ];
+    let mut order = Order::default();
+    type Frame = ((f32, f32, f32), Moment, [f32; 2]);
+    let mut last: Option<Frame> = None;
+    let (mut all, mut lost) = (0, 0);
+    for (count, (name, now, valid)) in (0..).zip(frames) {
+        if name == "a cut" {
+            order.cut();
+        }
+        let turn = order.turn(Key {
+            size: [extent.width, extent.height],
+            mode: 0,
+        });
+        if turn.read.is_some() != valid {
+            return Err(Error::Data("history"));
+        }
+        let (place, angle, x) = now;
+        let moment = Moment {
+            camera: Camera {
+                position: Vec3::new(-place, 0.0, 0.0),
+                rotation: Vec3::new(0.0, angle, 0.0),
+                ..camera
+            },
+            time: 0.0,
+            places: [Mat4::from_translation(Vec3::new(x, 0.0, -sheet - 0.01)); 4],
+            joints: Vec::new(),
+        };
+        let (was, before, shift) = match &last {
+            Some((was, before, shift)) if valid => (*was, before, *shift),
+            _ => (now, &moment, [0.0; 2]),
+        };
+        let own = jitter(count);
+        let film = &films[turn.write];
+        let lens = lens(&camera.projection(size.x / size.y));
+        let words_in = [
+            lens.x,
+            lens.y,
+            lens.z,
+            lens.w,
+            shift[0] - own[0],
+            shift[1] - own[1],
+        ];
+        let mut words_in = words_in.map(f32::to_bits).to_vec();
+        words_in.extend([valid.into(), 0]);
+        let usage = vk::BufferUsageFlags::UNIFORM_BUFFER;
+        let settings = gpu::buffer(context, gpu::bytes(&words_in), usage)?;
+        let found = paper(
+            context,
+            vk::Extent2D {
+                width: extent.width * 4,
+                ..extent
+            },
+        )?;
+        let texture = vk::DescriptorType::COMBINED_IMAGE_SAMPLER;
+        let other = &films[1 - turn.write];
+        let code = shader!("rust/checks/motion.comp.spv");
+        let work = Work::new(
+            context,
+            code,
+            &[
+                (texture, Binding::Texture(&film.motion, &exact)),
+                (texture, Binding::Texture(&film.was, &exact)),
+                (texture, Binding::Texture(&other.depth, &exact)),
+                (
+                    vk::DescriptorType::UNIFORM_BUFFER,
+                    Binding::Uniform(&settings),
+                ),
+                (vk::DescriptorType::STORAGE_BUFFER, Binding::Storage(&found)),
+            ],
+        )?;
+        let mut result = Ok(());
+        // Everything lives until the end, and `run` waits for it.
+        unsafe {
+            device.run(WAIT_NS, |api, commands| {
+                result = moving.record(api, commands, film, [&moment, before], own);
+                work.record(api, commands, 0, extent);
+                show(api, commands);
+            })
+        }?;
+        result?;
+
+        // The turn looks away from everything, so only the sky is there.
+        let turned = |angle: f32| angle != 0.0;
+        let middle = |(place, _, x): (f32, f32, f32)| {
+            size * 0.5 + Vec2::new((x - place) / pixel(sheet), 0.0)
+        };
+        let border = |(place, _, _): (f32, f32, f32)| size.x * 0.5 - place / pixel(wall);
+        let half = 0.5 / pixel(sheet);
+        // Below zero inside.
+        let outside = |frame, at: Vec2| (at - middle(frame)).abs().max_element() - half;
+        let found = words(&found)?;
+        for (at, got) in (0..).zip(found.as_chunks::<4>().0) {
+            let got = got.map(f32::from_bits);
+            let center = Vec2::new((at % 320) as f32 + 0.5, (at / 320) as f32 + 0.5);
+            let here = center - Vec2::from(own);
+            let (box_now, wall_now) = (outside(now, here), here.x - border(now));
+            // Which surface a pixel at an edge has does not matter here.
+            if !turned(now.1) && (box_now.abs() < 1.0 || wall_now.abs() < 1.0) {
+                continue;
+            }
+            let (way, in_box) = if turned(now.1) {
+                (Vec2::ZERO, false)
+            } else if box_now < 0.0 {
+                (middle(was) - middle(now), true)
+            } else if wall_now < 0.0 {
+                (Vec2::new(border(was) - border(now), 0.0), false)
+            } else {
+                (Vec2::ZERO, false)
+            };
+            let there = here + way;
+            let rim = there.min(size - there).min_element();
+            let covered = outside(was, there);
+            if (valid && !turned(was.1) && !in_box && covered.abs() < 2.5) || rim.abs() < 1.5 {
+                continue;
+            }
+            let uncovered = !turned(was.1) && !in_box && covered < 0.0;
+            let known = valid && now.1 == was.1 && rim > 0.0 && !uncovered;
+            // Directions behind the camera have no place in the picture.
+            let right_way = now.1 != was.1 || (Vec2::new(got[0], got[1]) - way).length() < 0.02;
+            if !right_way || (got[3] == 1.0) != known {
+                context.platform.log(format_args!(
+                    "motion, {name}: {got:?} at {center} instead of {way}, {known}"
+                ));
+                return Err(Error::Data("what the GPU wrote"));
+            }
+            all += 1;
+            lost += u32::from(valid && !known);
+        }
+        last = Some((now, moment, own));
+    }
+    context.platform.log(format_args!(
+        "motion: {all} pixels came from where they were, and {lost} were new"
+    ));
+    Ok(())
 }

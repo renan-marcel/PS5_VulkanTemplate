@@ -345,7 +345,7 @@ impl Sample for ComputeCloth {
         BACKGROUND
     }
 
-    fn moves_on_gpu(&self) -> bool {
+    fn needs_all(&self) -> bool {
         true
     }
 

@@ -24,6 +24,7 @@ mod parallaxmapping;
 mod pbrtexture;
 mod planarreflections;
 mod rayquery;
+mod reprojection;
 mod shadowmapping;
 mod shadowmappingcascade;
 mod ssao;
@@ -109,6 +110,7 @@ pub const ALL: &[Entry] = &[
     ssr::ENTRY,
     hizocclusion::ENTRY,
     volumetriclighting::ENTRY,
+    reprojection::ENTRY,
     gltfskinning::ENTRY,
     ssao::ENTRY,
     shadowmappingcascade::ENTRY,
@@ -151,6 +153,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
         "uikit" => uikit::VARIANTS,
         "hizocclusion" => hizocclusion::VARIANTS,
         "volumetriclighting" => volumetriclighting::VARIANTS,
+        "reprojection" => reprojection::VARIANTS,
         "ssr" => ssr::VARIANTS,
         "terraintessellation" => terraintessellation::VARIANTS,
         "water" => water::VARIANTS,

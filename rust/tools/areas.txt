@@ -10,3 +10,4 @@ ssr.missed 250 100 500 800 0 60          # The box in the floor, but the picture
 volumetriclighting.alone 190 450 40 100 0 10   # In front of the column, where no sun comes.
 volumetriclighting.alone 965 350 20 100 0 12   # The wall beside the window, without a halo.
 volumetriclighting.alone 750 540 20 20 40 110  # The light of the window.
+reprojection.ways 830 560 20 30 85 100    # The floor hardly moves.
