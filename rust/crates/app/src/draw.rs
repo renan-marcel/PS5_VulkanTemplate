@@ -216,7 +216,9 @@ impl Look<'_> {
         if self.points > 0 {
             info = info.tessellation_state(&patches);
         }
-        Ok(unsafe { Pipeline::cached(layout, self.shaders, info, cache) }?)
+        let pipeline = unsafe { Pipeline::cached(layout, self.shaders, info, cache) }?;
+        crate::watch::one_more();
+        Ok(pipeline)
     }
 }
 

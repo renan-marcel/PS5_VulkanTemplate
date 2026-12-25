@@ -13,6 +13,21 @@ struct State {
     rings: [u64; 2],
 }
 
+/// See [`app::Platform::patrol`].
+pub fn patrol(mut look: app::Patrol) -> Option<Box<dyn app::crew::Handle>> {
+    let (end, ended) = std::sync::mpsc::channel::<()>();
+    let main = move || {
+        let pause = std::time::Duration::from_millis(100);
+        // Dropping the other end is the sign to stop.
+        while ended.recv_timeout(pause) == Err(std::sync::mpsc::RecvTimeoutError::Timeout) {
+            look(&|line| println!("{line}"));
+        }
+    };
+    let thread = Builder::new().name("watch".into()).spawn(main).ok()?;
+    // The fields of a tuple are dropped in this order.
+    Some(Box::new((end, Thread(Some(thread)))))
+}
+
 /// The standard library's guards cannot leave a function, so this is a lock
 /// made with one of them.
 #[derive(Default)]
@@ -123,6 +138,21 @@ mod tests {
             });
             assert_eq!(runs.load(Ordering::Relaxed), most as u32);
         }
+    }
+
+    #[test]
+    fn a_patrol_ends_with_its_handle() {
+        let runs = std::sync::Arc::new(AtomicU32::new(0));
+        let own = runs.clone();
+        let handle = patrol(Box::new(move |_| {
+            own.fetch_add(1, Ordering::Relaxed);
+        }));
+        while runs.load(Ordering::Relaxed) < 2 {
+            std::thread::yield_now();
+        }
+        drop(handle);
+        // The thread is gone, and with it the job's copy.
+        assert_eq!(std::sync::Arc::strong_count(&runs), 1);
     }
 
     #[test]

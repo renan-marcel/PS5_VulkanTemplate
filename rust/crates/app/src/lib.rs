@@ -48,6 +48,7 @@ mod temporal;
 mod tests;
 mod text;
 mod ui;
+mod watch;
 
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::fmt;
@@ -63,6 +64,9 @@ pub const SLOTS: usize = 2;
 /// system.
 pub type Fill = Box<dyn FnMut(&mut [[i16; 2]]) + Send>;
 
+/// Looks at the program from another thread.
+pub type Patrol = Box<dyn FnMut(&dyn Fn(&str)) + Send>;
+
 /// What the program needs from the system.
 pub trait Platform {
     /// Write one line to the log.
@@ -75,6 +79,11 @@ pub trait Platform {
     }
     /// Up to `size` threads to share work with. `None` if there are none.
     fn crew(&self, _size: usize) -> Option<Box<dyn crew::Crew>> {
+        None
+    }
+    /// Call `look` about ten times a second on a thread of its own, until the
+    /// handle is dropped. `look` gets a way to write to the log from there.
+    fn patrol(&self, _look: Patrol) -> Option<Box<dyn crew::Handle>> {
         None
     }
     /// Read a file of the program's folder.

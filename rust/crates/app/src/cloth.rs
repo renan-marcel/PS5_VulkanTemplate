@@ -126,7 +126,7 @@ impl Cloth {
         let layout = PipelineLayout::new(device, &[&slots], &[constants])?;
         // The shaders have this set and these constants.
         let pipeline =
-            |code: &[u32]| unsafe { Pipeline::compute(&layout, &Stage::new(compute, code)) };
+            |code: &[u32]| unsafe { crate::watch::compute(&layout, &Stage::new(compute, code)) };
         Ok(Self {
             side,
             start,

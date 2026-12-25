@@ -74,6 +74,15 @@ case $part in
                 ! grep -E 'VUID|SYNC-HAZARD|Validation (Error|Warning)' "$log"
         }
         cover || { cat "$out/overlay.log"; exit 1; }
+        # A busy CPU for longer than the limit is noticed once, and so is its end.
+        stop() {
+            local log=$out/watch.log
+            mkdir -p "$out/overlay"
+            "$bin" freezediagnostic "$out/overlay" "frames 20" "watch 2" >"$log" 2>&1 &&
+                [[ $(grep -c '^no progress for 2' "$log") == 1 ]] &&
+                [[ $(grep -c '^it went on after 2' "$log") == 1 ]]
+        }
+        stop || { cat "$out/watch.log"; exit 1; }
         # What the GPU does, for the parts without a picture.
         "$bin" check "$out" >"$out/check.log" 2>&1 && grep '^check' "$out/check.log" &&
             grep -q 'Insert instance layer "VK_LAYER_KHRONOS_validation"' "$out/check.log" &&

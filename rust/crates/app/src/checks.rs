@@ -94,7 +94,7 @@ impl Work {
             .size(4);
         let layout = PipelineLayout::new(context.device, &[&slots], &[words])?;
         // The checks' shaders have these resources and at most this constant.
-        let pipeline = unsafe { Pipeline::compute(&layout, &Stage::new(COMPUTE, code)) }?;
+        let pipeline = unsafe { crate::watch::compute(&layout, &Stage::new(COMPUTE, code)) }?;
         Ok(Self {
             set,
             layout,
