@@ -61,6 +61,13 @@ Never change a published ZIP in place: its notes name its commit and its sha256.
 Publish a new version instead (an asset-only change is a small version, built the
 same way).
 
+## The two titles of PS5_VulkanTemplate
+
+There the release is made by CI, from both titles at once (`rust/README.md`, "Publicar uma
+versão"): raise the version in a `release/` branch, tag `rust-v<version>` on `main`, and
+`rust-release.yml` builds the C++ and the Rust ZIP into a **draft**. Run both ZIPs of the
+draft on the console, open each once by hand to see its menu, and only then publish.
+
 ## Release notes
 
 `references/release-notes.md` has the skeleton. The fixed parts:

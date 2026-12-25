@@ -37,6 +37,29 @@ view), `overlay off` hides the samples' settings windows (imgui keeps its own), 
 `beat 0.592` gives programs that move with music the beat in seconds. References
 are made without them.
 
+### The Rust title's test runs
+
+`rust/` reads a `test-run.txt` of its own form, one setting a line (`rust/README.md`,
+"Execução de teste no console"). Like the C++ title it deletes the file when it reads it,
+so write it again before each run. Releases up to `rust-v1.0.0` left it there: a launch by
+hand repeated the test and never showed the menu.
+
+| To | Lines |
+| --- | --- |
+| check what the GPU computes | `check` |
+| draw every sample and variant, with times | `sample all`, `reference`, `measure` |
+| compare consoles and techniques | `sample scenarios`, `benchmark`, `resume`, `console fat 13.60` |
+| open and close one sample 50 times | `sample NAME`, `benchmark 0 10 50` |
+| run one sample for 15 minutes at 60 | `sample NAME`, `benchmark 0 54000 1` |
+
+- `test-results.txt` ends with `ends: status 0`, or with what failed. Follow that line, not
+  the word "failed", which passing lines contain too.
+- `check` goes on after a wrong result, so one run shows all of them.
+- The program cannot ask which model the console is. Write `console` only with what a
+  person confirmed.
+- Never upload a build while a title measures.
+- `python rust/tools/report.py fat=FOLDER` compares the results of several consoles.
+
 ### Recording through a capture card
 
 What a 1080p60 USB capture card ("USB3 Video", a V4L2 device: raw YUYV 4:2:2 at

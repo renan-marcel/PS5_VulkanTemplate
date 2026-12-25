@@ -8,6 +8,9 @@ completas. Ela roda no console com RADV, usa a camada segura
 
 O título é **PPSA99230**, então convive com o demo em C++ (PPSA99130).
 
+A documentação do repositório inteiro está em [docs/](../docs/README.md), com imagens de cada
+amostra no [catálogo](../docs/04-catalogo-de-amostras.md).
+
 ## Instalar
 
 1. Baixe `PPSA99230-rust-v1.0.0.zip` na
