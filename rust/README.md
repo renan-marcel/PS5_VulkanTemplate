@@ -39,7 +39,7 @@ Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `wa
 | Terreno | `terraintessellation` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
-| Laboratório de ray tracing | `rayquery`, em Luz e sombra, também aparece aqui. `raytracingbasic`: um raio por pixel em um triângulo ou em três esferas, sem desenhar geometria. `raytracingmaterials`: barro, metal e luz na mesma malha, escolhidos pela tabela de shaders e por uma lista. `raytracingshadows`: a sombra da mesma lâmpada em cinco técnicas. `raytracingsoftshadows`: uma lâmpada com tamanho, com um a oito raios por pixel. `raytracingreflections`: metal e piso polido em seis técnicas; o modo híbrido só traça onde a tela não tem resposta. `raytracingrefractions`: vidro que desvia, espelha e colore a luz, com reflexão interna total e limite fixo de raios. `raytracingao`: cantos que recebem menos luz ambiente, comparando a SSAO com raios de verdade. `raytracingdynamic`: 256 objetos e um lago com ondas, com a cena dos raios refeita ou atualizada a cada quadro. `raytracingprocedural`: Bolas e ovos sem triângulos, que um shader de interseção acha pela fórmula. `raytracingdenoiser`: Um raio por pixel, limpo com os vizinhos, com os quadros anteriores e com os dois. `raytracinggi`: Uma caixa com uma parede vermelha e outra verde, cuja cor chega a tudo. `pathtracing`: caminhos completos de luz da câmera até uma lâmpada, um por pixel em cada quadro, que se somam até a imagem ficar limpa; ouro, vidro, sombras e luz concentrada pelo vidro saem do mesmo cálculo |
+| Laboratório de ray tracing | `rayquery`, em Luz e sombra, e `orbitalstation`, com raios em três das seis qualidades, também aparecem aqui. `raytracingbasic`: um raio por pixel em um triângulo ou em três esferas, sem desenhar geometria. `raytracingmaterials`: barro, metal e luz na mesma malha, escolhidos pela tabela de shaders e por uma lista. `raytracingshadows`: a sombra da mesma lâmpada em cinco técnicas. `raytracingsoftshadows`: uma lâmpada com tamanho, com um a oito raios por pixel. `raytracingreflections`: metal e piso polido em seis técnicas; o modo híbrido só traça onde a tela não tem resposta. `raytracingrefractions`: vidro que desvia, espelha e colore a luz, com reflexão interna total e limite fixo de raios. `raytracingao`: cantos que recebem menos luz ambiente, comparando a SSAO com raios de verdade. `raytracingdynamic`: 256 objetos e um lago com ondas, com a cena dos raios refeita ou atualizada a cada quadro. `raytracingprocedural`: Bolas e ovos sem triângulos, que um shader de interseção acha pela fórmula. `raytracingdenoiser`: Um raio por pixel, limpo com os vizinhos, com os quadros anteriores e com os dois. `raytracinggi`: Uma caixa com uma parede vermelha e outra verde, cuja cor chega a tudo. `pathtracing`: caminhos completos de luz da câmera até uma lâmpada, um por pixel em cada quadro, que se somam até a imagem ficar limpa; ouro, vidro, sombras e luz concentrada pelo vidro saem do mesmo cálculo |
 | Testes do hardware | `memorystress`: uma alocação por objeto contra blocos divididos, com limite, falha simulada e procura de vazamentos. `texturecompression`: imagens em BC1, BC3, BC4, BC5, BC6H e BC7 contra os originais. `pipelinecache`: criar as mesmas pipelines do zero, da memória, do armazenamento e sob demanda. `multithreadrecording`: os mesmos desenhos gravados por uma a oito threads. `freezediagnostic`: o diário de cada quadro e o que ele diz quando nada avança. `framepacing`: a mesma animação a 30, 40 e 60 quadros por segundo, e quão regulares eles são. `descriptorbenchmark`: sete formas de dar valores a um desenho e quatro de escolher sua textura. `geometrybenchmark`: os mesmos triângulos feitos por vertex, mesh, tesselação e geometry shader, com trabalho fixo e com escolha do que desenhar |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
 | Interfaces | `uiscreen`: tela inicial de um console. `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D. `uikit`: 21 telas completas e a biblioteca de componentes |
@@ -85,7 +85,22 @@ do quadro, da CPU, das esperas, da GPU e de cada passe, um gráfico dos últimos
 Sem relógio na GPU, aparece "unavailable" em vez de zero. As interfaces completas ficam com o
 controle inteiro e não mostram isso. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
 Na `orbitalstation`, a câmera anda sozinha até um analógico se mover ou Cross ser apertado, e
-Circle recomeça o passeio.
+Circle recomeça o passeio. Triangle passa por seis qualidades, e só a que está em uso ocupa memória:
+
+| Qualidade | Linhas | Sombra do sol | Reflexos | Oclusão | Luz rebatida |
+| --- | --- | --- | --- | --- | --- |
+| Economy | 1080 | um mapa | não tem | da tela | aproximada |
+| Performance | 1080 | três mapas | da tela | da tela | aproximada |
+| High | 1440 | três mapas | da tela | da tela | aproximada |
+| Balanced with rays | 1260 | um raio por pixel | da tela, e raios onde ela não responde | da tela | aproximada |
+| Quality with rays | 1440 | raios, com borda suave | raios, com aspereza | raios | aproximada |
+| Extreme with rays | 2160 | raios, com borda suave | raios, com aspereza | raios | raios, com um rebote |
+
+As três últimas precisam de uma GPU que trace raios; sem ela, Triangle passa só pelas três primeiras.
+Todos os raios delas saem de shaders de computação (ray query), sem pipeline de ray tracing. O robô
+entra na cena dos raios em partes rígidas, uma por osso, e as pedras ficam de fora dela. O ar com
+poeira continua lendo um mapa de sombras. Pela página do laboratório de ray tracing, a amostra já
+abre na Balanced with rays.
 Na `deferred`, na `indirectdraw`, na `texturemipmapgen` e na `pbrtexture`, o
 esquerdo anda e o direito olha em volta.
 

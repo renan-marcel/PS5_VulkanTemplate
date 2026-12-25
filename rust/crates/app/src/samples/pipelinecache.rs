@@ -477,7 +477,8 @@ impl Sample for Lab {
         u32::MAX
     }
 
-    fn work(&mut self, platform: &dyn Platform) -> Result<()> {
+    fn work(&mut self, context: &Context<'_>) -> Result<()> {
+        let platform = context.platform;
         match self.asked.take() {
             Some(Ask::Start) => self.begin()?,
             Some(Ask::Cancel) => self.run = None,

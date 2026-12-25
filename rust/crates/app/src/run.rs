@@ -173,7 +173,7 @@ pub trait Sample {
 
     /// Do the CPU's part of a frame that may fail or needs the clock, right before
     /// [`Sample::prepare`]. The GPU has finished the previous frame with its slot.
-    fn work(&mut self, _: &dyn Platform) -> Result<()> {
+    fn work(&mut self, _: &Context<'_>) -> Result<()> {
         Ok(())
     }
 
@@ -607,7 +607,7 @@ impl Screen {
         let now = || context.platform.now();
         let watch = &context.watch;
         watch.step(Step::Work);
-        sample.work(context.platform)?;
+        sample.work(context)?;
         watch.step(Step::Acquire);
         let before = now();
         let acquired = frame.acquire(&self.chain, WAIT_NS)?;

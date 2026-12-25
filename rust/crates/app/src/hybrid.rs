@@ -24,7 +24,7 @@ use ps5_vulkan::{
 pub const LIGHT: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
 const DEPTH: vk::Format = vk::Format::D32_SFLOAT;
 /// Four matrices and four vectors.
-const UNIFORM: usize = (4 * 16 + 4 * 4) * 4;
+pub const UNIFORM: usize = (4 * 16 + 4 * 4) * 4;
 
 /// Every stage of a pipeline that traces rays or computes.
 pub fn work() -> vk::ShaderStageFlags {
@@ -87,6 +87,52 @@ pub struct Values {
     pub numbers: [f32; 4],
 }
 
+impl Values {
+    /// As `rays/room.glsl` reads them.
+    pub fn floats(&self, aspect: f32) -> Vec<f32> {
+        let projection = self.camera.projection(aspect);
+        let view = self.camera.view();
+        let [x, y, z, w] = self.flags.map(f32::from_bits);
+        floats(
+            &[projection, view, view.inverse(), map(self.light)],
+            &[
+                lens(&projection),
+                self.light.extend(self.size),
+                Vec4::new(x, y, z, w),
+                Vec4::from(self.numbers),
+            ],
+        )
+    }
+}
+
+/// Of the first two sets of every pipeline that traces or computes: [`Values`],
+/// and then the scene, depth, normals and the buffers of `rays/world.glsl`.
+pub fn layouts(context: &Context<'_>) -> Result<[DescriptorLayout; 2]> {
+    type On = vk::ShaderStageFlags;
+    let every = On::VERTEX | On::FRAGMENT | work();
+    let uniform = vk::DescriptorType::UNIFORM_BUFFER;
+    let (image, buffer) = (
+        vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+        vk::DescriptorType::STORAGE_BUFFER,
+    );
+    let mut slots = Vec::from([
+        Slot::new(0, vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, work()),
+        Slot::new(1, image, work()),
+        Slot::new(2, image, work()),
+    ]);
+    slots.extend([3, 4, 5, 6].map(|binding| Slot::new(binding, buffer, work())));
+    Ok([
+        DescriptorLayout::new(context.device, &[Slot::new(0, uniform, every)])?,
+        DescriptorLayout::new(context.device, &slots)?,
+    ])
+}
+
+/// Of the second set: what a [`World`] gives, with depth and normals.
+pub fn seen_bindings<'a>(world: [Binding<'a>; 5], images: [Binding<'a>; 2]) -> [Binding<'a>; 7] {
+    let ([scene, a, b, c, d], [depth, normals]) = (world, images);
+    [scene, depth, normals, a, b, c, d]
+}
+
 pub struct Hybrid {
     pub aspect: f32,
     pub geometry: Geometry,
@@ -116,24 +162,14 @@ impl Hybrid {
         parts: Vec<Part>,
         shines: &[u32],
     ) -> Result<Self> {
-        type On = vk::ShaderStageFlags;
         let device = context.device;
-        let every = On::VERTEX | On::FRAGMENT | work();
-        let uniform = vk::DescriptorType::UNIFORM_BUFFER;
-        let room = DescriptorLayout::new(device, &[Slot::new(0, uniform, every)])?;
+        let [room, seen] = layouts(context)?;
         let geometry = Geometry::sized(context, extent, &room, shines)?;
-        let (image, buffer) = (
+        let (image, fragment) = (
             vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
-            vk::DescriptorType::STORAGE_BUFFER,
+            vk::ShaderStageFlags::FRAGMENT,
         );
-        let mut slots = Vec::from([
-            Slot::new(0, vk::DescriptorType::ACCELERATION_STRUCTURE_KHR, work()),
-            Slot::new(1, image, work()),
-            Slot::new(2, image, work()),
-        ]);
-        slots.extend([3, 4, 5, 6].map(|binding| Slot::new(binding, buffer, work())));
-        let seen = DescriptorLayout::new(device, &slots)?;
-        let slots = [0, 1, 2].map(|binding| Slot::new(binding, image, On::FRAGMENT));
+        let slots = [0, 1, 2].map(|binding| Slot::new(binding, image, fragment));
         let pictures = DescriptorLayout::new(device, &slots)?;
 
         let things = parts
@@ -158,9 +194,8 @@ impl Hybrid {
         let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
         let exact = gpu::sampler(context, vk::Filter::NEAREST, edge, 1.0)?;
         let read = |image| Binding::Texture(image, &exact);
-        let [scene, others @ ..] = world.bindings(&placed);
-        let mut bindings = Vec::from([scene, read(geometry.depth()), read(geometry.normals())]);
-        bindings.extend(others);
+        let images = [read(geometry.depth()), read(geometry.normals())];
+        let bindings = seen_bindings(world.bindings(&placed), images);
         // The sets keep the world.
         let seen_set = DescriptorSet::new(&seen, &bindings)?;
         let images = [geometry.colors(), geometry.normals(), geometry.depth()];
@@ -252,18 +287,7 @@ impl Hybrid {
     /// The GPU must have finished the last frame of this slot.
     pub unsafe fn set(&self, slot: usize, values: &Values) -> Result<()> {
         let (uniform, _) = &self.slots[slot];
-        let projection = values.camera.projection(self.aspect);
-        let view = values.camera.view();
-        let [x, y, z, w] = values.flags.map(f32::from_bits);
-        let data = floats(
-            &[projection, view, view.inverse(), map(values.light)],
-            &[
-                lens(&projection),
-                values.light.extend(values.size),
-                Vec4::new(x, y, z, w),
-                Vec4::from(values.numbers),
-            ],
-        );
+        let data = values.floats(self.aspect);
         unsafe { uniform.write(0, gpu::bytes(&data)) }?;
         Ok(())
     }

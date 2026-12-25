@@ -6,7 +6,7 @@
 //! was faster, and one queue receives everything.
 use super::{Entry, Group};
 use crate::{
-    Context, Error, Platform, Result, SLOTS, Sample,
+    Context, Error, Result, SLOTS, Sample,
     crew::Crew,
     draw::{self, Look, Target},
     gpu::{self, shader},
@@ -522,7 +522,8 @@ impl Sample for Lab {
         }
     }
 
-    fn work(&mut self, platform: &dyn Platform) -> Result<()> {
+    fn work(&mut self, context: &Context<'_>) -> Result<()> {
+        let platform = context.platform;
         match self.asked.take() {
             Some(Ask::Start) => {
                 self.found = [None; WAYS.len()];

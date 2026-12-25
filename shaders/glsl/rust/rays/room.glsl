@@ -3,7 +3,7 @@
 #include "sky.glsl"
 
 layout (set = 0, binding = 0) uniform Room {
-	mat4 projection;
+	mat4 projection; // May be moved by less than a pixel.
 	mat4 view;
 	mat4 back;    // From the camera to the world.
 	mat4 map;     // From the world to the light's map.
@@ -21,7 +21,7 @@ vec3 to_world(vec3 way)
 // The world's place of a pixel with this depth.
 vec3 world_of(ivec2 pixel, ivec2 size, float depth)
 {
-	vec2 at = (vec2(pixel) + 0.5) / vec2(size);
+	vec2 at = (vec2(pixel) + 0.5) / vec2(size) + room.projection[2].xy * 0.5;
 	return (room.back * vec4(place_of(at, depth, room.lens), 1.0)).xyz;
 }
 

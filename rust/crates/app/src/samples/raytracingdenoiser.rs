@@ -110,7 +110,9 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let open = Openness::new(context, &hybrid, SMALL)?;
     let mirrors = Signal::mirrors(context, &hybrid, SMALL, lit)?;
     let signals = [shadows.image(), open.image(), mirrors.image()];
-    let denoiser = |at: usize| Denoiser::new(context, &hybrid, signals[at], SMALL, at == 2);
+    let (layouts, surfaces) = ([&hybrid.room, &hybrid.seen], hybrid.geometry.colors());
+    let denoiser =
+        |at: usize| Denoiser::new(context, layouts, surfaces, signals[at], SMALL, at == 2);
     let denoisers = [denoiser(0)?, denoiser(1)?, denoiser(2)?];
     let composer = shader!("rust/raytracingdenoiser/compose.frag.spv");
     // The shader reads the sets of the hybrid and seven textures.
@@ -299,13 +301,13 @@ impl Sample for Clean {
             let denoiser = &mut self.denoisers[self.signal];
             if time {
                 let map = camera.projection(hybrid.aspect) * camera.view();
-                denoiser.over_time(frame, hybrid, slot, map, FRAMES[self.signal]);
+                denoiser.over_time(frame, hybrid.sets(slot), map, FRAMES[self.signal]);
             }
             if alone {
-                denoiser.over_space(frame, hybrid, slot, Path::Rays, kernel);
+                denoiser.over_space(frame, hybrid.sets(slot), Path::Rays, kernel);
             }
             if frames {
-                denoiser.over_space(frame, hybrid, slot, Path::Frames, kernel);
+                denoiser.over_space(frame, hybrid.sets(slot), Path::Frames, kernel);
             }
         }
         Ok(())

@@ -15,6 +15,12 @@ orbitalstation.door 420 450 80 200 15 45       # The door is open: the corridor 
 orbitalstation.door 150 450 80 200 50 80       # The wall beside it.
 orbitalstation.room 500 850 40 30 115 150      # The sun on the floor.
 orbitalstation.room 100 950 100 40 45 80       # The floor in the shade.
+orbitalstation.balanced 500 850 40 30 105 150  # The sun on the floor, found by rays.
+orbitalstation.balanced 100 950 100 40 45 85  # The floor in the shade.
+orbitalstation.quality 500 850 40 30 105 150  # The sun on the floor, found by rays.
+orbitalstation.quality 100 950 100 40 45 85  # The floor in the shade.
+orbitalstation.extreme 500 850 40 30 105 150  # The sun on the floor, found by rays.
+orbitalstation.extreme 100 950 100 40 45 85  # The floor in the shade.
 orbitalstation.corridor 420 105 90 25 235 255  # A lamp.
 orbitalstation 100 30 100 80 0 5               # Space.
 texturecompression 781 560 100 60 0 10         # BC7 hardly changes a slow change of color.

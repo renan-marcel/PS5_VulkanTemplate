@@ -7,7 +7,7 @@
 //! are flat, so the picture does not.
 use super::{Entry, Group, descriptorbenchmark::color};
 use crate::{
-    Context, Error, Platform, Result, SLOTS, Sample,
+    Context, Error, Result, SLOTS, Sample,
     camera::Camera,
     culling::{Culling, LODS, Object, View},
     draw::{self, Look, Records, Target},
@@ -785,7 +785,8 @@ impl Sample for Lab {
         }
     }
 
-    fn work(&mut self, platform: &dyn Platform) -> Result<()> {
+    fn work(&mut self, context: &Context<'_>) -> Result<()> {
+        let platform = context.platform;
         match self.asked.take() {
             Some(Ask::Start) => {
                 self.found = [None; WAYS.len()];

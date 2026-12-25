@@ -5,7 +5,7 @@
 //! only real stop is a CPU that is busy for a moment longer than the limit.
 use super::{Entry, Group};
 use crate::{
-    Context, Platform, Result, Sample,
+    Context, Result, Sample,
     input::Input,
     lab::{Ask, Buttons, LEFT, Page},
     watch::{STORIES, Step, Verdict, Watch},
@@ -193,7 +193,7 @@ impl Sample for Lab {
         }
     }
 
-    fn work(&mut self, _: &dyn Platform) -> Result<()> {
+    fn work(&mut self, _: &Context<'_>) -> Result<()> {
         match (self.asked.take(), self.clock) {
             (Some(Ask::Start), Some(clock)) if self.watch.awake() => {
                 let end = clock() + self.limit() + SECOND * 2 / 5;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A walk through a station in orbit, with everything that the other samples
 //! show one by one. Small frames add up to a 4K picture, and the interface is
-//! drawn over it.
+//! drawn over it. Three of its six qualities also ask rays.
 use super::{Entry, Group};
 use crate::{
     Context, Platform, Result, Sample,
@@ -10,6 +10,7 @@ use crate::{
     draw::{self, Blend, Look, Target},
     gpu::{self, shader},
     history::{Key, Order, Turn, jitter},
+    hybrid::share,
     input::{Input, button},
     metrics::Pass,
     motion::{self, Film},
@@ -18,10 +19,11 @@ use crate::{
     run::WAIT_NS,
     station::{self, DOORS, END, LIGHT, MAPS, Moment, Station, Surfaces, effect},
     temporal::Upscaler,
+    traced::{Answers, Ask, Mirrors, Solid, Starts, Sun, Wish},
     ui::{GLASS, Kit, Layer},
 };
 use alloc::{boxed::Box, string::String, vec::Vec};
-use glam::{Vec3, Vec4};
+use glam::{Vec2, Vec3, Vec4};
 use kit::{
     audio::cues::{Cue, SoundSet},
     gfx::draw_list::{Color, DrawList, FULL_UV, Rect, VIRTUAL_HEIGHT, VIRTUAL_WIDTH},
@@ -55,10 +57,11 @@ pub const ENTRY: Entry = Entry {
     create,
 };
 
-/// Stops on the way. Both other qualities, no effects and the alarm in the room,
-/// and the ways.
+/// Stops on the way. The other qualities, no effects and the alarm in the room,
+/// the ways, and the room after all qualities took turns.
 pub const VARIANTS: &[&str] = &[
-    "room", "door", "corridor", "economy", "high", "plain", "alarm", "ways",
+    "room", "door", "corridor", "economy", "high", "plain", "alarm", "ways", "balanced", "quality",
+    "extreme", "switch",
 ];
 
 /// The kit's lists read the picture from an image of this format.
@@ -66,11 +69,15 @@ const VIEW: vk::Format = vk::Format::R8G8B8A8_UNORM;
 const LIGHTS: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
 const SCREEN: Rect = Rect::new(0.0, 0.0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 const SPARKS: u32 = 90;
+const ONE: vk::Extent2D = vk::Extent2D {
+    width: 1,
+    height: 1,
+};
 
 struct Quality {
     title: &'static str,
-    /// Its place in [`LINES`].
-    stack: usize,
+    /// For the log and the reports.
+    mode: &'static str,
     /// Of the small frames, for a screen of 2160 lines.
     lines: u32,
     maps: usize,
@@ -80,52 +87,112 @@ struct Quality {
     points: u32,
     steps: u32,
     air: u32,
+    wish: Wish,
 }
 
-/// Lines of the small frames.
-const LINES: [u32; 2] = [1080, 1440];
-const QUALITIES: [Quality; 3] = [
+/// Those before this one need no rays.
+const TRACED: usize = 3;
+const QUALITIES: [Quality; 6] = [
     Quality {
         title: "Economy",
-        stack: 0,
-        lines: LINES[0],
+        mode: "economy, 1080 lines",
+        lines: 1080,
         maps: 1,
         effects: effect::OCCLUSION | effect::GLOW | effect::SPARKS,
         points: 8,
         steps: 0,
         air: 0,
+        wish: NO_RAYS,
     },
     Quality {
-        title: "Balanced",
-        stack: 0,
-        lines: LINES[0],
+        title: "Performance",
+        mode: "performance, 1080 lines",
+        lines: 1080,
         maps: MAPS,
         effects: ALL,
         points: 12,
         steps: 32,
         air: 16,
+        wish: NO_RAYS,
     },
     Quality {
         title: "High",
-        stack: 1,
-        lines: LINES[1],
+        mode: "high, 1440 lines",
+        lines: 1440,
         maps: MAPS,
         effects: ALL,
         points: 16,
         steps: 48,
         air: 24,
+        wish: NO_RAYS,
+    },
+    // The dusty air still reads one shadow map.
+    Quality {
+        title: "Balanced with rays",
+        mode: "balanced, 1260 lines, ray shadows, and rays where the picture mirrors nothing",
+        lines: 1260,
+        maps: 1,
+        effects: ALL | effect::RAY_SUN,
+        points: 12,
+        steps: 32,
+        air: 16,
+        wish: Wish {
+            sun: Some(Sun::Hard),
+            mirrors: Some((Mirrors::Mixed, 2)),
+            ..NO_RAYS
+        },
+    },
+    Quality {
+        title: "Quality with rays",
+        mode: "quality, 1440 lines, soft ray shadows, reflections and occlusion",
+        lines: 1440,
+        maps: 1,
+        effects: ALL | effect::RAY_SUN,
+        points: 0,
+        steps: 0,
+        air: 24,
+        wish: Wish {
+            sun: Some(Sun::Soft(2)),
+            open: Some(2),
+            mirrors: Some((Mirrors::Rough, 2)),
+            bounces: None,
+        },
+    },
+    Quality {
+        title: "Extreme with rays",
+        mode: "extreme, 2160 lines, soft ray shadows, reflections, occlusion and bounced light",
+        lines: 2160,
+        maps: 1,
+        effects: ALL | effect::RAY_SUN | effect::BOUNCES,
+        points: 0,
+        steps: 0,
+        air: 24,
+        wish: Wish {
+            sun: Some(Sun::Soft(2)),
+            open: Some(3),
+            mirrors: Some((Mirrors::Rough, 3)),
+            bounces: Some(4),
+        },
     },
 ];
+const NO_RAYS: Wish = Wish {
+    sun: None,
+    open: None,
+    mirrors: None,
+    bounces: None,
+};
 const ALL: u32 =
     effect::OCCLUSION | effect::REFLECTIONS | effect::AIR | effect::GLOW | effect::SPARKS;
 
 /// In the order that up brings them back.
-const EFFECTS: [(u32, &str); 5] = [
+const EFFECTS: [(u32, &str); 7] = [
     (effect::OCCLUSION, "Occlusion"),
     (effect::GLOW, "Glow"),
     (effect::SPARKS, "Sparks"),
     (effect::AIR, "Dusty air"),
     (effect::REFLECTIONS, "Reflections"),
+    (effect::RAY_SUN, "Ray shadows"),
+    (effect::BOUNCES, "Bounced light"),
 ];
 
 struct Light {
@@ -268,15 +335,16 @@ fn inside(before: Vec3, now: Vec3, doors: [f32; 2]) -> Vec3 {
     now
 }
 
-/// What depends on the size of the small frames.
+/// What only one quality needs. Another one gives it back.
 struct Stack {
     films: [Film; 2],
     surfaces: Surfaces,
     lights: Target,
     /// The depth is another image in every second frame.
-    occlusion: [Occlusion; 2],
-    reflections: [Reflections; 2],
-    air: [Air; 2],
+    occlusion: Option<[Occlusion; 2]>,
+    reflections: Option<[Reflections; 2]>,
+    air: Option<[Air; 2]>,
+    answers: Option<Answers>,
     /// Bright parts, blurred to the right, and then down.
     glow: [Target; 3],
     bright: DescriptorSet,
@@ -290,11 +358,13 @@ struct Stack {
 impl Stack {
     fn new(
         context: &Context<'_>,
-        lines: u32,
-        station: &Station,
+        quality: &Quality,
+        (station, solid): (&Station, Option<&Solid>),
         upscaler: &Upscaler,
-        slots: &[DescriptorLayout; 4],
+        (slots, blank): (&[DescriptorLayout; 4], &Image),
     ) -> Result<Self> {
+        let (wish, lines) = (&quality.wish, quality.lines);
+        let has = |effect: u32| quality.effects & effect != 0;
         let (device, whole) = (context.device, context.extent);
         let part = |by: u32| {
             let part = |length: u32| (length * lines / 2160 / by).max(1);
@@ -316,14 +386,43 @@ impl Stack {
         let light = &lights.colors[0];
         let occlusion =
             |film: &Film| Occlusion::new(context, part(2), &film.depth, surfaces.normals());
-        let occlusion = [occlusion(&films[0])?, occlusion(&films[1])?];
+        let occlusion = match has(effect::OCCLUSION) && wish.open.is_none() {
+            true => Some([occlusion(&films[0])?, occlusion(&films[1])?]),
+            false => None,
+        };
         let reflections = |film: &Film| {
             let images = [surfaces.normals(), &film.depth, surfaces.colors()];
             Reflections::new(context, part(2), images, light)
         };
-        let reflections = [reflections(&films[0])?, reflections(&films[1])?];
+        let rough = matches!(wish.mirrors, Some((Mirrors::Rough, _)));
+        let reflections = match has(effect::REFLECTIONS) && !rough {
+            true => Some([reflections(&films[0])?, reflections(&films[1])?]),
+            false => None,
+        };
         let air = |film: &Film| Air::new(context, part(2), &film.depth, &station.maps);
-        let air = [air(&films[0])?, air(&films[1])?];
+        let air = match has(effect::AIR) {
+            true => Some([air(&films[0])?, air(&films[1])?]),
+            false => None,
+        };
+        let known = |at: usize| reflections.as_ref().map_or(blank, |both| both[at].image());
+        let starts = Starts {
+            depths: films.each_ref().map(|film| &film.depth),
+            normals: surfaces.normals(),
+            surfaces: surfaces.colors(),
+            known: [known(0), known(1)],
+        };
+        let answers =
+            solid.map(|solid| Answers::new(context, solid, station, extent, &starts, wish));
+        let answers = answers.transpose()?;
+        // The blank image is in place of what this quality does not have.
+        let answer = |ask| answers.as_ref().and_then(|all| all.image(ask));
+        let open = |at: usize| match (&occlusion, answer(Ask::Open)) {
+            (_, Some(image)) => image,
+            (Some(both), None) => both[at].image(),
+            (None, None) => blank,
+        };
+        let mirrored = |at: usize| answer(Ask::Mirrors).unwrap_or_else(|| known(at));
+        let dust = |at: usize| air.as_ref().map_or(blank, |both| both[at].image());
         let glow = || Target::sized(device, part(4), &[LIGHTS], None);
         let glow = [glow()?, glow()?, glow()?];
         // Without an effect nothing fills its image, but the last pass knows it.
@@ -332,14 +431,10 @@ impl Stack {
                 for film in &films {
                     film.open(api, commands);
                 }
-                let images = [
-                    occlusion[0].image(),
-                    occlusion[1].image(),
-                    reflections[0].image(),
-                    reflections[1].image(),
-                    &glow[2].colors[0],
-                ];
-                for image in images {
+                let occlusion = occlusion.iter().flatten().map(Occlusion::image);
+                let reflections = reflections.iter().flatten().map(Reflections::image);
+                let glow = [&glow[2].colors[0]];
+                for image in occlusion.chain(reflections).chain(glow) {
                     image.change(api, commands, Role::NEW, Role::FRAGMENT_TEXTURE);
                 }
             })
@@ -358,15 +453,17 @@ impl Stack {
                 Binding::Texture(surfaces.glows(), exact),
                 Binding::Texture(&film.motion, exact),
                 Binding::Texture(&film.depth, exact),
-                Binding::Texture(occlusion[at].image(), smooth),
+                Binding::Texture(open(at), smooth),
+                Binding::Texture(answer(Ask::Sun).unwrap_or(blank), exact),
+                Binding::Texture(answer(Ask::Bounces).unwrap_or(blank), exact),
             ];
             DescriptorSet::new(images, &bindings)
         };
         let more = |at: usize| {
             let bindings = [
                 Binding::Texture(light, exact),
-                Binding::Texture(reflections[at].image(), exact),
-                Binding::Texture(air[at].image(), exact),
+                Binding::Texture(mirrored(at), exact),
+                Binding::Texture(dust(at), exact),
             ];
             DescriptorSet::new(more, &bindings)
         };
@@ -391,6 +488,7 @@ impl Stack {
             reflections,
             air,
             glow,
+            answers,
         })
     }
 
@@ -400,17 +498,30 @@ impl Stack {
         // Colors, directions, glow and light, for each pixel.
         let large = (4 + 8 + 4 + 8) * size(self.lights.extent);
         // Two images of occlusion, one of reflections and two of air, twice.
-        let half = 2 * (2 + 8 + 16) * size(self.reflections[0].pass().extent);
+        let half = 2
+            * (self.occlusion.is_some() as u64 * 2
+                + self.reflections.is_some() as u64 * 8
+                + self.air.is_some() as u64 * 16)
+            * size(self.lights.extent)
+            / 4;
         let glow = 3 * 8 * size(self.glow[0].extent);
-        self.films.iter().map(Film::bytes).sum::<u64>() + large + half + glow
+        let answers = self.answers.as_ref().map_or(0, Answers::bytes);
+        self.films.iter().map(Film::bytes).sum::<u64>() + large + half + glow + answers
     }
 }
 
 struct Walk {
     station: Station,
     upscaler: Upscaler,
-    /// One for each of [`LINES`].
-    stacks: [Stack; 2],
+    /// Made when a quality first needs it.
+    solid: Option<Solid>,
+    /// Whether this GPU can use [`Solid`].
+    rays: bool,
+    stack: Stack,
+    /// The quality that the stack is for.
+    loaded: usize,
+    slots: [DescriptorLayout; 4],
+    blank: Image,
     layouts: [PipelineLayout; 3],
     /// Light, sparks, finish and the last pass.
     light: Pipeline,
@@ -443,6 +554,9 @@ struct Walk {
     /// Counts steps.
     frame: u32,
     quality: usize,
+    /// All qualities take turns, and then the first one comes back.
+    switch: bool,
+    needs: u32,
     lighting: usize,
     effects: usize,
     shown: usize,
@@ -459,7 +573,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
             .collect();
         DescriptorLayout::new(device, &slots)
     };
-    let slots = [slots(6)?, slots(3)?, slots(2)?, slots(1)?];
+    let slots = [slots(8)?, slots(3)?, slots(2)?, slots(1)?];
     let [images, more, last, one] = &slots;
     let layout = |sets: &[&DescriptorLayout]| PipelineLayout::new(device, sets, &[]);
     let layouts = [
@@ -522,13 +636,46 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     objectives.set_bounds(Rect::new(1440.0, 64.0, 416.0, 190.0));
 
     let upscaler = Upscaler::new(context, context.extent)?;
-    let stack = |lines| Stack::new(context, lines, &station, &upscaler, &slots);
-    let stacks = [stack(LINES[0])?, stack(LINES[1])?];
     let variant = context.variant.get();
+    let rays = Solid::possible(context);
+    // The page about rays starts with them.
+    let from_rays = context.live && context.group.get() == Group::Rays;
+    let quality = match variant {
+        "economy" => 0,
+        "high" => 2,
+        "balanced" => TRACED,
+        "quality" => TRACED + 1,
+        "extreme" => TRACED + 2,
+        _ if from_rays => TRACED,
+        _ => 1,
+    };
+    // The closest one that asks no rays.
+    let quality = if quality >= TRACED && !rays {
+        1
+    } else {
+        quality
+    };
+    let blank = gpu::upload(context, VIEW, ONE, &[0; 4], false)?;
+    let solid = match quality >= TRACED {
+        true => Some(Solid::new(context)?),
+        false => None,
+    };
+    let stack = Stack::new(
+        context,
+        &QUALITIES[quality],
+        (&station, solid.as_ref()),
+        &upscaler,
+        (&slots, &blank),
+    )?;
     let mut walk = Walk {
         station,
         upscaler,
-        stacks,
+        solid,
+        rays,
+        stack,
+        loaded: quality,
+        slots,
+        blank,
         layouts,
         light,
         sparks,
@@ -552,7 +699,8 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         camera: START,
         walk: None,
         hold: match variant {
-            "room" | "economy" | "high" | "plain" | "alarm" => 2.0,
+            "room" | "economy" | "high" | "plain" | "alarm" | "balanced" | "quality"
+            | "extreme" | "switch" => 2.0,
             "door" => 4.75,
             "corridor" => 10.4,
             _ => f32::INFINITY,
@@ -562,10 +710,12 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         doors: [0.0; 2],
         time: 0.0,
         frame: 0,
-        quality: match variant {
-            "economy" => 0,
-            "high" => 2,
-            _ => 1,
+        quality,
+        switch: variant == "switch",
+        needs: match variant {
+            "balanced" | "quality" => 48,
+            "extreme" => 24,
+            _ => 96,
         },
         lighting: usize::from(variant == "alarm"),
         effects: if variant == "plain" { 0 } else { EFFECTS.len() },
@@ -613,7 +763,17 @@ impl Walk {
     /// Bits of the effects that are drawn.
     fn bits(&self) -> u32 {
         let on = EFFECTS[..self.effects].iter().map(|effect| effect.0);
-        self.quality().effects & on.sum::<u32>()
+        let bits = self.quality().effects & on.sum::<u32>();
+        match self.quality().wish.mirrors {
+            Some(_) if bits & effect::REFLECTIONS != 0 => bits | effect::RAY_MIRRORS,
+            _ => bits,
+        }
+    }
+
+    /// The next quality that this GPU can use.
+    fn next(&mut self) {
+        let count = if self.rays { QUALITIES.len() } else { TRACED };
+        self.quality = (self.quality + 1) % count;
     }
 }
 
@@ -623,6 +783,10 @@ impl Sample for Walk {
         self.feedback.clear();
         self.time += seconds;
         self.frame = self.frame.wrapping_add(1);
+        if self.switch && self.frame.is_multiple_of(20) && self.frame <= 20 * QUALITIES.len() as u32
+        {
+            self.next();
+        }
         if pad.pressed(button::CIRCLE) {
             self.restart();
         }
@@ -632,7 +796,7 @@ impl Sample for Walk {
             self.feedback.play(Cue::Toggle, 1.0, 0.0, 1.0);
         }
         if pad.pressed(button::TRIANGLE) {
-            self.quality = (self.quality + 1) % QUALITIES.len();
+            self.next();
             self.say(self.quality().title, "Quality");
             self.feedback.play(Cue::Toggle, 1.0, 0.0, 1.0);
         }
@@ -643,13 +807,18 @@ impl Sample for Walk {
                 self.say(VIEWS[self.shown], "Image");
             }
         }
-        if pad.pressed(button::UP) && self.effects < EFFECTS.len() {
-            self.effects += 1;
-            self.say(EFFECTS[self.effects - 1].1, "Effect added");
-        }
-        if pad.pressed(button::DOWN) && self.effects > 0 {
-            self.effects -= 1;
-            self.say(EFFECTS[self.effects].1, "Effect taken away");
+        // Those that this quality does not have go by.
+        let has = |at: usize| self.quality().effects & EFFECTS[at].0 != 0;
+        if pad.pressed(button::UP)
+            && let Some(at) = (self.effects..EFFECTS.len()).find(|&at| has(at))
+        {
+            self.effects = at + 1;
+            self.say(EFFECTS[at].1, "Effect added");
+        } else if pad.pressed(button::DOWN)
+            && let Some(at) = (0..self.effects).rev().find(|&at| has(at))
+        {
+            self.effects = at;
+            self.say(EFFECTS[at].1, "Effect taken away");
         }
 
         let moved = pad.left.iter().chain(&pad.right).any(|v| v.abs() > 0.2);
@@ -704,32 +873,65 @@ impl Sample for Walk {
     }
 
     fn needs(&self) -> u32 {
-        // What is older hardly counts.
-        96
+        // What is older hardly counts. Larger frames fill the picture sooner, and
+        // take the PC much longer.
+        self.needs
     }
 
     fn mode(&self) -> &'static str {
-        match (self.quality, self.effects) {
-            (0, _) => "economy, 1080 lines",
-            (1, 0) => "1080 lines without effects",
-            (1, _) => "balanced, 1080 lines",
-            _ => "high, 1440 lines",
+        match self.effects {
+            0 => "without effects",
+            _ => self.quality().mode,
         }
     }
 
+    fn work(&mut self, context: &Context<'_>) -> Result<()> {
+        if self.loaded == self.quality {
+            return Ok(());
+        }
+        let quality = self.quality();
+        let traced = self.quality >= TRACED;
+        if traced && self.solid.is_none() {
+            self.solid = Some(Solid::new(context)?);
+        }
+        let solid = self.solid.as_ref().filter(|_| traced);
+        // Frames that still run keep what they use of the old one.
+        self.stack = Stack::new(
+            context,
+            quality,
+            (&self.station, solid),
+            &self.upscaler,
+            (&self.slots, &self.blank),
+        )?;
+        if !traced {
+            self.solid = None;
+        }
+        self.loaded = self.quality;
+        Ok(())
+    }
+
     fn passes(&self) -> Vec<Pass> {
-        let (stack, bits) = (&self.stacks[self.quality().stack], self.bits());
+        let (stack, bits) = (&self.stack, self.bits());
         let extent = stack.films[0].extent;
         let mut passes = self.station.passes(self.quality().maps, extent);
+        let ask = |passes: &mut Vec<Pass>, on, ask| {
+            let answers = stack.answers.iter().filter(|_| bits & on != 0);
+            passes.extend(answers.flat_map(|answers| answers.passes(ask)));
+        };
+        passes.extend(self.solid.as_ref().map(Solid::pass));
+        ask(&mut passes, effect::RAY_SUN, Ask::Sun);
         if bits & effect::OCCLUSION != 0 {
-            passes.extend(stack.occlusion[0].passes());
+            passes.extend(stack.occlusion.iter().flat_map(|both| both[0].passes()));
         }
+        ask(&mut passes, effect::OCCLUSION, Ask::Open);
+        ask(&mut passes, effect::BOUNCES, Ask::Bounces);
         passes.push(stack.lights.pass("light"));
         if bits & effect::REFLECTIONS != 0 {
-            passes.push(stack.reflections[0].pass());
+            passes.extend(stack.reflections.iter().map(|both| both[0].pass()));
         }
+        ask(&mut passes, effect::REFLECTIONS, Ask::Mirrors);
         if bits & effect::AIR != 0 {
-            passes.extend(stack.air[0].passes());
+            passes.extend(stack.air.iter().flat_map(|both| both[0].passes()));
         }
         if bits & effect::GLOW != 0 {
             passes.push(stack.glow[0].pass("glow"));
@@ -745,7 +947,11 @@ impl Sample for Walk {
         [
             ("rocks_drawn", found.levels.iter().sum::<u32>().into()),
             ("rocks_hidden", found.hidden.into()),
-            ("frame_bytes", self.stacks[self.quality().stack].bytes()),
+            ("frame_bytes", self.stack.bytes()),
+            (
+                "ray_scene_bytes",
+                self.solid.as_ref().map_or(0, Solid::bytes),
+            ),
             ("picture_bytes", self.upscaler.bytes()),
         ]
         .into()
@@ -753,12 +959,17 @@ impl Sample for Walk {
 
     unsafe fn prepare(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
         let (quality, bits) = (self.quality(), self.bits());
-        let stack = &self.stacks[quality.stack];
+        let stack = &mut self.stack;
         let extent = stack.films[0].extent;
         self.turn = self.order.turn(Key {
             size: [extent.width, extent.height],
-            mode: 0,
+            mode: self.quality as u32,
         });
+        if let Some(answers) = &mut stack.answers
+            && self.turn.read.is_none()
+        {
+            answers.cut();
+        }
         let now = self.station.at(self.camera, self.time, self.doors);
         let (before, last) = match &self.before {
             Some((moment, shift)) if self.turn.read.is_some() => (moment, *shift),
@@ -789,13 +1000,34 @@ impl Sample for Walk {
             let images = (film, &stack.surfaces);
             (self.station).run(frame, slot, &settings, images, [&now, before], own)?;
             let set = self.station.set(slot);
-            if bits & effect::OCCLUSION != 0 {
+            let map = camera.projection(aspect) * camera.view();
+            let shot = (write, self.frame, map);
+            // Only what this quality has does anything.
+            let mut ask = |frame: &mut Recording, on: u32, ask| {
+                if let (Some(solid), Some(answers)) = (&self.solid, &mut stack.answers)
+                    && bits & on != 0
+                {
+                    answers.run(frame, solid, set, slot, ask, shot);
+                }
+            };
+            if let Some(solid) = &self.solid {
+                let size = Vec2::new(extent.width as f32, extent.height as f32);
+                let shift = Vec2::from(own) / size;
+                share(frame);
+                solid.run(frame, slot, &now, (aspect, shift))?;
+            }
+            ask(frame, effect::RAY_SUN, Ask::Sun);
+            ask(frame, effect::OCCLUSION, Ask::Open);
+            ask(frame, effect::BOUNCES, Ask::Bounces);
+            if let Some(occlusion) = &stack.occlusion
+                && bits & effect::OCCLUSION != 0
+            {
                 let settings = occlusion::Settings {
                     lens,
                     radius: 0.45,
                     count: quality.points,
                 };
-                stack.occlusion[write].run(frame, &settings);
+                occlusion[write].run(frame, &settings);
             }
             stack.lights.begin(frame);
             frame.bind_pipeline(&self.light, &[]);
@@ -804,7 +1036,9 @@ impl Sample for Walk {
             draw::cover(frame);
             stack.lights.end(frame);
             frame.mark();
-            if bits & effect::REFLECTIONS != 0 {
+            if let Some(reflections) = &stack.reflections
+                && bits & effect::REFLECTIONS != 0
+            {
                 let settings = reflections::Settings {
                     lens,
                     reach: 14.0,
@@ -812,9 +1046,15 @@ impl Sample for Walk {
                     steps: quality.steps,
                     near: camera.near,
                 };
-                stack.reflections[write].run(frame, &settings);
+                reflections[write].run(frame, &settings);
+                if self.solid.is_some() {
+                    share(frame);
+                }
             }
-            if bits & effect::AIR != 0 {
+            ask(frame, effect::REFLECTIONS, Ask::Mirrors);
+            if let Some(air) = &stack.air
+                && bits & effect::AIR != 0
+            {
                 let maps = self.station.fit(camera, aspect, quality.maps);
                 let settings = air::Settings {
                     view: camera.view(),
@@ -832,7 +1072,7 @@ impl Sample for Walk {
                     reach: 24.0,
                     steps: quality.air,
                 };
-                stack.air[write].run(frame, slot, &settings)?;
+                air[write].run(frame, slot, &settings)?;
             }
             if bits & effect::GLOW != 0 {
                 let sets = [&stack.bright, &stack.blur[0], &stack.blur[1]];
@@ -943,7 +1183,7 @@ mod tests {
     #[test]
     fn effects_come_back_one_by_one() {
         let sum: u32 = EFFECTS.iter().map(|effect| effect.0).sum();
-        assert_eq!(sum, ALL);
-        assert!(QUALITIES.iter().all(|quality| quality.effects & !ALL == 0));
+        assert_eq!(sum, ALL | effect::RAY_SUN | effect::BOUNCES);
+        assert!(QUALITIES.iter().all(|quality| quality.effects & !sum == 0));
     }
 }

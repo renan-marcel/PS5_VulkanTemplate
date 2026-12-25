@@ -7,7 +7,7 @@
 //! after the arena is gone too would be a leak.
 use super::{Entry, Group};
 use crate::{
-    Context, Platform, Result, SLOTS, Sample,
+    Context, Result, SLOTS, Sample,
     arena::{Arena, FULL, Ticket, heap},
     input::Input,
     lab::{Ask, Buttons, LEFT, Page, RIGHT},
@@ -744,7 +744,8 @@ impl Sample for MemoryStress {
         u32::MAX
     }
 
-    fn work(&mut self, platform: &dyn Platform) -> Result<()> {
+    fn work(&mut self, context: &Context<'_>) -> Result<()> {
+        let platform = context.platform;
         match self.asked.take() {
             Some(Ask::Start) => {
                 self.found = [None; 2];

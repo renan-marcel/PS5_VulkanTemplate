@@ -280,18 +280,20 @@ impl Document {
         );
         for name in &names {
             // Writing to a string never fails.
-            let _ = write!(out, ",pass {name}_ns");
+            let _ = write!(out, ",{}", quoted(&format!("pass {name}_ns")));
         }
         out.push('\n');
         let cell = |value: Option<u64>| value.map(|v| v.to_string()).unwrap_or_default();
+        let (sample, load) = (quoted(&self.sample), quoted(&self.load));
         for series in &self.series {
+            let mode = quoted(&series.mode);
             for row in &series.frames {
                 let _ = write!(
                     out,
                     "{},{},{},{},{},{},{},{},{},{},{}",
-                    self.sample,
-                    self.load,
-                    series.mode,
+                    sample,
+                    load,
+                    mode,
                     series.repetition,
                     row.frame,
                     u8::from(row.measured),
@@ -327,6 +329,14 @@ impl Document {
             context.platform.log(format_args!("saved {path}"));
         }
         Ok(())
+    }
+}
+
+/// Text for one cell. Only what would end the cell needs quotes.
+fn quoted(text: &str) -> String {
+    match text.contains([',', '"', '\n']) {
+        true => format!("\"{}\"", text.replace('"', "\"\"")),
+        false => text.into(),
     }
 }
 
@@ -409,6 +419,19 @@ mod tests {
                 series(1, ["b", "c"], vec![row(0, Some(60))]),
             ],
         }
+    }
+
+    #[test]
+    fn a_comma_in_a_name_adds_no_column() {
+        let mut document = sample();
+        document.series.truncate(1);
+        document.series[0].mode = "fast, \"small\"".into();
+        document.series[0].passes[0].name = "a, over time".into();
+        let csv = document.csv();
+        let mut lines = csv.lines();
+        let header = lines.next().unwrap();
+        assert!(header.ends_with(",\"pass a, over time_ns\",pass b_ns"));
+        assert!(lines.all(|line| line.starts_with("one,low,\"fast, \"\"small\"\"\",0,")));
     }
 
     #[test]

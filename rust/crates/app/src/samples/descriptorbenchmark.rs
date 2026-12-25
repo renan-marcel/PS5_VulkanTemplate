@@ -6,7 +6,7 @@
 //! one of many textures. Both draw the same picture in all of their ways.
 use super::{Entry, Group};
 use crate::{
-    Context, Error, Extras, Platform, Result, SLOTS, Sample,
+    Context, Error, Extras, Result, SLOTS, Sample,
     draw::{self, Look, Target},
     gpu::{self, shader},
     input::{Input, button},
@@ -894,7 +894,8 @@ impl Sample for Lab {
         }
     }
 
-    fn work(&mut self, platform: &dyn Platform) -> Result<()> {
+    fn work(&mut self, context: &Context<'_>) -> Result<()> {
+        let platform = context.platform;
         match self.asked.take() {
             Some(Ask::Start) => {
                 self.found = [None; WAYS.len()];
