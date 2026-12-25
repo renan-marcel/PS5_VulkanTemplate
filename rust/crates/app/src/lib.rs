@@ -10,6 +10,7 @@ extern crate alloc;
 extern crate std;
 
 mod air;
+mod arena;
 mod bake;
 mod bench;
 mod camera;
@@ -26,6 +27,7 @@ mod history;
 mod hiz;
 pub mod input;
 mod ktx;
+mod lab;
 mod metrics;
 mod mirror;
 mod model;
