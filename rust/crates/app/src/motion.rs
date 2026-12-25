@@ -26,8 +26,8 @@ use ps5_vulkan::{
 
 pub const COLOR: vk::Format = vk::Format::R8G8B8A8_UNORM;
 pub const MOTION: vk::Format = vk::Format::R16G16_SFLOAT;
-const WAS: vk::Format = vk::Format::R32_SFLOAT;
-const DEPTH: vk::Format = vk::Format::D32_SFLOAT;
+pub const WAS: vk::Format = vk::Format::R32_SFLOAT;
+pub const DEPTH: vk::Format = vk::Format::D32_SFLOAT;
 /// Things that move as a whole. A vertex names its mover by [`mover`].
 pub const MOVERS: usize = 4;
 const LIGHT: Vec3 = Vec3::new(0.52, 0.70, 0.45);
@@ -291,10 +291,7 @@ impl Moving {
     fn uniform([now, before]: [&Moment; 2], aspect: f32, shift: Vec2, detail: f32) -> Vec<f32> {
         let light = LIGHT.normalize();
         let (flat, view) = (now.camera.projection(aspect), now.camera.view());
-        // The picture moves by `shift`, in parts of its size.
-        let mut projection = flat;
-        projection.z_axis.x -= 2.0 * shift.x;
-        projection.z_axis.y -= 2.0 * shift.y;
+        let projection = shifted(flat, shift);
         let [map, ..] = cascades::fit(&now.camera, aspect, light, FAR, 6.0, SIDE, 1);
         let all = |at: &Moment| at.camera.projection(aspect) * at.camera.view();
         let mut matrices = Vec::from([projection, view, map.from_world, all(now), all(before)]);
@@ -505,6 +502,68 @@ fn far(image: &Image) -> vk::RenderingAttachmentInfo<'static> {
                 stencil: 0,
             },
         })
+}
+
+/// A projection whose picture moves by `shift`, in parts of its size.
+pub fn shifted(mut projection: Mat4, shift: Vec2) -> Mat4 {
+    projection.z_axis.x -= 2.0 * shift.x;
+    projection.z_axis.y -= 2.0 * shift.y;
+    projection
+}
+
+/// Replace what is in images of one size with one pass. Later passes can read
+/// them.
+///
+/// # Safety
+/// No pass may be open. `draw` must match the images, and leave the pass open.
+pub unsafe fn onto(
+    frame: &mut Recording,
+    colors: &[&Image],
+    depth: Option<&Image>,
+    extent: vk::Extent2D,
+    draw: impl FnOnce(&mut Recording),
+) {
+    for image in colors.iter().copied().chain(depth) {
+        frame.keep(image);
+    }
+    let attachments: Vec<_> = colors
+        .iter()
+        .map(|image| {
+            vk::RenderingAttachmentInfo::default()
+                .image_view(image.view())
+                .image_layout(DRAWN.layout)
+                .load_op(vk::AttachmentLoadOp::CLEAR)
+                .store_op(vk::AttachmentStoreOp::STORE)
+        })
+        .collect();
+    let clear = depth.map(far);
+    let mut pass = vk::RenderingInfo::default()
+        .render_area(extent.into())
+        .layer_count(1)
+        .color_attachments(&attachments);
+    if let Some(clear) = &clear {
+        pass = pass.depth_attachment(clear);
+    }
+    unsafe {
+        let (api, commands) = frame.raw();
+        for image in colors {
+            image.change(api, commands, old(DRAWN), DRAWN);
+        }
+        if let Some(depth) = depth {
+            depth.change(api, commands, old(TESTED), TESTED);
+        }
+        api.cmd_begin_rendering(commands, &pass);
+        draw::view(api, commands, extent);
+        draw(frame);
+        let (api, commands) = frame.raw();
+        api.cmd_end_rendering(commands);
+        for image in colors {
+            image.change(api, commands, DRAWN, READ);
+        }
+        if let Some(depth) = depth {
+            depth.change(api, commands, TESTED, READ);
+        }
+    }
 }
 
 /// Give everything after `from` a kind of surface.

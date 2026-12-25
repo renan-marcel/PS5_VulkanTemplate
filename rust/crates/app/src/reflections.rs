@@ -4,7 +4,6 @@
 use crate::{
     Context, Result,
     draw::{self, Look, Target},
-    geometry::Geometry,
     gpu::{self, shader},
     metrics::Pass,
 };
@@ -40,11 +39,12 @@ pub struct Reflections {
 }
 
 impl Reflections {
-    /// `light` is the picture without reflections, as large as the geometry.
+    /// The images are directions, depth and colors, as in [`crate::geometry`].
+    /// `light` is the picture without reflections, as large as they are.
     pub fn new(
         context: &Context<'_>,
         extent: vk::Extent2D,
-        geometry: &Geometry,
+        [normals, depth, colors]: [&Image; 3],
         light: &Image,
     ) -> Result<Self> {
         let device = context.device;
@@ -57,9 +57,9 @@ impl Reflections {
         let smooth = gpu::sampler(context, vk::Filter::LINEAR, edge, 1.0)?;
         let bindings = [
             Binding::Texture(light, &smooth),
-            Binding::Texture(geometry.normals(), &exact),
-            Binding::Texture(geometry.depth(), &exact),
-            Binding::Texture(geometry.colors(), &exact),
+            Binding::Texture(normals, &exact),
+            Binding::Texture(depth, &exact),
+            Binding::Texture(colors, &exact),
         ];
         let constants = vk::PushConstantRange::default()
             .stage_flags(fragment)

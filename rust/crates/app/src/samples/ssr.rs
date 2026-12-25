@@ -195,9 +195,10 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         Binding::Texture(geometry.depth(), &exact),
         Binding::Texture(&around, &smooth),
     ];
+    let surfaces = [geometry.normals(), geometry.depth(), geometry.colors()];
     let qualities = HEIGHTS.map(|height| -> Result<_> {
         let extent = mirror::extent(context, height);
-        let reflections = Reflections::new(context, extent, &geometry, &light.colors[0])?;
+        let reflections = Reflections::new(context, extent, surfaces, &light.colors[0])?;
         let mirror = Mirror::new(context, height)?;
         let mut bindings = Vec::from(seen);
         bindings.extend([

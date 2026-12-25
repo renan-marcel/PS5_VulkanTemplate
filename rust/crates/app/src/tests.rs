@@ -242,7 +242,7 @@ fn reference_runs_save_every_sample() {
         let needs = match (entry.name, variant) {
             ("computeparticles" | "computecloth", _) => entry.frames,
             ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,
-            ("temporalupscale", _) => 96,
+            ("temporalupscale" | "orbitalstation", _) => 96,
             _ => 1,
         };
         let drawn = |step: &u32| step.is_multiple_of(10) || entry.frames - step <= needs;

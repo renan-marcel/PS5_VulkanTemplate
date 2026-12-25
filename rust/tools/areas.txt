@@ -11,3 +11,9 @@ volumetriclighting.alone 190 450 40 100 0 10   # In front of the column, where n
 volumetriclighting.alone 965 350 20 100 0 12   # The wall beside the window, without a halo.
 volumetriclighting.alone 750 540 20 20 40 110  # The light of the window.
 reprojection.ways 830 560 20 30 85 100    # The floor hardly moves.
+orbitalstation.door 420 450 80 200 15 45       # The door is open: the corridor is darker than the wall.
+orbitalstation.door 150 450 80 200 50 80       # The wall beside it.
+orbitalstation.room 500 850 40 30 115 150      # The sun on the floor.
+orbitalstation.room 100 950 100 40 45 80       # The floor in the shade.
+orbitalstation.corridor 420 105 90 25 235 255  # A lamp.
+orbitalstation 100 30 100 80 0 5               # Space.

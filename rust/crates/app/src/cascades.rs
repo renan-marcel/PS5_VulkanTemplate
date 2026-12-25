@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Shadows of a far light in several maps: small ones near the camera, larger
 //! ones behind them.
-use crate::{Context, Result, camera::Camera, draw::view_all, gpu, metrics::Pass};
+use crate::{Context, Result, camera::Camera, draw::view_all, gpu, metrics::Pass, run::WAIT_NS};
 use alloc::vec::Vec;
 use glam::{Mat4, Vec3};
 use ps5_vulkan::{Binding, Image, ImageInfo, ImagePart, Recording, Role, Sampler, Slot, vk};
@@ -126,6 +126,19 @@ impl Maps {
             parts,
             extent,
         })
+    }
+
+    /// Let shaders know the maps that no frame has drawn yet.
+    pub fn open(&self, context: &Context<'_>) -> Result<()> {
+        // Nothing uses them.
+        unsafe {
+            context.device.run(WAIT_NS, |api, commands| {
+                for image in &self.images {
+                    image.change(api, commands, Role::NEW, Role::FRAGMENT_TEXTURE);
+                }
+            })
+        }?;
+        Ok(())
     }
 
     pub fn len(&self) -> usize {
