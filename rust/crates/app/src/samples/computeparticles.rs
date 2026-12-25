@@ -176,7 +176,7 @@ impl Sample for ComputeParticles {
         [0.025, 0.025, 0.025, 1.0]
     }
 
-    fn moves_on_gpu(&self) -> bool {
+    fn needs_all(&self) -> bool {
         true
     }
 
