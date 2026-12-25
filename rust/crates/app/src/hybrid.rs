@@ -55,6 +55,17 @@ impl Part {
             },
         }
     }
+
+    /// With an amount of shine from the list, in percent.
+    pub fn shiny(self, shines: &[u32], at: usize) -> Self {
+        let mut material = self.material;
+        material.numbers[0] = shines[at] as f32 / 100.0;
+        Self {
+            shine: at,
+            material,
+            ..self
+        }
+    }
 }
 
 /// What a frame gives to all shaders.
@@ -69,8 +80,8 @@ pub struct Values {
 }
 
 pub struct Hybrid {
-    aspect: f32,
-    geometry: Geometry,
+    pub aspect: f32,
+    pub geometry: Geometry,
     things: Vec<Thing>,
     slots: Vec<(Buffer, DescriptorSet)>,
     /// Set 0 of every pipeline.
@@ -168,6 +179,51 @@ impl Hybrid {
         self.geometry.pass()
     }
 
+    /// Draw every part again in another pass, with a pipeline for each amount of
+    /// shine. Its sets are the room, `skins` of the geometry, and this one.
+    ///
+    /// # Safety
+    /// As for [`crate::geometry::Thing::draw`].
+    pub unsafe fn draw(
+        &self,
+        frame: &mut Recording,
+        slot: usize,
+        layout: &PipelineLayout,
+        pipelines: &[Pipeline],
+        set: &DescriptorSet,
+    ) {
+        unsafe {
+            draw::bind(frame, layout, 0, &self.slots[slot].1);
+            draw::bind(frame, layout, 2, set);
+            for thing in &self.things {
+                frame.bind_pipeline(&pipelines[thing.shine], &[]);
+                thing.draw(frame, layout);
+            }
+        }
+    }
+
+    /// Cover a pass with a pipeline whose sets are the room, the pictures, and
+    /// this one.
+    ///
+    /// # Safety
+    /// The pipeline must match.
+    pub unsafe fn cover(
+        &self,
+        frame: &mut Recording,
+        slot: usize,
+        layout: &PipelineLayout,
+        pipeline: &Pipeline,
+        set: &DescriptorSet,
+    ) {
+        unsafe {
+            frame.bind_pipeline(pipeline, &[]);
+            draw::bind(frame, layout, 0, &self.slots[slot].1);
+            draw::bind(frame, layout, 1, &self.pictures_set);
+            draw::bind(frame, layout, 2, set);
+            draw::cover(frame);
+        }
+    }
+
     /// Draw what the camera sees, and let every later pass read it.
     ///
     /// # Safety
@@ -186,25 +242,34 @@ impl Hybrid {
                 Vec4::from(values.numbers),
             ],
         );
-        let ready = [vk::MemoryBarrier::default().dst_access_mask(vk::AccessFlags::SHADER_READ)];
         // The GPU finished the last frame of this slot.
         unsafe {
             uniform.write(0, gpu::bytes(&data))?;
             self.geometry.run(frame, set, &self.things);
-            // The pass above only waited for fragment shaders.
-            let (api, commands) = frame.raw();
-            api.cmd_pipeline_barrier(
-                commands,
-                vk::PipelineStageFlags::FRAGMENT_SHADER,
-                vk::PipelineStageFlags::COMPUTE_SHADER
-                    | vk::PipelineStageFlags::RAY_TRACING_SHADER_KHR,
-                vk::DependencyFlags::empty(),
-                &ready,
-                &[],
-                &[],
-            );
+            share(frame);
         }
         Ok(())
+    }
+}
+
+/// Let shaders that trace or compute read what fragment shaders could read so
+/// far. [`Target::end`] only waits for the latter.
+///
+/// # Safety
+/// No pass may be open.
+pub unsafe fn share(frame: &mut Recording) {
+    let ready = [vk::MemoryBarrier::default().dst_access_mask(vk::AccessFlags::SHADER_READ)];
+    let (api, commands) = frame.raw();
+    unsafe {
+        api.cmd_pipeline_barrier(
+            commands,
+            vk::PipelineStageFlags::FRAGMENT_SHADER,
+            vk::PipelineStageFlags::COMPUTE_SHADER | vk::PipelineStageFlags::RAY_TRACING_SHADER_KHR,
+            vk::DependencyFlags::empty(),
+            &ready,
+            &[],
+            &[],
+        );
     }
 }
 
@@ -265,18 +330,7 @@ impl LightMap {
                 thing.draw(frame, &self.layout);
             }
             self.target.end(frame);
-            let ready =
-                [vk::MemoryBarrier::default().dst_access_mask(vk::AccessFlags::SHADER_READ)];
-            let (api, commands) = frame.raw();
-            api.cmd_pipeline_barrier(
-                commands,
-                vk::PipelineStageFlags::FRAGMENT_SHADER,
-                vk::PipelineStageFlags::COMPUTE_SHADER,
-                vk::DependencyFlags::empty(),
-                &ready,
-                &[],
-                &[],
-            );
+            share(frame);
             frame.mark();
         }
     }
@@ -438,11 +492,7 @@ impl Composer {
         set: &DescriptorSet,
     ) {
         unsafe {
-            frame.bind_pipeline(&self.pipeline, &[]);
-            draw::bind(frame, &self.layout, 0, &hybrid.slots[slot].1);
-            draw::bind(frame, &self.layout, 1, &hybrid.pictures_set);
-            draw::bind(frame, &self.layout, 2, set);
-            draw::cover(frame);
+            hybrid.cover(frame, slot, &self.layout, &self.pipeline, set);
         }
     }
 }

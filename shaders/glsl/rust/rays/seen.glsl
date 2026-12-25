@@ -28,8 +28,8 @@ bool start(ivec2 small, ivec2 small_size, out Start from)
 	return true;
 }
 
-// Depth has less detail far away.
+// Depth has less detail far away. A larger step would move mirrored edges.
 vec3 lifted(Start from)
 {
-	return from.place + from.normal * (0.002 + 0.001 * from.far);
+	return from.place + from.normal * (0.0005 + 0.0002 * from.far);
 }

@@ -23,7 +23,7 @@ pub struct Thing {
     mesh: Mesh,
     /// The last one is for parts without a picture.
     skins: Vec<DescriptorSet>,
-    shine: usize,
+    pub shine: usize,
 }
 
 impl Thing {
