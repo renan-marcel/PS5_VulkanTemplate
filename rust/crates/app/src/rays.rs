@@ -57,7 +57,7 @@ impl<'a> Copied<'a> {
     }
 
     /// As the GPU reads it.
-    fn words(&self) -> Result<[u32; 16]> {
+    pub fn words(&self) -> Result<[u32; 16]> {
         const LOW: u32 = 0xFF_FFFF;
         if self.id > LOW || self.record > LOW {
             return Err(Error::Data("number of a copy for rays"));
@@ -87,6 +87,42 @@ fn input(context: &Context<'_>, data: &[u8]) -> Result<(Buffer, vk::DeviceOrHost
     Ok((buffer, address))
 }
 
+/// Triangles with an index of 32 bits for each corner. `last` is the highest
+/// vertex.
+pub fn triangles(
+    vertices: vk::DeviceOrHostAddressConstKHR,
+    stride: usize,
+    last: u32,
+    indices: vk::DeviceOrHostAddressConstKHR,
+    opaque: bool,
+) -> vk::AccelerationStructureGeometryKHR<'static> {
+    let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
+        .vertex_format(vk::Format::R32G32B32_SFLOAT)
+        .vertex_data(vertices)
+        .vertex_stride(stride as u64)
+        .max_vertex(last)
+        .index_type(vk::IndexType::UINT32)
+        .index_data(indices);
+    let flags = match opaque {
+        true => vk::GeometryFlagsKHR::OPAQUE,
+        false => vk::GeometryFlagsKHR::empty(),
+    };
+    vk::AccelerationStructureGeometryKHR::default()
+        .flags(flags)
+        .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
+        .geometry(vk::AccelerationStructureGeometryDataKHR { triangles })
+}
+
+/// Copies of shapes, as [`Copied`] writes them.
+pub fn instances(
+    data: vk::DeviceOrHostAddressConstKHR,
+) -> vk::AccelerationStructureGeometryKHR<'static> {
+    let instances = vk::AccelerationStructureGeometryInstancesDataKHR::default().data(data);
+    vk::AccelerationStructureGeometryKHR::default()
+        .geometry_type(vk::GeometryTypeKHR::INSTANCES)
+        .geometry(vk::AccelerationStructureGeometryDataKHR { instances })
+}
+
 /// Arrange the triangles of a shape.
 pub fn shape(context: &Context<'_>, shape: &Shape<'_>) -> Result<AccelerationStructure> {
     let count = shape.vertices.len() / shape.stride.max(1);
@@ -101,21 +137,8 @@ pub fn shape(context: &Context<'_>, shape: &Shape<'_>) -> Result<AccelerationStr
     }
     let (_vertices, vertex_data) = input(context, shape.vertices)?;
     let (_indices, index_data) = input(context, gpu::bytes(shape.indices))?;
-    let triangles = vk::AccelerationStructureGeometryTrianglesDataKHR::default()
-        .vertex_format(vk::Format::R32G32B32_SFLOAT)
-        .vertex_data(vertex_data)
-        .vertex_stride(shape.stride as u64)
-        .max_vertex(count as u32 - 1)
-        .index_type(vk::IndexType::UINT32)
-        .index_data(index_data);
-    let flags = match shape.opaque {
-        true => vk::GeometryFlagsKHR::OPAQUE,
-        false => vk::GeometryFlagsKHR::empty(),
-    };
-    let geometry = vk::AccelerationStructureGeometryKHR::default()
-        .flags(flags)
-        .geometry_type(vk::GeometryTypeKHR::TRIANGLES)
-        .geometry(vk::AccelerationStructureGeometryDataKHR { triangles });
+    let last = count as u32 - 1;
+    let geometry = triangles(vertex_data, shape.stride, last, index_data, shape.opaque);
     let count = shape.indices.len() as u32 / 3;
     // All indices are inside, and the buffers live until the end of this function.
     Ok(unsafe { AccelerationStructure::build(context.device, WAIT_NS, geometry, count, &[]) }?)
@@ -128,10 +151,7 @@ pub fn scene(context: &Context<'_>, copies: &[Copied<'_>]) -> Result<Acceleratio
     }
     let words: Vec<_> = copies.iter().map(Copied::words).collect::<Result<_>>()?;
     let (_copies, data) = input(context, gpu::bytes(&words))?;
-    let instances = vk::AccelerationStructureGeometryInstancesDataKHR::default().data(data);
-    let geometry = vk::AccelerationStructureGeometryKHR::default()
-        .geometry_type(vk::GeometryTypeKHR::INSTANCES)
-        .geometry(vk::AccelerationStructureGeometryDataKHR { instances });
+    let geometry = instances(data);
     let used: Vec<_> = copies.iter().map(|copy| copy.shape).collect();
     let count = copies.len() as u32;
     // Every copy refers to one of the shapes, which are kept.
@@ -299,28 +319,28 @@ impl World {
         })
     }
 
-    /// Refuses meshes and materials that do not exist, before the GPU reads them.
-    pub fn place(&self, context: &Context<'_>, objects: &[Object]) -> Result<Placed> {
+    /// What the shaders know of each object, and its copy of a shape. Refuses
+    /// meshes and materials that do not exist, before the GPU reads them.
+    pub fn list(&self, objects: &[Object]) -> Result<(Vec<[u32; 4]>, Vec<Copied<'_>>)> {
         let unknown =
             |object: &Object| object.mesh >= self.shapes.len() || object.material >= self.kinds;
         if objects.iter().any(unknown) {
             return Err(Error::Data("mesh or material of an object"));
         }
-        let things: Vec<_> = objects
-            .iter()
-            .map(|object| {
-                let [index, vertex] = self.starts[object.mesh];
-                [index, vertex, object.material, object.id]
-            })
-            .collect();
-        let copies: Vec<_> = (0..)
-            .zip(objects)
-            .map(|(at, object)| Copied {
-                mask: object.mask,
-                record: object.record,
-                ..Copied::new(&self.shapes[object.mesh], object.place, at)
-            })
-            .collect();
+        let things = objects.iter().map(|object| {
+            let [index, vertex] = self.starts[object.mesh];
+            [index, vertex, object.material, object.id]
+        });
+        let copies = (0..).zip(objects).map(|(at, object)| Copied {
+            mask: object.mask,
+            record: object.record,
+            ..Copied::new(&self.shapes[object.mesh], object.place, at)
+        });
+        Ok((things.collect(), copies.collect()))
+    }
+
+    pub fn place(&self, context: &Context<'_>, objects: &[Object]) -> Result<Placed> {
+        let (things, copies) = self.list(objects)?;
         let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
         Ok(Placed {
             scene: scene(context, &copies)?,
@@ -328,15 +348,35 @@ impl World {
         })
     }
 
-    /// What `rays/world.glsl` reads, after the scene itself.
-    pub fn bindings<'a>(&'a self, placed: &'a Placed) -> [Binding<'a>; 5] {
+    pub fn meshes(&self) -> usize {
+        self.shapes.len()
+    }
+
+    /// First index and first vertex of a mesh.
+    pub fn start(&self, mesh: usize) -> [u32; 2] {
+        self.starts[mesh]
+    }
+
+    /// What [`Self::bindings`] has, with another scene, other vertices in the same
+    /// order, and other objects.
+    pub fn bindings_with<'a>(
+        &'a self,
+        scene: &'a AccelerationStructure,
+        vertices: &'a Buffer,
+        things: &'a Buffer,
+    ) -> [Binding<'a>; 5] {
         [
-            Binding::Scene(&placed.scene),
-            Binding::Storage(&self.vertices),
+            Binding::Scene(scene),
+            Binding::Storage(vertices),
             Binding::Storage(&self.indices),
-            Binding::Storage(&placed.things),
+            Binding::Storage(things),
             Binding::Storage(&self.materials),
         ]
+    }
+
+    /// What `rays/world.glsl` reads, after the scene itself.
+    pub fn bindings<'a>(&'a self, placed: &'a Placed) -> [Binding<'a>; 5] {
+        self.bindings_with(&placed.scene, &self.vertices, &placed.things)
     }
 }
 

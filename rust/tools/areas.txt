@@ -42,3 +42,5 @@ raytracingao.onemask 500 830 20 20 255 255     # The same with one ray.
 raytracingao.picturemask 500 830 20 20 250 255 # The same from the picture.
 raytracingao.onemask 410 200 45 100 208 215    # A wall near the corner: 211 with 256 rays.
 raytracingao.onemask 470 540 60 60 143 158     # Under the ball: 151 with 256 rays.
+raytracingdynamic.moving 440 655 20 20 29 29  # Only the pond changes its form.
+raytracingdynamic.moving 20 800 100 100 51 51 # The ground stands still.
