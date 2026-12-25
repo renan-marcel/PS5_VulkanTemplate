@@ -17,6 +17,7 @@ pub mod hizocclusion;
 mod imgui;
 mod indirectdraw;
 mod instancing;
+pub mod memorystress;
 pub mod menu;
 mod meshshader;
 mod multisampling;
@@ -125,6 +126,7 @@ pub const ALL: &[Entry] = &[
     meshshader::ENTRY,
     rayquery::ENTRY,
     foundation::ENTRY,
+    memorystress::ENTRY,
     uiscreen::ENTRY,
     uioverlay::ENTRY,
     imgui::ENTRY,
@@ -155,6 +157,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "memorystress" => memorystress::VARIANTS,
         "hizocclusion" => hizocclusion::VARIANTS,
         "volumetriclighting" => volumetriclighting::VARIANTS,
         "reprojection" => reprojection::VARIANTS,

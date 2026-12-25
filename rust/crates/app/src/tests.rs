@@ -240,7 +240,7 @@ fn reference_runs_save_every_sample() {
         // One frame of ten, and those that the picture is made of. What the GPU moves
         // needs all.
         let needs = match (entry.name, variant) {
-            ("computeparticles" | "computecloth", _) => entry.frames,
+            ("computeparticles" | "computecloth" | "memorystress", _) => entry.frames,
             ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,
             ("temporalupscale" | "orbitalstation", _) => 96,
             _ => 1,
@@ -393,8 +393,8 @@ fn the_menu_opens_samples() {
 #[test]
 fn the_menu_remembers_the_page() {
     let desk = Desk {
-        first: &[button::R1, button::CROSS],
-        leave: Some(12),
+        first: &[button::R1, button::UP, button::CROSS],
+        leave: Some(16),
         ..Desk::default()
     };
     let result = go(
@@ -414,8 +414,14 @@ fn the_menu_remembers_the_page() {
     assert_eq!(ran(&desk), ["menu", "foundation", "menu"]);
     // Cross opens the shortcut again after Options came back.
     let desk = Desk {
-        first: &[button::R1, button::CROSS, button::OPTIONS, button::CROSS],
-        leave: Some(20),
+        first: &[
+            button::R1,
+            button::UP,
+            button::CROSS,
+            button::OPTIONS,
+            button::CROSS,
+        ],
+        leave: Some(24),
         ..Desk::default()
     };
     let result = go(

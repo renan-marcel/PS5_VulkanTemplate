@@ -145,6 +145,12 @@ pub trait Sample {
         Vec::new()
     }
 
+    /// Do the CPU's part of a frame that may fail or needs the clock, right before
+    /// [`Sample::prepare`]. The GPU has finished the previous frame with its slot.
+    fn work(&mut self, _: &dyn Platform) -> Result<()> {
+        Ok(())
+    }
+
     /// Record passes of its own, before the one of the screen.
     ///
     /// # Safety
@@ -494,6 +500,7 @@ impl Screen {
         hud: Option<&mut Hud>,
     ) -> Result<Pending> {
         let now = || context.platform.now();
+        sample.work(context.platform)?;
         let before = now();
         let acquired = frame.acquire(&self.chain, WAIT_NS)?;
         let waited = now().saturating_sub(before);
