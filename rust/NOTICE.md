@@ -32,7 +32,7 @@ The title's own source is this repository at the tag `rust-v1.0.0`. It links:
 | Part | Revision |
 | --- | --- |
 | [PS5_Vulkan](https://github.com/renan-marcel/PS5_Vulkan), startup, link recipe and `libc.prx` | `cb669a2b682895bac7cf967c71ea1f2ca52da416` |
-| [PS5_Vulkan](https://github.com/renan-marcel/PS5_Vulkan), the `ps5-vulkan` crate | `8552fe0ed4f8bdbfa44e65c82568b1306685815d` |
+| [PS5_Vulkan](https://github.com/renan-marcel/PS5_Vulkan), the `ps5-vulkan` crate | `82113dac2de07d57089a498e869d3b1f06728c35` |
 | [PS5_Mesa](https://github.com/renan-marcel/PS5_Mesa), RADV without assertions | `1ba9874f478657ccf6da72ce55f0260164cc0bd0` |
 | [PS5_PayloadSDK](https://github.com/renan-marcel/PS5_PayloadSDK), v1.7.1 | `6283b8bdb73b3c3ba10a923955ea14b83b93235e` |
 

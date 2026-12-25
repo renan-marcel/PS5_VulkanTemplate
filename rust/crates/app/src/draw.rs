@@ -8,7 +8,7 @@ use crate::{
 };
 use alloc::vec::Vec;
 use ps5_vulkan::{
-    Binding, Buffer, DescriptorLayout, DescriptorSet, Device, Image, ImageInfo, Pipeline,
+    Binding, Buffer, Counters, DescriptorLayout, DescriptorSet, Device, Image, ImageInfo, Pipeline,
     PipelineCache, PipelineLayout, Place, Recording, Sampler, Stage, ash,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stages},
 };
@@ -650,7 +650,7 @@ impl Target {
 }
 
 /// Draw into a color and a depth image, and give the colors back. `draw` records
-/// into an open pass. The color has four bytes per pixel.
+/// into an open pass, which the counters see. The color has four bytes per pixel.
 ///
 /// # Safety
 /// `draw` must record valid commands for these formats and `flags`.
@@ -659,6 +659,7 @@ pub unsafe fn read_back(
     extent: vk::Extent2D,
     formats: (vk::Format, vk::Format),
     flags: vk::RenderingFlags,
+    counters: Option<&Counters>,
     draw: impl FnOnce(&ash::Device, vk::CommandBuffer),
 ) -> Result<Vec<u8>> {
     let info = |format, usage, aspect| ImageInfo {
@@ -736,9 +737,15 @@ pub unsafe fn read_back(
             type On = Stages;
             let (first, draws) = (On::TOP_OF_PIPE, On::ALL_GRAPHICS);
             api.cmd_pipeline_barrier(commands, first, draws, none, &[], &[], &begin);
+            if let Some(counters) = counters {
+                counters.begin(api, commands);
+            }
             api.cmd_begin_rendering(commands, &pass);
             draw(api, commands);
             api.cmd_end_rendering(commands);
+            if let Some(counters) = counters {
+                counters.end(api, commands);
+            }
             api.cmd_pipeline_barrier(commands, draws, On::TRANSFER, none, &[], &[], &end);
             let (from, to) = (color.raw(), copy.raw());
             api.cmd_copy_image_to_buffer(commands, from, source, to, &[region]);

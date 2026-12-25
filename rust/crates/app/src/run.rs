@@ -277,6 +277,8 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
         sample_rate_shading: found.sample_rate_shading,
         large_points: found.large_points,
         tessellation_shader: found.tessellation_shader,
+        geometry_shader: found.geometry_shader,
+        pipeline_statistics_query: found.pipeline_statistics_query,
         texture_compression_bc: found.texture_compression_bc,
         ..Default::default()
     };

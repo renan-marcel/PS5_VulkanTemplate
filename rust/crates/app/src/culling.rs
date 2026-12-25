@@ -63,7 +63,7 @@ impl View {
     }
 
     /// As the shader has it.
-    fn words(&self, capacity: u32) -> Vec<u32> {
+    pub fn words(&self, capacity: u32) -> Vec<u32> {
         let planes = self.planes.iter().flat_map(|p| p.to_array());
         let eye = self.eye.extend(1.0).to_array();
         let floats = planes.chain(eye).chain(self.limits).map(f32::to_bits);
@@ -276,11 +276,26 @@ impl Culling {
     /// # Safety
     /// The mesh and everything of its pipeline must be bound.
     pub unsafe fn draw(&self, frame: &mut Recording, slot: usize, level: usize) {
+        let (api, commands) = frame.raw();
+        unsafe { self.draw_at(api, commands, slot, level, 1) };
+    }
+
+    /// The same, with the numbers at any binding.
+    ///
+    /// # Safety
+    /// As for [`draw`](Self::draw). This must live until the GPU finished.
+    pub unsafe fn draw_at(
+        &self,
+        api: &ash::Device,
+        commands: vk::CommandBuffer,
+        slot: usize,
+        level: usize,
+        binding: u32,
+    ) {
         let own = &self.frames[slot];
         let first = (level * self.capacity as usize * 4) as u64;
-        let (api, commands) = frame.raw();
         unsafe {
-            api.cmd_bind_vertex_buffers(commands, 1, &[own.ids.raw()], &[first]);
+            api.cmd_bind_vertex_buffers(commands, binding, &[own.ids.raw()], &[first]);
             let command = (level * COMMAND) as u64;
             let (from, stride) = (own.commands.raw(), COMMAND as u32);
             api.cmd_draw_indexed_indirect(commands, from, command, 1, stride);

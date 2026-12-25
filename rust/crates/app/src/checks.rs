@@ -18,7 +18,7 @@ use crate::{
     samples::{
         computecloth::forces,
         computecullandlod::scatter,
-        descriptorbenchmark,
+        descriptorbenchmark, geometrybenchmark,
         gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
         hizocclusion::{city, standing},
         memorystress, multithreadrecording, pipelinecache,
@@ -51,6 +51,7 @@ const ALL: &[(&str, Check)] = &[
     ("pipelines", pipelinecache::check),
     ("recording", multithreadrecording::check),
     ("descriptors", descriptorbenchmark::check),
+    ("geometry", geometrybenchmark::check),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails

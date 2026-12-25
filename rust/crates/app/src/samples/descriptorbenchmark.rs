@@ -129,7 +129,7 @@ fn grid(count: usize) -> (usize, usize) {
 }
 
 /// A color that belongs to this number only, for the first 2^18.
-fn color(number: usize) -> [f32; 3] {
+pub(super) fn color(number: usize) -> [f32; 3] {
     // Neighbors differ in all channels, and no channel is dark.
     let spread = number.wrapping_mul(0x9E37) & 0x3_ffff;
     [0, 6, 12].map(|shift| ((spread >> shift & 63) * 3 + 64) as f32 / 255.0)
@@ -1026,9 +1026,16 @@ pub fn check(context: &Context<'_>) -> Result<()> {
                         kit.describe(slot, &tiles)?;
                     }
                     let flags = vk::RenderingFlags::empty();
-                    draw::read_back(device, SIZE, (COLOR, DEPTH), flags, |api, commands| {
-                        recorded = kit.record(api, commands, slot, &list, &tiles);
-                    })
+                    draw::read_back(
+                        device,
+                        SIZE,
+                        (COLOR, DEPTH),
+                        flags,
+                        None,
+                        |api, commands| {
+                            recorded = kit.record(api, commands, slot, &list, &tiles);
+                        },
+                    )
                 }?;
                 recorded?;
                 if first.is_empty() {

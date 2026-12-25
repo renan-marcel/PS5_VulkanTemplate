@@ -610,6 +610,7 @@ fn picture(
             SIZE,
             (COLOR, DEPTH),
             flags,
+            None,
             |api, commands| {
                 if handles.is_empty() {
                     job.record(api, commands, 0..boxes.len());

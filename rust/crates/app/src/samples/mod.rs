@@ -14,6 +14,7 @@ mod dynamicrendering;
 mod foundation;
 pub mod framepacing;
 pub mod freezediagnostic;
+pub mod geometrybenchmark;
 mod gltfloading;
 pub mod gltfskinning;
 pub mod hizocclusion;
@@ -139,6 +140,7 @@ pub const ALL: &[Entry] = &[
     freezediagnostic::ENTRY,
     framepacing::ENTRY,
     descriptorbenchmark::ENTRY,
+    geometrybenchmark::ENTRY,
     uiscreen::ENTRY,
     uioverlay::ENTRY,
     imgui::ENTRY,
@@ -169,6 +171,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "geometrybenchmark" => geometrybenchmark::VARIANTS,
         "descriptorbenchmark" => descriptorbenchmark::VARIANTS,
         "memorystress" => memorystress::VARIANTS,
         "texturecompression" => texturecompression::VARIANTS,
