@@ -26,3 +26,6 @@ raytracingshadows.querymask raytracingshadows.mask 0.05
 raytracingshadows.mapmask raytracingshadows.mask 1
 raytracingshadows.soft raytracingshadows 0.5
 raytracingshadows.low raytracingshadows 0.3
+raytracingsoftshadows.hard raytracingshadows.low 0
+raytracingsoftshadows.hardmask raytracingshadows.lowmask 0
+raytracingsoftshadows.eight raytracingsoftshadows.many 1.5
