@@ -34,6 +34,7 @@ mod texturemipmapgen;
 mod uikit;
 mod uioverlay;
 mod uiscreen;
+mod volumetriclighting;
 mod water;
 
 /// A page of the menu.
@@ -107,6 +108,7 @@ pub const ALL: &[Entry] = &[
     terraintessellation::ENTRY,
     ssr::ENTRY,
     hizocclusion::ENTRY,
+    volumetriclighting::ENTRY,
     gltfskinning::ENTRY,
     ssao::ENTRY,
     shadowmappingcascade::ENTRY,
@@ -148,6 +150,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
         "hizocclusion" => hizocclusion::VARIANTS,
+        "volumetriclighting" => volumetriclighting::VARIANTS,
         "ssr" => ssr::VARIANTS,
         "terraintessellation" => terraintessellation::VARIANTS,
         "water" => water::VARIANTS,

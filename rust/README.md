@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 31 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 32 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -30,7 +30,7 @@ Tudo abaixo roda no PS5.
 | Animação | `gltfskinning`: um robô que anda, corre e pula, movido pelo esqueleto |
 | Reflexos | `planarreflections`, `ssr`, `water` |
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
-| Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade` |
+| Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade`, `volumetriclighting` |
 | Terreno | `terraintessellation` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
@@ -96,6 +96,7 @@ esquerdo anda e o direito olha em volta.
 | `shadowmappingcascade` | Sombras | Quantos mapas | Cor de cada mapa |
 | `planarreflections` | Espelho | Resolução do espelho | Mostra o espelho |
 | `hizocclusion` | Descarta o que está atrás dos prédios ou não | Mantém a escolha enquanto a câmera anda | Profundidades mais distantes |
+| `volumetriclighting` | Liga ou desliga a poeira | Quantidade de poeira | Só a luz do ar |
 | `ssr` | Só o céu, espelho plano ou a própria imagem | Passos de cada raio | Onde a imagem tem resposta |
 | `terraintessellation` | Tesselação ou malhas fixas | Detalhe | Densidade e arestas |
 | `water` | Lança uma bola | Ondas | Mostra as imagens que a água usa; esquerda e direita mudam a resolução |
