@@ -36,7 +36,8 @@ def main():
     difference = ImageChops.difference(a, b)
     mean = sum(ImageStat.Stat(difference).mean) / 3
     largest = max(high for _, high in difference.getextrema())
-    print(f"{a.width}x{a.height}, mean difference {mean:.2f}, largest {largest}")
+    # Several of these may run at once.
+    print(f"{Path(args.a).stem}: {a.width}x{a.height}, mean difference {mean:.2f}, largest {largest}")
     if args.png:
         args.png.mkdir(parents=True, exist_ok=True)
         for name, picture in (("a", a), ("b", b), ("difference", difference)):

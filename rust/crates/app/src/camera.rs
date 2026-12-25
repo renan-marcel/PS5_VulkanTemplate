@@ -75,6 +75,11 @@ impl Camera {
         out
     }
 
+    /// Where the camera is in the world.
+    pub fn eye(&self) -> Vec3 {
+        self.view().inverse().w_axis.truncate()
+    }
+
     /// The position as the original samples give it to their shaders.
     pub fn seen_from(&self) -> Vec4 {
         (self.position * Vec3::new(-1.0, 1.0, -1.0)).extend(0.0)
@@ -111,6 +116,17 @@ mod tests {
             camera.step(&input, 0.02);
         }
         assert_eq!(camera.position.z, -0.2);
+    }
+
+    #[test]
+    fn the_eye_is_where_nothing_is_far() {
+        let camera = Camera {
+            position: Vec3::new(1.0, 2.0, -4.0),
+            rotation: Vec3::new(20.0, 130.0, 0.0),
+            ..Camera::ORBIT
+        };
+        let seen = camera.view() * camera.eye().extend(1.0);
+        assert!(seen.truncate().length() < 1e-5);
     }
 
     #[test]
