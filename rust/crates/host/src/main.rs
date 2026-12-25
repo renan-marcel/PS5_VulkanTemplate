@@ -60,6 +60,10 @@ impl Platform for Desk {
         Some(Box::new(threads::crew(size)))
     }
 
+    fn sleep(&self, nanoseconds: u64) {
+        std::thread::sleep(std::time::Duration::from_nanos(nanoseconds));
+    }
+
     fn patrol(&self, look: app::Patrol) -> Option<Box<dyn Handle>> {
         threads::patrol(look)
     }

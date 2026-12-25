@@ -11,6 +11,7 @@ mod deferred;
 mod descriptorindexing;
 mod dynamicrendering;
 mod foundation;
+pub mod framepacing;
 pub mod freezediagnostic;
 mod gltfloading;
 pub mod gltfskinning;
@@ -135,6 +136,7 @@ pub const ALL: &[Entry] = &[
     pipelinecache::ENTRY,
     multithreadrecording::ENTRY,
     freezediagnostic::ENTRY,
+    framepacing::ENTRY,
     uiscreen::ENTRY,
     uioverlay::ENTRY,
     imgui::ENTRY,

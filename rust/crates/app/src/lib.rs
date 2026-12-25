@@ -34,6 +34,7 @@ mod mirror;
 mod model;
 mod motion;
 mod occlusion;
+mod pace;
 mod picture;
 mod random;
 mod reflections;
@@ -81,6 +82,8 @@ pub trait Platform {
     fn crew(&self, _size: usize) -> Option<Box<dyn crew::Crew>> {
         None
     }
+    /// Let the system do something else for about this many nanoseconds.
+    fn sleep(&self, _nanoseconds: u64) {}
     /// Call `look` about ten times a second on a thread of its own, until the
     /// handle is dropped. `look` gets a way to write to the log from there.
     fn patrol(&self, _look: Patrol) -> Option<Box<dyn crew::Handle>> {

@@ -40,6 +40,8 @@ pub struct Timing {
     pub present: u64,
     /// The part of `cpu` that handed the commands to the GPU.
     pub submit: u64,
+    /// The clock when the display had accepted the picture.
+    pub end: u64,
     /// From the start of the commands to the end of the screen's pass.
     pub gpu: Option<u64>,
     /// Each pass, with the screen's last. Only as many as there are names.
@@ -194,6 +196,7 @@ impl Meter {
         self.last = Some(self.start);
         self.now.cpu = total.saturating_sub(self.now.wait + self.now.present);
         self.now.index = self.count;
+        self.now.end = now;
         self.count += 1;
         self.open[slot] = Some(self.now);
     }

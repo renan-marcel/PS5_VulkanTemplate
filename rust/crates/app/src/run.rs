@@ -72,6 +72,10 @@ pub struct Context<'a> {
     pub depth: vk::Format,
     /// Enabled optional features.
     pub features: vk::PhysicalDeviceFeatures,
+    /// The display's mode, if there is a display.
+    pub screen: Option<Mode>,
+    /// All modes that the display offers.
+    pub modes: &'a [Mode],
     /// The journal of the frames.
     pub watch: Rc<Watch>,
     /// Whether the picture must be the one of the original demo.
@@ -86,6 +90,23 @@ pub struct Context<'a> {
     pub group: Cell<samples::Group>,
     /// What the sample shows, if it has a choice.
     pub variant: Cell<&'static str>,
+}
+
+/// Size and refresh rate of a display.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Mode {
+    pub extent: vk::Extent2D,
+    /// In millihertz.
+    pub refresh: u32,
+}
+
+impl From<&DisplayMode> for Mode {
+    fn from(mode: &DisplayMode) -> Self {
+        Self {
+            extent: mode.extent,
+            refresh: mode.refresh,
+        }
+    }
 }
 
 impl Context<'_> {
@@ -328,10 +349,13 @@ struct Screen {
     views: Vec<ImageView>,
     depth: Image,
     extent: vk::Extent2D,
+    mode: Option<Mode>,
+    modes: Vec<Mode>,
 }
 
 impl Screen {
     fn open(platform: &dyn Platform, device: &Device, output: Output, large: bool) -> Result<Self> {
+        let (mut chosen, mut offered) = (None, Vec::new());
         let (surface, extent) = match output {
             Output::Headless => (Surface::headless(device)?, HEADLESS[usize::from(large)]),
             Output::Display => {
@@ -341,6 +365,8 @@ impl Screen {
                     platform.log(format_args!("mode {width}x{height} at {} mHz", m.refresh));
                 }
                 let mode = choose(&modes).ok_or(ps5_vulkan::Error::Unsupported("display modes"))?;
+                chosen = Some(Mode::from(mode));
+                offered = modes.iter().map(Mode::from).collect();
                 (Surface::display(mode)?, mode.extent)
             }
         };
@@ -375,6 +401,8 @@ impl Screen {
             views,
             depth,
             extent,
+            mode: chosen,
+            modes: offered,
         })
     }
 
@@ -894,6 +922,8 @@ pub unsafe fn run(
         color: FORMAT.format,
         depth: screen.depth.info().format,
         features,
+        screen: screen.mode,
+        modes: &screen.modes,
         watch: Rc::new(Watch::new(
             platform,
             settings.patience().map(|s| u64::from(s) * 1_000_000_000),

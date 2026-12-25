@@ -186,6 +186,11 @@ impl Platform for Console {
         threads::crew(size)
     }
 
+    fn sleep(&self, nanoseconds: u64) {
+        let time = (nanoseconds / 1000).min(u32::MAX.into());
+        unsafe { sceKernelUsleep(time as u32) };
+    }
+
     fn patrol(&self, look: app::Patrol) -> Option<Box<dyn Handle>> {
         threads::patrol(look)
     }
