@@ -237,9 +237,9 @@ fn reference_runs_save_every_sample() {
         let entry = all[at];
         let name = samples::full_name(entry, variant);
         assert_eq!(*path, format!("screenshots/{name}.ppm"));
-        // One frame of ten, and the picture. Particles need all of them.
+        // One frame of ten, and the picture. What the GPU moves needs all.
         let frames = match entry.name {
-            "computeparticles" => entry.frames,
+            "computeparticles" | "computecloth" => entry.frames,
             _ => (entry.frames - 1).div_ceil(10) + 1,
         };
         let end = format!("sample {name}: ok, {frames} frames");

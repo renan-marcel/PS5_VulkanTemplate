@@ -64,7 +64,7 @@ case $part in
                 python3 tools/compare.py "$out/screenshots/$sample.ppm" "$reference" \
                     --box "${box[@]}" --tolerance 1
         }
-        samples=$(grep -ho 'name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2)
+        samples=$(grep -ho '^    name: "[a-z_]*"' crates/app/src/samples/*.rs | cut -d'"' -f2)
         designs=$(sed -n '/VARIANTS/,/^\];/s/^ *"\([a-z]*\)",/uikit.\1/p' crates/app/src/samples/uikit.rs)
         # The measurements over a picture, which is not compared.
         cover() {
@@ -87,7 +87,7 @@ case $part in
         # Independent processes, so they may share the machine.
         jobs=()
         # What other samples can start with, listed in one line of each.
-        others=$(sed -n '/name: "/{s/.*name: "\([a-z_]*\)".*/\1/;h};/VARIANTS: .*];$/{s/.*= &\[//;s/[],;"]//g;G;s/\(.*\)\n\(.*\)/\2 \1/p}' \
+        others=$(sed -n '/^    name: "/{s/.*name: "\([a-z_]*\)".*/\1/;h};/VARIANTS: .*];$/{s/.*= &\[//;s/[],;"]//g;G;s/\(.*\)\n\(.*\)/\2 \1/p}' \
             crates/app/src/samples/*.rs | while read -r name list; do
                 for variant in $list; do echo "$name.$variant"; done
             done)

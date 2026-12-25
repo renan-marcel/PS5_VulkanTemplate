@@ -4,11 +4,13 @@
 use crate::{
     Context, Error, Result,
     camera::Camera,
+    cloth::{Cloth, STEP, at_rest, stretch},
     culling::{Culling, LODS, View},
     gpu::{self, shader},
     model::moved,
     run::WAIT_NS,
     samples::{
+        computecloth::forces,
         computecullandlod::scatter,
         gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
     },
@@ -28,6 +30,7 @@ const ALL: &[(&str, Check)] = &[
     ("image parts", image_parts),
     ("skins", skins),
     ("culling", culling),
+    ("cloth", cloth),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
@@ -553,6 +556,84 @@ fn culling(context: &Context<'_>) -> Result<()> {
             context.platform.log(format_args!(
                 "{what}: {wrong} wrong, {twice} twice, {unsure} unsure, {found:?} instead of \
                  {expected:?}"
+            ));
+            return Err(Error::Data("what the GPU wrote"));
+        }
+    }
+    Ok(())
+}
+
+/// Move flags for two seconds, while the ball flies through them.
+fn cloth(context: &Context<'_>) -> Result<()> {
+    const STEPS: usize = 120;
+    for side in [16, 64, 128] {
+        let cloth = Cloth::new(context, side)?;
+        let seen = paper(
+            context,
+            vk::Extent2D {
+                width: side * 4,
+                height: side,
+            },
+        )?;
+        // Steps that one submission has must not matter, nor what was before.
+        let mut runs: [Vec<Vec<u32>>; 3] = Default::default();
+        let mut touched = 0;
+        // The last one has a little more wind, by about ten rounding errors.
+        for (run, (each, more)) in runs.iter_mut().zip([(1, 0.0), (3, 0.0), (1, 1e-6)]) {
+            let mut steps: Vec<_> = (1..=STEPS).map(|at| forces(at as f32 * STEP)).collect();
+            for force in &mut steps {
+                force.wind *= 1.0 + more;
+            }
+            for (at, steps) in steps.chunks(each).enumerate() {
+                // The run ends before the next one starts.
+                unsafe {
+                    context.device.run(WAIT_NS, |api, commands| {
+                        if at == 0 {
+                            cloth.restart(api, commands);
+                        }
+                        cloth.run(api, commands, 0, steps);
+                        let size = seen.size() as u64;
+                        let all = [vk::BufferCopy::default().size(size)];
+                        let (from, to) = (cloth.places().raw(), seen.raw());
+                        api.cmd_copy_buffer(commands, from, to, &all);
+                        show(api, commands);
+                    })?;
+                    touched = touched.max(cloth.touching(0)?);
+                }
+                if (at + 1) * each % 3 == 0 {
+                    run.push(words(&seen)?);
+                }
+            }
+        }
+        // Rounding errors must not decide what the picture shows after 60 steps.
+        let place = |words: &[u32]| Vec3::from([words[0], words[1], words[2]].map(f32::from_bits));
+        let pairs = runs[0][19].chunks_exact(4).zip(runs[2][19].chunks_exact(4));
+        let mut drift: Vec<f32> = pairs.map(|(a, b)| place(a).distance(place(b))).collect();
+        drift.sort_by(f32::total_cmp);
+        let drift = drift[drift.len() * 95 / 100];
+        let tied = at_rest(side);
+        let mut longest = 0.0_f32;
+        let mut wrong = 0;
+        for (at, words) in runs[0].iter().enumerate() {
+            let places: Vec<_> = words.chunks_exact(4).map(place).collect();
+            let ball = forces((at + 1) as f32 * 3.0 * STEP);
+            for (i, place) in places.iter().enumerate() {
+                let first = (i as u32).is_multiple_of(side);
+                let moved = first && *place != tied[i];
+                let inside = !first && place.distance(ball.ball) < ball.radius - 1e-3;
+                wrong += u32::from(!place.is_finite() || moved || inside);
+            }
+            longest = longest.max(stretch(&places, side));
+        }
+        let same = runs[0] == runs[1];
+        context.platform.log(format_args!(
+            "cloth {side}x{side}: threads up to {longest:.3} times as long, {touched} points \
+             touched the ball, an error grows to {:.3} mm",
+            drift * 1000.0
+        ));
+        if wrong > 0 || !same || touched == 0 || longest > 1.25 || drift > 3e-3 {
+            context.platform.log(format_args!(
+                "cloth {side}x{side}: {wrong} points wrong, the same again: {same}"
             ));
             return Err(Error::Data("what the GPU wrote"));
         }

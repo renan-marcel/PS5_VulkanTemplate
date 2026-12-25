@@ -1,0 +1,30 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "state.glsl"
+
+// Move every point by its speed, its weight and the wind. Points only read and
+// write what is their own.
+void main()
+{
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	if (!inside(at) || at.x == 0) {
+		return;
+	}
+	uint i = number(at);
+	vec3 place = now[i].xyz;
+	// Threads rub on each other, so neighbours move alike. Without this, the last
+	// digits would decide where the cloth folds.
+	vec3 way = next[i].xyz;
+	vec3 normal = shown[i].normal.xyz;
+	float time = step_.wind.w;
+	// Gusts run along the cloth.
+	float gust = 1.0 + 0.45 * sin(place.x * 2.3 - time * 7.0 + place.y * 0.9) + 0.25 * sin(place.y * 3.1 + time * 4.3);
+	vec3 air = step_.wind.xyz * gust;
+	air.z += length(step_.wind.xyz) * 0.35 * sin(place.x * 3.7 - time * 9.0);
+	// It presses on the faces, and pulls along them.
+	vec3 past = air - way / step_.seconds;
+	vec3 push = normal * dot(normal, past) * 1.8 + past * 2.0;
+	vec3 speedup = vec3(0.0, -9.81, 0.0) + push;
+	before[i] = vec4(place, 0.0);
+	now[i] = vec4(place + way * 0.998 + speedup * step_.seconds * step_.seconds, 0.0);
+}
