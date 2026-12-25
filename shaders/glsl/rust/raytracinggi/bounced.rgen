@@ -1,0 +1,29 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_GOOGLE_include_directive : require
+#include "gather.glsl"
+
+// What comes from other surfaces and from outside. The lamp itself is not in it:
+// the direct light has it, here and at every other surface.
+vec3 light(Start from, uint path)
+{
+	vec3 place = lifted(from), normal = from.fine, all_ = vec3(0.0), left = vec3(1.0);
+	for (uint bounce = 0; bounce < bounces; bounce++) {
+		// Every choice of a path has a row of numbers for itself.
+		uint row = seed * 16 + bounce * 2 + 1;
+		vec3 way = scattered(normal, chance(gl_LaunchIDEXT.xy, path, row));
+		traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xff, 0, 0, 0, place, 0.0, way, 100.0, 0);
+		if (found.far < 0.0) {
+			return all_ + left * outside(way);
+		}
+		// Only the lamp shines this much.
+		if (found.shine >= 1.0) {
+			return all_;
+		}
+		left *= painted(found.color);
+		place += way * found.far + found.normal * 0.001;
+		normal = found.normal;
+		all_ += left * from_lamp(place, normal, chance(gl_LaunchIDEXT.xy, path, row + 1));
+	}
+	return all_;
+}
