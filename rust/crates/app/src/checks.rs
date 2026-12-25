@@ -22,7 +22,7 @@ use crate::{
         descriptorbenchmark, geometrybenchmark,
         gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
         hizocclusion::{city, standing},
-        memorystress, multithreadrecording, pipelinecache,
+        memorystress, multithreadrecording, pipelinecache, raytracingprocedural,
         terraintessellation::{TEXELS, height, heights},
         texturecompression,
     },
@@ -55,6 +55,7 @@ const ALL: &[(&str, Check)] = &[
     ("geometry", geometrybenchmark::check),
     ("rays", rays::check),
     ("glass", glass),
+    ("balls", raytracingprocedural::check),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
