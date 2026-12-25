@@ -1,0 +1,18 @@
+#version 450
+// Copy a texture to a buffer, one word per pixel.
+layout (local_size_x = 8, local_size_y = 8) in;
+
+layout (set = 0, binding = 0) uniform sampler2D picture;
+layout (set = 0, binding = 1) writeonly buffer Words {
+	uint words[];
+};
+
+void main()
+{
+	uvec2 place = gl_GlobalInvocationID.xy;
+	uvec2 size = uvec2(textureSize(picture, 0));
+	if (any(greaterThanEqual(place, size))) {
+		return;
+	}
+	words[place.y * size.x + place.x] = packUnorm4x8(texelFetch(picture, ivec2(place), 0));
+}

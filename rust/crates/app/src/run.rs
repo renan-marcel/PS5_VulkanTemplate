@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The display, the frames and the life of one sample.
 use crate::{
-    Error, Platform, Result, SLOTS, Settings, bench,
+    Error, Platform, Result, SLOTS, Settings, bench, checks,
     draw::{depth_aspect, view_all},
     input::{Input, PadSample, button},
     metrics::{Hud, Meter, Pass},
@@ -852,7 +852,12 @@ pub unsafe fn run(
             document.save(&context)?;
         }
     }
-    while settings.benchmark.is_none() || now.is_some() {
+    if settings.check {
+        checks::run(&context)?;
+    }
+    // Checks and benchmarks do not end in the menu.
+    let menu = settings.benchmark.is_none() && !settings.check;
+    while menu || now.is_some() {
         let (entry, variant) = now.map_or((&samples::menu::ENTRY, ""), |(at, v)| (list[at], v));
         context
             .last

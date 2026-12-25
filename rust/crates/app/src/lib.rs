@@ -12,6 +12,7 @@ extern crate std;
 mod bake;
 mod bench;
 mod camera;
+mod checks;
 mod clock;
 mod draw;
 mod gpu;

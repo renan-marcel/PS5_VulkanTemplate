@@ -23,11 +23,14 @@ pub struct Settings {
     pub overlay: bool,
     /// Measure each sample like this, and save the times of every frame.
     pub benchmark: Option<Protocol>,
+    /// Compare what the GPU does with what the CPU expects, before any sample.
+    /// Without a sample, end after it.
+    pub check: bool,
 }
 
 impl Settings {
     /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot`,
-    /// `reference`, `brief`, `large`, `measure`, `overlay` or
+    /// `reference`, `brief`, `large`, `measure`, `overlay`, `check` or
     /// `benchmark [WARMUP FRAMES REPEATS]` per line. Lines that start with `#` are comments.
     pub fn parse(text: &[u8]) -> Result<Self> {
         let text = core::str::from_utf8(text).map_err(|_| Error::Data("test run is not text"))?;
@@ -52,6 +55,7 @@ impl Settings {
                     protocol => settings.benchmark = protocol,
                 },
                 ("overlay", "") => settings.overlay = true,
+                ("check", "") => settings.check = true,
                 _ => return Err(Error::Data("line of the test run")),
             }
         }

@@ -3,7 +3,8 @@
 //! demo's picture, and saves that frame.
 //!
 //! `host SAMPLE OUTPUT_FOLDER [SETTING...]`, from the `rust` folder. `all` runs
-//! every sample. With the setting `benchmark` it saves measurements instead. The
+//! every sample, and `check` compares what the GPU does with what the CPU expects.
+//! With the setting `benchmark` it saves measurements instead. The
 //! settings are more lines of a `test-run.txt`.
 use app::{Platform, Settings, input::PadSample};
 use ps5_vulkan::{Output, vk};
@@ -54,7 +55,10 @@ fn main() -> ExitCode {
         true => "",
         false => "reference",
     };
-    let settings = format!("sample {sample}\n{length}\n{}", more.join("\n"));
+    let settings = match sample.as_str() {
+        "check" => "check".into(),
+        _ => format!("sample {sample}\n{length}\n{}", more.join("\n")),
+    };
     let desk = Desk {
         start: Instant::now(),
         output: output.into(),

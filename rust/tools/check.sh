@@ -75,6 +75,11 @@ case $part in
                 ! grep -E 'VUID|SYNC-HAZARD|Validation (Error|Warning)' "$log"
         }
         cover || { cat "$out/overlay.log"; exit 1; }
+        # What the GPU does, for the parts without a picture.
+        "$bin" check "$out" >"$out/check.log" 2>&1 && grep '^check' "$out/check.log" &&
+            grep -q 'Insert instance layer "VK_LAYER_KHRONOS_validation"' "$out/check.log" &&
+            ! grep -E 'VUID|SYNC-HAZARD|Validation (Error|Warning)' "$out/check.log" ||
+            { cat "$out/check.log"; exit 1; }
         # A short benchmark, whose files must agree with each other.
         "$bin" shadowmapping "$out" "benchmark 3 12 2" >"$out/benchmark.log" 2>&1 ||
             { cat "$out/benchmark.log"; exit 1; }
