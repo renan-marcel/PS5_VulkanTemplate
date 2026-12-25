@@ -2,6 +2,8 @@
 #extension GL_GOOGLE_include_directive : require
 #include "lens.glsl"
 
+layout (constant_id = 0) const uint SHINE = 0; // In percent.
+
 layout (set = 1, binding = 0) uniform sampler2D colors;
 layout (set = 1, binding = 1) uniform sampler2D bumps;
 
@@ -29,6 +31,6 @@ void main()
 	float turned = dot(cross(x, y), normal) < 0.0 ? -1.0 : 1.0;
 	vec3 bump = texture(bumps, inPlace).xyz * 2.0 - 1.0;
 	vec3 fine = mat3(right, -down, normal * sqrt(size)) * (bump * vec3(turned, turned, 1.0));
-	outColor = vec4(inColor * texture(colors, inPlace).rgb, 1.0);
+	outColor = vec4(inColor * texture(colors, inPlace).rgb, float(SHINE) / 100.0);
 	outNormals = vec4(fold(normal), fold(normalize(fine)));
 }
