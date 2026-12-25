@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The GPU chooses what to draw: it leaves out what the camera does not see,
-//! and takes a simpler mesh for what is small.
+//! and takes a simpler mesh for what is small. It can also leave out what is
+//! behind something else.
 use crate::{
     Context, Result, SLOTS,
     camera::Camera,
@@ -8,10 +9,10 @@ use crate::{
     metrics::Pass,
 };
 use alloc::{vec, vec::Vec};
-use glam::{Vec3, Vec4};
+use glam::{Mat4, Vec3, Vec4};
 use ps5_vulkan::{
-    Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Place, Recording,
-    Slot, Stage, ash, vk,
+    Binding, Buffer, DescriptorLayout, DescriptorSet, Image, Pipeline, PipelineLayout, Place,
+    Recording, Slot, Stage, ash, vk,
 };
 
 /// Levels of detail, the finest first.
@@ -19,11 +20,11 @@ pub const LODS: usize = 5;
 /// Objects that each group of the shader looks at.
 const GROUP: u32 = 64;
 const COMMAND: usize = size_of::<vk::DrawIndexedIndirectCommand>();
-/// The commands, and how many objects had no room.
-const COMMANDS: usize = LODS * COMMAND + 4;
+/// The commands, how many objects had no room, and how many are hidden.
+const COMMANDS: usize = LODS * COMMAND + 8;
 
 /// A ball around an object, the axis that it turns around, and radians per
-/// second.
+/// second. To find what is hidden, half of its box instead of the axis.
 pub type Object = [f32; 8];
 
 /// What the shader needs to choose.
@@ -39,6 +40,10 @@ pub struct View {
     pub count: u32,
     /// Without it, objects outside the picture stay too.
     pub test: bool,
+    /// Leave out what is behind something else, if [`Culling`] can.
+    pub hide: bool,
+    /// From the world to the picture.
+    pub all: Mat4,
 }
 
 impl View {
@@ -52,6 +57,8 @@ impl View {
             limits,
             count,
             test: true,
+            hide: false,
+            all,
         }
     }
 
@@ -61,12 +68,13 @@ impl View {
         let eye = self.eye.extend(1.0).to_array();
         let floats = planes.chain(eye).chain(self.limits).map(f32::to_bits);
         floats
-            .chain([self.count, capacity, self.test.into(), 0])
+            .chain([self.count, capacity, self.test.into(), self.hide.into()])
+            .chain(self.all.to_cols_array().map(f32::to_bits))
             .collect()
     }
 
-    /// The level of a ball, or nothing if the camera does not see it. The
-    /// shader does the same.
+    /// The level of a ball, or nothing if it is outside the picture. The shader
+    /// does the same.
     pub fn choose(&self, ball: Vec4) -> Option<usize> {
         let outside = |plane: &Vec4| plane.dot(ball.truncate().extend(1.0)) < -ball.w;
         if self.test && self.planes.iter().any(outside) {
@@ -85,6 +93,8 @@ pub struct Found {
     pub levels: [u32; LODS],
     /// Seen, but without room.
     pub dropped: u32,
+    /// Behind something else.
+    pub hidden: u32,
 }
 
 struct Frame {
@@ -107,34 +117,42 @@ pub struct Culling {
 
 impl Culling {
     /// `levels` has the first index and the number of indices of each mesh.
-    /// Each level has room for `capacity` objects.
+    /// Each level has room for `capacity` objects. `depths` is the image of a
+    /// [`crate::hiz::Pyramid`], to find what is hidden.
     pub fn new(
         context: &Context<'_>,
         objects: &Buffer,
         levels: [[u32; 2]; LODS],
         capacity: u32,
         ids: Place,
+        depths: Option<&Image>,
     ) -> Result<Self> {
         let device = context.device;
         let compute = vk::ShaderStageFlags::COMPUTE;
         let storage = vk::DescriptorType::STORAGE_BUFFER;
-        let slots = [
+        let mut slots = Vec::from([
             Slot::new(0, vk::DescriptorType::UNIFORM_BUFFER, compute),
             Slot::new(1, storage, compute),
             Slot::new(2, storage, compute),
             Slot::new(3, storage, compute),
-        ];
+        ]);
+        if depths.is_some() {
+            let kind = vk::DescriptorType::COMBINED_IMAGE_SAMPLER;
+            slots.push(Slot::new(4, kind, compute));
+        }
+        let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
+        let exact = gpu::sampler(context, vk::Filter::NEAREST, edge, 1.0)?;
         let slots = DescriptorLayout::new(device, &slots)?;
         let layout = PipelineLayout::new(device, &[&slots], &[])?;
         let mut start: Vec<u32> = levels
             .iter()
             .flat_map(|&[first, count]| [count, 0, first, 0, 0])
             .collect();
-        start.push(0);
+        start.extend([0, 0]);
         let copied = vk::BufferUsageFlags::TRANSFER_SRC;
         let start = Buffer::with(device, gpu::bytes(&start), copied)?;
         let used = vk::BufferUsageFlags::STORAGE_BUFFER;
-        let frames = gpu::uniforms(context, 36 * 4)?.into_iter().map(|view| {
+        let frames = gpu::uniforms(context, 52 * 4)?.into_iter().map(|view| {
             let usage = used
                 | vk::BufferUsageFlags::INDIRECT_BUFFER
                 | vk::BufferUsageFlags::TRANSFER_SRC
@@ -144,12 +162,13 @@ impl Culling {
             let size = capacity as usize * LODS * 4;
             let ids = Buffer::new(device, size, usage, ids)?;
             let usage = vk::BufferUsageFlags::TRANSFER_DST;
-            let bindings = [
+            let mut bindings = Vec::from([
                 Binding::Uniform(&view),
                 Binding::Storage(objects),
                 Binding::Storage(&commands),
                 Binding::Storage(&ids),
-            ];
+            ]);
+            bindings.extend(depths.map(|image| Binding::Texture(image, &exact)));
             Ok(Frame {
                 set: DescriptorSet::new(&slots, &bindings)?,
                 found: Buffer::with(device, &[0; COMMANDS], usage)?,
@@ -160,7 +179,11 @@ impl Culling {
         });
         let frames = frames.collect::<Result<Vec<_>>>()?;
         debug_assert_eq!(frames.len(), SLOTS);
-        let shader = Stage::new(compute, shader!("rust/computecullandlod/cull.comp.spv"));
+        let code: &[u32] = match depths {
+            Some(_) => shader!("rust/hizocclusion/hide.comp.spv"),
+            None => shader!("rust/computecullandlod/cull.comp.spv"),
+        };
+        let shader = Stage::new(compute, code);
         Ok(Self {
             // The shader has this set.
             pipeline: unsafe { Pipeline::compute(&layout, &shader) }?,
@@ -278,6 +301,7 @@ impl Culling {
         Ok(Found {
             levels: core::array::from_fn(|level| word(level * COMMAND / 4 + 1)),
             dropped: word(LODS * COMMAND / 4),
+            hidden: word(LODS * COMMAND / 4 + 1),
         })
     }
 
@@ -351,6 +375,8 @@ mod tests {
             limits: LIMITS,
             count: 1,
             test: true,
+            hide: false,
+            all: Mat4::IDENTITY,
         };
         let level = |x: f32| view.choose(Vec4::new(x, 0.0, 0.0, 1.0));
         assert_eq!(

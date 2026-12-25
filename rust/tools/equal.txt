@@ -5,3 +5,4 @@ computecullandlod computecullandlod.all 0
 water.mirror water.turned 0.01
 water.under water.dry 0
 ssr ssr.flat 1 28 61 8 14
+hizocclusion hizocclusion.outside 0

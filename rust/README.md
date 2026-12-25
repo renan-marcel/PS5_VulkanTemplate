@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 30 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 31 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -32,7 +32,7 @@ Tudo abaixo roda no PS5.
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
 | Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade` |
 | Terreno | `terraintessellation` |
-| Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod` |
+| Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
 | Interfaces | `uiscreen`: tela inicial de um console. `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D. `uikit`: 21 telas completas e a biblioteca de componentes |
@@ -95,6 +95,7 @@ esquerdo anda e o direito olha em volta.
 | `ssao` | Efeito | Qualidade | Só o efeito |
 | `shadowmappingcascade` | Sombras | Quantos mapas | Cor de cada mapa |
 | `planarreflections` | Espelho | Resolução do espelho | Mostra o espelho |
+| `hizocclusion` | Descarta o que está atrás dos prédios ou não | Mantém a escolha enquanto a câmera anda | Profundidades mais distantes |
 | `ssr` | Só o céu, espelho plano ou a própria imagem | Passos de cada raio | Onde a imagem tem resposta |
 | `terraintessellation` | Tesselação ou malhas fixas | Detalhe | Densidade e arestas |
 | `water` | Lança uma bola | Ondas | Mostra as imagens que a água usa; esquerda e direita mudam a resolução |

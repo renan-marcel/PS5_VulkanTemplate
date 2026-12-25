@@ -1,0 +1,32 @@
+#version 450
+
+// Each texel gets the farthest of those that it covers. The first level is a
+// copy, as large as the picture.
+layout (local_size_x = 8, local_size_y = 8) in;
+
+layout (set = 0, binding = 0) uniform sampler2D from;
+layout (set = 0, binding = 1, r32f) uniform writeonly image2D to;
+
+void main()
+{
+	ivec2 at = ivec2(gl_GlobalInvocationID.xy);
+	ivec2 size = imageSize(to), large = textureSize(from, 0);
+	if (any(greaterThanEqual(at, size))) {
+		return;
+	}
+	float far;
+	if (size == large) {
+		far = texelFetch(from, at, 0).r;
+	} else {
+		ivec2 first = min(at * 2, large - 1);
+		// The last ones of an odd size also cover what is left.
+		ivec2 last = mix(min(at * 2 + 1, large - 1), large - 1, equal(at, size - 1));
+		far = 0.0;
+		for (int y = first.y; y <= last.y; y++) {
+			for (int x = first.x; x <= last.x; x++) {
+				far = max(far, texelFetch(from, ivec2(x, y), 0).r);
+			}
+		}
+	}
+	imageStore(to, at, vec4(far));
+}

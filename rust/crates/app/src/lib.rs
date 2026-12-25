@@ -21,6 +21,7 @@ mod draw;
 mod geometry;
 mod gpu;
 mod gui;
+pub mod hiz;
 pub mod input;
 mod ktx;
 mod metrics;

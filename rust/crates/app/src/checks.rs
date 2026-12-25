@@ -5,15 +5,18 @@ use crate::{
     Context, Error, Result,
     camera::Camera,
     cloth::{Cloth, STEP, at_rest, stretch},
-    culling::{Culling, LODS, View},
-    draw::{self, Look},
+    culling::{Culling, LODS, Object, View},
+    draw::{self, Look, depth_aspect},
     gpu::{self, shader},
+    hiz::Pyramid,
     model::moved,
+    random::Random,
     run::WAIT_NS,
     samples::{
         computecloth::forces,
         computecullandlod::scatter,
         gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
+        hizocclusion::{city, standing},
         terraintessellation::{TEXELS, height, heights},
     },
 };
@@ -35,6 +38,7 @@ const ALL: &[(&str, Check)] = &[
     ("cloth", cloth),
     ("land", land),
     ("patches", patches),
+    ("occlusion", occlusion),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
@@ -512,7 +516,14 @@ fn culling(context: &Context<'_>) -> Result<()> {
     for (what, objects, capacity, view, rounded) in views {
         let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
         let buffer = gpu::buffer(context, gpu::bytes(objects), usage)?;
-        let culling = Culling::new(context, &buffer, [[0, 3]; LODS], capacity, Place::Host)?;
+        let culling = Culling::new(
+            context,
+            &buffer,
+            [[0, 3]; LODS],
+            capacity,
+            Place::Host,
+            None,
+        )?;
         let mut done = Ok(());
         // The run ends before the next one starts.
         let (found, ids) = unsafe {
@@ -831,4 +842,255 @@ fn patches(context: &Context<'_>) -> Result<()> {
         "patches: {tried} pairs without a gap, and {gaps} empty pixels with a wrong edge"
     ));
     Ok(())
+}
+
+/// Draw the number of every box, and see that nothing in that picture was left
+/// out as hidden.
+fn occlusion(context: &Context<'_>) -> Result<()> {
+    let camera = Camera {
+        position: Vec3::new(-1.6, 3.2, -200.0),
+        rotation: Vec3::new(3.0, 4.0, 0.0),
+        near: 0.3,
+        far: 1500.0,
+        flip: true,
+        walk: Some(1.0),
+        ..Camera::ORBIT
+    };
+    let at = |x: f32, y: f32, z: f32, down: f32, turn: f32| Camera {
+        position: Vec3::new(-x, y, -z),
+        rotation: Vec3::new(down, turn, 0.0),
+        ..camera
+    };
+    let city = city();
+    let mut all = city.boxes;
+    all.extend(&city.trees);
+    // Along a street, over the roofs, from very close to a wall, and out of a
+    // building.
+    let mut cameras: Vec<_> = (0..6)
+        .map(|step| {
+            at(
+                1.6,
+                3.2,
+                200.0 - 7.3 * step as f32,
+                3.0,
+                4.0 + step as f32 * 31.0,
+            )
+        })
+        .collect();
+    cameras.extend([
+        at(1.0, 60.0, 150.0, -25.0, 10.0),
+        at(4.2, 1.7, 180.3, 0.0, 88.0),
+        at(12.0, 4.0, 180.0, 0.0, 30.0),
+    ]);
+    let mut hidden = hides(
+        context,
+        "a city",
+        &all,
+        city.buildings,
+        &cameras,
+        [961, 541],
+    )?;
+
+    // Two walls with a gap that is much thinner than a pixel of the depths, and
+    // a wide box behind them. Another one is behind only one of the walls.
+    let wall = |x: f32| standing(Vec3::new(x, 0.0, -10.0), Vec3::new(8.0, 9.0, 0.5), 0.0);
+    let behind = standing(Vec3::new(0.0, 0.0, -30.0), Vec3::new(3.0, 1.0, 1.0), 1.0);
+    let aside = standing(Vec3::new(9.0, 0.0, -30.0), Vec3::splat(0.4), 1.0);
+    let gap = [wall(-8.01), wall(8.01), behind, aside];
+    let front = at(0.0, 2.0, 0.0, 0.0, 0.0);
+    let count = hides(context, "a gap", &gap, 2, &[front], [241, 135])?;
+    if count != 1 {
+        context
+            .platform
+            .log(format_args!("a gap: {count} boxes hidden instead of 1"));
+        return Err(Error::Data("what the GPU wrote"));
+    }
+
+    // Boxes anywhere, and some of them hide the others.
+    for seed in 1..=8 {
+        let mut random = Random::seeded(seed);
+        let mut part = |from: f32, to: f32| from + (to - from) * random.unit();
+        let boxes: Vec<_> = (0..1500)
+            .map(|at| {
+                let most = if at < 200 { 5.0 } else { 0.6 };
+                let foot = Vec3::new(part(-30.0, 30.0), part(-15.0, 15.0), part(-60.0, 0.0));
+                let half = Vec3::new(part(0.05, most), part(0.05, most), part(0.05, most));
+                standing(foot, half, 0.0)
+            })
+            .collect();
+        let cameras = [
+            at(0.0, 0.0, 5.0, 0.0, 0.0),
+            at(
+                part(-9.0, 9.0),
+                2.0,
+                -20.0,
+                part(-40.0, 40.0),
+                part(0.0, 360.0),
+            ),
+        ];
+        let size = [[320, 180], [333, 187], [127, 255], [64, 1]][usize::from(seed) % 4];
+        hidden += hides(context, "boxes", &boxes, 200, &cameras, size)?;
+    }
+    context.platform.log(format_args!(
+        "occlusion: {hidden} boxes hidden, and none of them in sight"
+    ));
+    Ok(())
+}
+
+/// How many boxes were hidden for all of the cameras. The first `count` hide
+/// others.
+fn hides(
+    context: &Context<'_>,
+    what: &str,
+    boxes: &[Object],
+    count: u32,
+    cameras: &[Camera],
+    [width, height]: [u32; 2],
+) -> Result<u32> {
+    const IDS: vk::Format = vk::Format::R32_UINT;
+    let device = context.device;
+    let extent = vk::Extent2D {
+        width: 1920,
+        height: 1080,
+    };
+    let aspect = 16.0 / 9.0;
+    let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+    let objects = gpu::buffer(context, gpu::bytes(boxes), usage)?;
+    let small = vk::Extent2D { width, height };
+    let pyramid = Pyramid::new(context, small, &objects)?;
+    let most = boxes.len() as u32;
+    let depths = Some(pyramid.image());
+    let culling = Culling::new(context, &objects, [[0, 3]; LODS], most, Place::Host, depths)?;
+
+    let info = |format, usage| ImageInfo {
+        format,
+        extent,
+        levels: 1,
+        samples: vk::SampleCountFlags::TYPE_1,
+        usage,
+        aspect: depth_aspect(format),
+    };
+    let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC;
+    let ids = ImageInfo {
+        aspect: vk::ImageAspectFlags::COLOR,
+        ..info(IDS, usage)
+    };
+    let ids = Image::new(device, &ids)?;
+    let format = vk::Format::D32_SFLOAT;
+    let usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
+    let depth = Image::new(device, &info(format, usage))?;
+    let seen = paper(context, extent)?;
+    let vertex = vk::ShaderStageFlags::VERTEX;
+    let slot = Slot::new(0, vk::DescriptorType::STORAGE_BUFFER, vertex);
+    let slots = DescriptorLayout::new(device, &[slot])?;
+    let set = DescriptorSet::new(&slots, &[Binding::Storage(&objects)])?;
+    let constants = vk::PushConstantRange::default()
+        .stage_flags(vertex)
+        .size(64);
+    let layout = PipelineLayout::new(device, &[&slots], &[constants])?;
+    let look = Look {
+        shaders: &[
+            Stage::new(vertex, shader!("rust/checks/ids.vert.spv")),
+            Stage::new(
+                vk::ShaderStageFlags::FRAGMENT,
+                shader!("rust/checks/ids.frag.spv"),
+            ),
+        ],
+        cull: vk::CullModeFlags::BACK,
+        colors: &[IDS],
+        depth: format,
+        ..Look::DEFAULT
+    };
+    // The shaders have this set and these constants.
+    let pipeline = unsafe { look.build(&layout) }?;
+    let target = Role {
+        layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        stages: vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+        access: vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
+    };
+    let tests = Role {
+        layout: vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        stages: vk::PipelineStageFlags::EARLY_FRAGMENT_TESTS
+            | vk::PipelineStageFlags::LATE_FRAGMENT_TESTS,
+        access: vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_READ
+            | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
+    };
+    let color = [vk::RenderingAttachmentInfo::default()
+        .image_view(ids.view())
+        .image_layout(target.layout)
+        .load_op(vk::AttachmentLoadOp::CLEAR)
+        .store_op(vk::AttachmentStoreOp::STORE)];
+    let far = vk::ClearDepthStencilValue {
+        depth: 1.0,
+        stencil: 0,
+    };
+    let behind = vk::RenderingAttachmentInfo::default()
+        .image_view(depth.view())
+        .image_layout(tests.layout)
+        .load_op(vk::AttachmentLoadOp::CLEAR)
+        .store_op(vk::AttachmentStoreOp::DONT_CARE)
+        .clear_value(vk::ClearValue { depth_stencil: far });
+    let pass = vk::RenderingInfo::default()
+        .render_area(extent.into())
+        .layer_count(1)
+        .color_attachments(&color)
+        .depth_attachment(&behind);
+    let region = vk::BufferImageCopy::default()
+        .image_subresource(vk::ImageSubresourceLayers {
+            aspect_mask: vk::ImageAspectFlags::COLOR,
+            mip_level: 0,
+            base_array_layer: 0,
+            layer_count: 1,
+        })
+        .image_extent(extent.into());
+    let mut hidden = 0;
+    for (number, camera) in cameras.iter().enumerate() {
+        let mut view = View::new(camera, aspect, [9.0, 22.0, 62.0, 208.0], most);
+        view.hide = true;
+        let mut done = Ok(());
+        let point = vk::PipelineBindPoint::GRAPHICS;
+        // The run ends before the next one starts.
+        unsafe {
+            device.run(WAIT_NS, |api, commands| {
+                pyramid.record(api, commands, camera, aspect, count);
+                done = culling.record(api, commands, 0, &view);
+                ids.change(api, commands, Role::NEW, target);
+                depth.change(api, commands, Role::NEW, tests);
+                api.cmd_begin_rendering(commands, &pass);
+                draw::view(api, commands, extent);
+                api.cmd_bind_pipeline(commands, point, pipeline.raw());
+                let sets = [set.raw()];
+                api.cmd_bind_descriptor_sets(commands, point, layout.raw(), 0, &sets, &[]);
+                let words = view.all.to_cols_array();
+                let bytes = gpu::bytes(&words);
+                api.cmd_push_constants(commands, layout.raw(), vertex, 0, bytes);
+                api.cmd_draw(commands, 36, most, 0, 0);
+                api.cmd_end_rendering(commands);
+                ids.change(api, commands, target, Role::COPY_SOURCE);
+                let from = Role::COPY_SOURCE.layout;
+                let (image, to) = (ids.raw(), seen.raw());
+                api.cmd_copy_image_to_buffer(commands, image, from, to, &[region]);
+                show(api, commands);
+            })
+        }?;
+        done?;
+        let (found, chosen) = unsafe { (culling.found(0)?, culling.ids(0)?) };
+        let mut kept = vec![false; boxes.len() + 1];
+        // Where nothing is.
+        kept[0] = true;
+        for id in chosen.into_iter().flatten() {
+            kept[id as usize + 1] = true;
+        }
+        let words = words(&seen)?;
+        let lost = |&&id: &&u32| !kept.get(id as usize).copied().unwrap_or_default();
+        let lost = words.iter().filter(lost).count();
+        if lost > 0 || words.iter().all(|&id| id == 0) {
+            context.platform.log(format_args!(
+                "{what}, camera {number}: {lost} pixels show boxes that were left out"
+            ));
+            return Err(Error::Data("what the GPU wrote"));
+        }
+        hidden += found.hidden;
+    }
+    Ok(hidden)
 }
