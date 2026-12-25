@@ -45,3 +45,4 @@ raytracingao.onemask 470 540 60 60 143 158     # Under the ball: 151 with 256 ra
 raytracingdynamic.moving 440 655 20 20 29 29  # Only the pond changes its form.
 raytracingdynamic.moving 20 800 100 100 51 51 # The ground stands still.
 raytracingprocedural.normals 700 900 100 60 202 204 # The floor points up.
+raytracingdenoiser.why 60 860 60 60 36 42 # Old frames are right on a floor that was there.

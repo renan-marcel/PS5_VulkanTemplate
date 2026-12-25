@@ -1,0 +1,22 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "../raytracingreflections/follow.glsl"
+
+layout (location = 0) rayPayloadEXT Hit found;
+
+Hit hit(vec3 from, vec3 way)
+{
+	traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xff, 0, 0, 0, from, 0.0, way, 100.0, 0);
+	return found;
+}
+
+// The last number is how far away the mirrored things are, or zero where nothing
+// shines.
+void main()
+{
+	ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
+	vec4 result = mirrored(pixel, ivec2(gl_LaunchSizeEXT.xy));
+	imageStore(picture, pixel, vec4(result.rgb, result.a > 0.0 ? 1.0 / max(nearness, 0.001) : 0.0));
+}

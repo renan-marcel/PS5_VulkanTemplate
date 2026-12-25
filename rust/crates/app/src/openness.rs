@@ -59,8 +59,8 @@ impl Openness {
         })
     }
 
-    /// 1 where nothing is near. Fragment shaders can read it, also before the
-    /// first [`Self::run`].
+    /// 1 where nothing is near. Fragment and compute shaders can read it, also
+    /// before the first [`Self::run`].
     pub fn image(&self) -> &Image {
         &self.sheet.image
     }
@@ -82,7 +82,7 @@ impl Openness {
     ) -> Result<()> {
         let [room, seen] = hybrid.sets(slot);
         let words = [settings.radius.to_bits(), settings.rays, settings.turn];
-        let (read, write) = (Role::FRAGMENT_TEXTURE, Role::RAY_STORAGE);
+        let (read, write) = (hybrid::READ, Role::RAY_STORAGE);
         // The image changes hands in this order.
         unsafe {
             self.sheet.change(frame, read, write);

@@ -9,7 +9,8 @@ float straight(float depth)
 }
 
 // The value of a smaller image for a pixel: from the neighbor most like it.
-vec4 fitting(sampler2D small, ivec2 pixel)
+// `filled` leaves out those with nothing in the last number.
+vec4 fitting(sampler2D small, ivec2 pixel, bool filled)
 {
 	ivec2 size = textureSize(depths, 0), small_size = textureSize(small, 0);
 	if (size == small_size) {
@@ -27,10 +28,19 @@ vec4 fitting(sampler2D small, ivec2 pixel)
 		float depth = straight(texelFetch(depths, stands_for(other, small_size, size), 0).r);
 		vec2 near = mix(1.0 - part, part, vec2(step_));
 		float weight = near.x * near.y / (0.001 + abs(depth - own) / own);
-		sum += texelFetch(small, other, 0) * weight;
+		vec4 value = texelFetch(small, other, 0);
+		if (filled && value.a <= 0.0) {
+			continue;
+		}
+		sum += value * weight;
 		all += weight;
 	}
 	return sum / max(all, 1e-6);
+}
+
+vec4 fitting(sampler2D small, ivec2 pixel)
+{
+	return fitting(small, pixel, false);
 }
 
 vec3 shade(ivec2 pixel);

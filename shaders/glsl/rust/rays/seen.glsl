@@ -1,5 +1,8 @@
-// For the shaders that trace rays from what the camera sees.
+// For the shaders that trace rays from what the camera sees. With NO_RAYS, only
+// for its places.
+#ifndef NO_RAYS
 layout (set = 1, binding = 0) uniform accelerationStructureEXT scene;
+#endif
 layout (set = 1, binding = 1) uniform sampler2D depths;
 layout (set = 1, binding = 2) uniform sampler2D normals;
 

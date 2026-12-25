@@ -234,12 +234,12 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         hit: &[closest(2)],
         call: &[],
     };
-    // The shaders read these sets and four words.
-    let tracer = unsafe { Tracer::new(context, &all, 4, &shaders, &groups) }?;
+    // The shaders read these sets and five words.
+    let tracer = unsafe { Tracer::new(context, &all, 5, &shaders, &groups) }?;
     let query = match context.extras.rays {
         true => {
             let code = shader!("rust/raytracingreflections/mirror.comp.spv");
-            Some(unsafe { Painter::new(context, &all, 4, code) }?)
+            Some(unsafe { Painter::new(context, &all, 5, code) }?)
         }
         false => None,
     };
@@ -423,7 +423,7 @@ impl Sample for Mirrors {
                 let [room, seen] = self.hybrid.sets(slot);
                 let sets = [room, seen, write];
                 let gaps = u32::from(self.way == Way::Gaps);
-                let words = [RAYS[self.rays], self.turns, gaps, self.sharp.into()];
+                let words = [RAYS[self.rays], self.turns, gaps, self.sharp.into(), 1];
                 let read = Role::FRAGMENT_TEXTURE;
                 match (self.way, &self.query) {
                     (Way::Query, Some(query)) => {

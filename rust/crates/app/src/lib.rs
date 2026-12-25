@@ -21,6 +21,7 @@ mod cloth;
 pub mod crew;
 mod crowd;
 mod culling;
+mod denoise;
 mod draw;
 mod geometry;
 mod gpu;
@@ -47,6 +48,7 @@ pub mod samples;
 mod settings;
 mod shapes;
 mod shelf;
+mod signals;
 mod station;
 mod temporal;
 #[cfg(test)]

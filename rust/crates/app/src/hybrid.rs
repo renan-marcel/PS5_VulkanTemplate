@@ -33,6 +33,14 @@ pub fn work() -> vk::ShaderStageFlags {
         | vk::ShaderStageFlags::COMPUTE
 }
 
+/// How passes of this frame and of the next one read what rays or compute shaders
+/// wrote.
+pub const READ: Role = Role::texture(vk::PipelineStageFlags::from_raw(
+    vk::PipelineStageFlags::FRAGMENT_SHADER.as_raw()
+        | vk::PipelineStageFlags::COMPUTE_SHADER.as_raw()
+        | vk::PipelineStageFlags::RAY_TRACING_SHADER_KHR.as_raw(),
+));
+
 /// A part of the scene, with places of the world.
 pub struct Part {
     pub model: Model,

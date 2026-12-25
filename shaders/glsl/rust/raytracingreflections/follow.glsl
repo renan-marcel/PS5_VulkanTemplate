@@ -18,6 +18,7 @@ layout (push_constant) uniform Load {
 	uint turns; // How often light may turn on its way.
 	uint gaps;  // Only trace where the picture had no answer.
 	uint sharp; // As if everything was smooth.
+	uint seed;  // Another number gives other rays.
 };
 
 struct Hit {
@@ -29,11 +30,17 @@ struct Hit {
 
 Hit hit(vec3 from, vec3 way);
 
+// One over the meters to what the rays of this pixel hit first, on average.
+float nearness = 0.0;
+
 vec3 follow(vec3 from, vec3 way)
 {
 	vec3 sum = vec3(0.0), left = vec3(1.0);
 	for (uint turn = 1; ; turn++) {
 		Hit at = hit(from, way);
+		if (turn == 1 && at.far > 0.0) {
+			nearness += 1.0 / max(at.far, 0.001);
+		}
 		if (at.far < 0.0) {
 			return sum + left * heaven_at(way, 0.0);
 		}
@@ -76,10 +83,11 @@ vec4 mirrored(ivec2 pixel, ivec2 size)
 	vec3 up = cross(side, straight), origin = lifted(from), sum = vec3(0.0);
 	uint count = rough > 0.0 ? rays : 1;
 	for (uint i = 0; i < count; i++) {
-		vec2 at = chance(uvec2(pixel), i, 1);
+		vec2 at = chance(uvec2(pixel), i, seed);
 		vec2 moved = sqrt(at.x) * rough * vec2(cos(at.y * 6.2831853), sin(at.y * 6.2831853));
 		vec3 way = normalize(straight + side * moved.x + up * moved.y);
 		sum += follow(origin, dot(way, from.normal) > 0.0 ? way : straight);
 	}
+	nearness /= float(count);
 	return vec4(sum / float(count) * (1.0 - known.a) + known.rgb, 1.0);
 }

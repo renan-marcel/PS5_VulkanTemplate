@@ -2,6 +2,7 @@
 // LIT, the set of these two, HEAVEN and MAP, and room.glsl.
 layout (set = LIT, binding = HEAVEN) uniform samplerCube heaven;
 #include "open.glsl"
+#include "rough.glsl"
 
 vec3 heaven_at(vec3 way, float rough)
 {
@@ -11,12 +12,6 @@ vec3 heaven_at(vec3 way, float rough)
 vec3 lit(vec3 place, vec3 normal, vec3 color)
 {
 	return color * (around(normal) * DUSK + lamp(place, normal) * open_at(place, normal));
-}
-
-// Only the shiniest surfaces are smooth.
-float rough_of(float shine)
-{
-	return shine > 0.9 ? 0.0 : (1.0 - shine) * 0.1;
 }
 
 // The light of a surface and what it mirrors. `shine` goes from 0 to 1.
