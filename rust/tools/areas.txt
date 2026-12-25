@@ -28,3 +28,5 @@ raytracingshadows.mask 420 850 120 100 0 0       # Under the plate, which hides 
 raytracingshadows.undermask 420 850 120 100 255 255  # The lamp is under the plate.
 raytracingshadows.mask 540 630 60 30 255 255     # Open floor.
 raytracingshadows.mapmask 540 630 60 30 255 255  # The same with the map.
+raytracingsoftshadows.mask 480 950 60 40 0 3     # The middle of the plate's shadow.
+raytracingsoftshadows.mask 540 600 60 30 250 255 # Open floor.

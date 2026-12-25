@@ -1,0 +1,36 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "../rays/room.glsl"
+#include "../rays/seen.glsl"
+#include "../rays/chance.glsl"
+
+layout (set = 2, binding = 0, rgba16f) writeonly uniform image2D mask;
+layout (location = 0) rayPayloadEXT float open;
+
+void main()
+{
+	ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
+	Start from;
+	float result = 1.0;
+	if (start(pixel, ivec2(gl_LaunchSizeEXT.xy), from)) {
+		vec3 origin = lifted(from);
+		uint count = room.flags.y;
+		float sum = 0.0;
+		for (uint i = 0; i < count; i++) {
+			// The lamp is a square that looks down.
+			vec2 at = (chance(gl_LaunchIDEXT.xy, i, 0) * 2.0 - 1.0) * room.light.w;
+			vec3 to = room.light.xyz + vec3(at.x, 0.0, at.y) - origin;
+			float far = length(to);
+			open = 0.0;
+			if (dot(to, from.normal) > 0.0) {
+				uint flags = gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT;
+				traceRayEXT(scene, flags, 0xff, 0, 0, 0, origin, 0.0, to / far, far, 0);
+			}
+			sum += open;
+		}
+		result = sum / float(count);
+	}
+	imageStore(mask, pixel, vec4(result));
+}
