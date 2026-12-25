@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The display, the frames and the life of one sample.
 use crate::{
-    Error, Platform, Result, SLOTS, Settings,
+    Error, Platform, Result, SLOTS, Settings, bench,
     draw::{depth_aspect, view_all},
     input::{Input, PadSample, button},
     metrics::{Hud, Meter, Pass},
@@ -130,6 +130,16 @@ pub trait Sample {
     /// The passes that the last [`Sample::prepare`] recorded, each with a
     /// `Recording::mark` at its end, in that order.
     fn passes(&self) -> Vec<Pass> {
+        Vec::new()
+    }
+
+    /// What really runs, if the sample had to choose or offers more than one way.
+    fn mode(&self) -> &'static str {
+        ""
+    }
+
+    /// What a benchmark also notes at its end, with the unit in each name.
+    fn counters(&self) -> Vec<(&'static str, u64)> {
         Vec::new()
     }
 
@@ -483,7 +493,7 @@ impl Screen {
         let now = || context.platform.now();
         let before = now();
         let acquired = frame.acquire(&self.chain, WAIT_NS)?;
-        let mut waited = now().saturating_sub(before);
+        let waited = now().saturating_sub(before);
         let index = acquired.index();
         let mut frame = acquired.begin()?;
         // One pass over the frame's own image. The caller waited for `slot`.
@@ -523,8 +533,8 @@ impl Screen {
         pending.present()?;
         if let Some(meter) = meter {
             let now = now();
-            waited += now.saturating_sub(before);
             meter.waited(waited);
+            meter.presented(now.saturating_sub(before));
             let screen = Pass {
                 name: "screen",
                 extent: self.extent,
@@ -576,13 +586,15 @@ fn play(
     screen: &Screen,
     entry: &samples::Entry,
     settings: &Settings,
+    document: Option<&mut bench::Document>,
 ) -> Result<End> {
     let (device, platform) = (context.device, context.platform);
     let name = samples::full_name(entry, context.variant.get());
     platform.log(format_args!("sample {name}: {}", entry.controls));
-    let (limit, screenshot) = match settings.reference {
-        true => (Some(entry.frames), true),
-        false => (settings.frames, settings.screenshot),
+    let (limit, screenshot) = match settings.benchmark {
+        Some(protocol) => (Some(protocol.length()), false),
+        None if settings.reference => (Some(entry.frames), true),
+        None => (settings.frames, settings.screenshot),
     };
     let created = platform.now();
     let _quiet = Quiet(platform);
@@ -594,7 +606,7 @@ fn play(
         slots.push(Some(Slot::Rest(Frame::new(device, 1)?)));
     }
 
-    let mut meter = match (context.live, settings.measure) {
+    let mut meter = match (context.live, settings.measure || document.is_some()) {
         (true, _) => Some(Meter::new(device, MEASURED)?),
         // A picture has a frame of its own, which is not measured.
         (_, true) => Some(Meter::new(device, limit.unwrap_or(0) as usize)?),
@@ -718,6 +730,12 @@ fn play(
     if let Some(meter) = meter.as_ref().filter(|_| settings.measure) {
         meter.report(context, platform);
     }
+    // An unfinished series would look like a short one.
+    let whole = normal == Some(steps);
+    if let (Some(meter), Some(document), true) = (&meter, document, whole) {
+        let creating = start.saturating_sub(created);
+        document.add(context, meter, creating, sample.mode(), sample.counters());
+    }
     if screenshot && normal == Some(steps) {
         let vk::Extent2D { width, height } = screen.extent;
         let (width, height) = (width as usize, height as usize);
@@ -756,6 +774,26 @@ fn play(
     Ok(end)
 }
 
+/// Measure one sample, and save the results. Returns how the last run ended.
+fn benchmark(
+    context: &Context<'_>,
+    screen: &Screen,
+    entry: &samples::Entry,
+    settings: &Settings,
+    protocol: bench::Protocol,
+) -> Result<End> {
+    let mut document = bench::Document::new(context, protocol, entry, context.variant.get());
+    let mut end = End::Counted;
+    for _ in 0..protocol.repeats {
+        end = play(context, screen, entry, settings, Some(&mut document))?;
+        if !matches!(end, End::Counted) {
+            break;
+        }
+    }
+    document.save(context)?;
+    Ok(end)
+}
+
 /// Run the samples that the settings name.
 ///
 /// # Safety
@@ -772,7 +810,13 @@ pub unsafe fn run(
     let (device, features, extras) = open_device(&instance)?;
     let list = samples::usable(&extras);
     // Nothing is the menu.
+    // A benchmark also says what it could not run.
+    let left_out: Vec<_> = (samples::ALL.iter())
+        .filter(|entry| settings.benchmark.is_some() && !(entry.needs)(&extras))
+        .filter(|entry| all || settings.sample.as_deref() == Some(entry.name))
+        .collect();
     let plan: Vec<_> = match settings.sample.as_deref() {
+        Some(_) if !all && !left_out.is_empty() => Vec::new(),
         _ if all => samples::choices(&list).collect(),
         Some(name) if name != samples::menu::ENTRY.name => [samples::find(&list, name)?].into(),
         _ => Vec::new(),
@@ -801,13 +845,24 @@ pub unsafe fn run(
     platform.log(format_args!(
         "L1 and R1 change the sample, Options opens the menu and leaves it"
     ));
-    loop {
+    for entry in &left_out {
+        if let Some(protocol) = settings.benchmark {
+            let mut document = bench::Document::new(&context, protocol, entry, "");
+            document.omit("the GPU lacks what the sample needs");
+            document.save(&context)?;
+        }
+    }
+    while settings.benchmark.is_none() || now.is_some() {
         let (entry, variant) = now.map_or((&samples::menu::ENTRY, ""), |(at, v)| (list[at], v));
         context
             .last
             .set(now.map_or(context.last.get(), |(at, _)| at));
         context.variant.set(variant);
-        now = match (play(&context, &screen, entry, settings)?, now) {
+        let end = match settings.benchmark {
+            Some(protocol) => benchmark(&context, &screen, entry, settings, protocol)?,
+            None => play(&context, &screen, entry, settings, None)?,
+        };
+        now = match (end, now) {
             (End::Open(group, next), _) => {
                 context.group.set(group);
                 Some((next, ""))

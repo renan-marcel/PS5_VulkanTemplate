@@ -28,12 +28,16 @@ pub const PASSES: usize = POINTS as usize - 1;
 /// One frame, in nanoseconds.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Timing {
+    /// Frames of the series before this one.
+    pub index: u32,
     /// Since the start of the frame before. Absent for the first one.
     pub interval: Option<u64>,
     /// Work of the CPU: moving, recording and submitting.
     pub cpu: u64,
-    /// The CPU waited for the GPU or the display.
+    /// The CPU waited for the GPU or for an image of the display.
     pub wait: u64,
+    /// The CPU handed the picture to the display.
+    pub present: u64,
     /// From the start of the commands to the end of the screen's pass.
     pub gpu: Option<u64>,
     /// Each pass, with the screen's last. Only as many as there are names.
@@ -115,6 +119,7 @@ pub struct Meter {
     /// Start of the last frame that was submitted.
     last: Option<u64>,
     points: Vec<u64>,
+    count: u32,
     /// What the times in `Timing::passes` are of.
     pub passes: Vec<Pass>,
     pub series: Series,
@@ -136,6 +141,7 @@ impl Meter {
             start: 0,
             last: None,
             points: Vec::with_capacity(PASSES),
+            count: 0,
             passes: Vec::new(),
             series: Series::new(room),
         })
@@ -160,11 +166,17 @@ impl Meter {
         self.now.wait += nanoseconds;
     }
 
+    /// Take the time that the display took to accept the frame.
+    pub fn presented(&mut self, nanoseconds: u64) {
+        self.now.present += nanoseconds;
+    }
+
     /// Note what the next times are of. Other passes start a new series.
     pub fn name(&mut self, passes: Vec<Pass>) {
         if self.passes != passes {
             self.passes = passes;
             self.series.clear();
+            self.count = 0;
             self.open = [None; SLOTS];
         }
     }
@@ -173,7 +185,9 @@ impl Meter {
     pub fn end(&mut self, slot: usize, now: u64) {
         let total = now.saturating_sub(self.start);
         self.last = Some(self.start);
-        self.now.cpu = total.saturating_sub(self.now.wait);
+        self.now.cpu = total.saturating_sub(self.now.wait + self.now.present);
+        self.now.index = self.count;
+        self.count += 1;
         self.open[slot] = Some(self.now);
     }
 
@@ -195,20 +209,22 @@ impl Meter {
         Ok(())
     }
 
-    /// Each measured thing by name.
-    pub fn summaries(&self) -> Vec<(&'static str, Option<Summary>)> {
+    /// Each measured thing by name, without the first frames.
+    pub fn summaries(&self, skip: u32) -> Vec<(&'static str, Option<Summary>)> {
+        let frames = || self.series.iter().filter(move |t| t.index >= skip);
         let of = |value: fn(&Timing) -> Option<u64>| {
-            let values = self.series.iter().filter_map(value);
+            let values = frames().filter_map(value);
             Summary::of(values)
         };
         let mut all = Vec::from([
             ("frame", of(|t| t.interval)),
             ("CPU", of(|t| Some(t.cpu))),
             ("waiting", of(|t| Some(t.wait))),
+            ("present", of(|t| Some(t.present))),
             ("GPU", of(|t| t.gpu)),
         ]);
         for (at, pass) in self.passes.iter().enumerate().take(PASSES) {
-            let timed = self.series.iter().filter(|t| t.gpu.is_some());
+            let timed = frames().filter(|t| t.gpu.is_some());
             all.push((pass.name, Summary::of(timed.map(|t| t.passes[at]))));
         }
         all
@@ -216,7 +232,7 @@ impl Meter {
 
     /// Write the summaries to the log.
     pub fn report(&self, context: &Context<'_>, platform: &dyn Platform) {
-        for (name, summary) in self.summaries() {
+        for (name, summary) in self.summaries(0) {
             platform.log(format_args!("{name}: {}", words(summary)));
         }
         let memory = context.device.memory();
