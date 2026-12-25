@@ -17,3 +17,6 @@ orbitalstation.room 500 850 40 30 115 150      # The sun on the floor.
 orbitalstation.room 100 950 100 40 45 80       # The floor in the shade.
 orbitalstation.corridor 420 105 90 25 235 255  # A lamp.
 orbitalstation 100 30 100 80 0 5               # Space.
+texturecompression 781 560 100 60 0 10         # BC7 hardly changes a slow change of color.
+texturecompression.hdr 190 245 12 20 235 255   # The sun, far above 1.
+texturecompression.small 290 560 60 60 90 255  # A level inside of one block, where BC1 loses the hue.
