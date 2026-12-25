@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 23 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 24 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -29,7 +29,7 @@ Tudo abaixo roda no PS5.
 | Base | `foundation`: tela e controle. `starter`: modelo 3D com textura, luz e profundidade |
 | Reflexos | `planarreflections` |
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
-| Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao` |
+| Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
@@ -90,6 +90,7 @@ esquerdo anda e o direito olha em volta.
 | `texturemipmapgen` | Filtro | Menos desfoque | Mais desfoque |
 | `pbrtexture` | Céu | Mais escuro | Mais claro |
 | `ssao` | Efeito | Qualidade | Só o efeito |
+| `shadowmappingcascade` | Sombras | Quantos mapas | Cor de cada mapa |
 | `planarreflections` | Espelho | Resolução do espelho | Mostra o espelho |
 | `parallaxmapping` | Método | Sombras das pedras | Compara os métodos |
 | `rayquery` | Para a luz | | |
