@@ -1,0 +1,24 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../rays/glass.glsl"
+
+// A row for each pair of materials, from straight down to flat along the surface.
+layout (local_size_x = 8, local_size_y = 8) in;
+
+layout (set = 0, binding = 0) readonly buffer Ratios {
+	float ratios[8];
+};
+layout (set = 0, binding = 1) writeonly buffer Found {
+	vec4 found[];
+};
+layout (push_constant) uniform Load {
+	uint width;
+};
+
+void main()
+{
+	uvec2 at = gl_GlobalInvocationID.xy;
+	float angle = (float(at.x) + 0.5) / float(width) * 1.5707963;
+	Split parts = split(vec3(sin(angle), -cos(angle), 0.0), vec3(0.0, 1.0, 0.0), ratios[at.y]);
+	found[at.y * width + at.x] = vec4(parts.mirrored, parts.through);
+}

@@ -51,6 +51,21 @@ impl Model {
             .extend([0, 1, 2, 0, 2, 3].map(|corner| first + corner));
     }
 
+    /// Seen from its front, the corners turn left.
+    pub fn triangle(&mut self, corners: [Vec3; 3], color: Vec3) {
+        let first = self.vertices.len() as u32;
+        let [right, up] = [corners[1] - corners[0], corners[2] - corners[0]];
+        let normal = right.cross(up).normalize_or_zero();
+        let right = right.normalize_or_zero();
+        for corner in corners {
+            let away = corner - corners[0];
+            let place = Vec2::new(away.dot(right), -away.dot(normal.cross(right)));
+            self.vertices
+                .push(vertex(corner, normal, place, color, right));
+        }
+        self.indices.extend([first, first + 1, first + 2]);
+    }
+
     /// A box, given its middle and the way to its edges.
     pub fn cuboid(&mut self, middle: Vec3, half: Vec3, color: Vec3) {
         let axes = [Vec3::X, Vec3::Y, Vec3::Z].map(|axis| axis * half);

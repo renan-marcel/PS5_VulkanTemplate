@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 48 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 49 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -25,7 +25,7 @@ Atualizar por cima mantém os ajustes, que ficam em `ui-settings.bin`.
 Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `water`,
 `terraintessellation`, `ssr`, `hizocclusion`, `volumetriclighting`, `reprojection`,
 `temporalupscale`, `orbitalstation`,
-`memorystress`, `texturecompression`, `pipelinecache`, `multithreadrecording`, `freezediagnostic`, `framepacing`, `descriptorbenchmark`, `geometrybenchmark`, `raytracingbasic`, `raytracingmaterials`, `raytracingshadows`, `raytracingsoftshadows` e `raytracingreflections`. As outras rodam no PS5.
+`memorystress`, `texturecompression`, `pipelinecache`, `multithreadrecording`, `freezediagnostic`, `framepacing`, `descriptorbenchmark`, `geometrybenchmark`, `raytracingbasic`, `raytracingmaterials`, `raytracingshadows`, `raytracingsoftshadows`, `raytracingreflections` e `raytracingrefractions`. As outras rodam no PS5.
 
 | Parte | Amostras |
 | --- | --- |
@@ -39,7 +39,7 @@ Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `wa
 | Terreno | `terraintessellation` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
-| Laboratório de ray tracing | `rayquery`, em Luz e sombra, também aparece aqui. `raytracingbasic`: um raio por pixel em um triângulo ou em três esferas, sem desenhar geometria. `raytracingmaterials`: barro, metal e luz na mesma malha, escolhidos pela tabela de shaders e por uma lista. `raytracingshadows`: a sombra da mesma lâmpada em cinco técnicas. `raytracingsoftshadows`: uma lâmpada com tamanho, com um a oito raios por pixel. `raytracingreflections`: metal e piso polido em seis técnicas; o modo híbrido só traça onde a tela não tem resposta. |
+| Laboratório de ray tracing | `rayquery`, em Luz e sombra, também aparece aqui. `raytracingbasic`: um raio por pixel em um triângulo ou em três esferas, sem desenhar geometria. `raytracingmaterials`: barro, metal e luz na mesma malha, escolhidos pela tabela de shaders e por uma lista. `raytracingshadows`: a sombra da mesma lâmpada em cinco técnicas. `raytracingsoftshadows`: uma lâmpada com tamanho, com um a oito raios por pixel. `raytracingreflections`: metal e piso polido em seis técnicas; o modo híbrido só traça onde a tela não tem resposta. `raytracingrefractions`: vidro que desvia, espelha e colore a luz, com reflexão interna total e limite fixo de raios. |
 | Testes do hardware | `memorystress`: uma alocação por objeto contra blocos divididos, com limite, falha simulada e procura de vazamentos. `texturecompression`: imagens em BC1, BC3, BC4, BC5, BC6H e BC7 contra os originais. `pipelinecache`: criar as mesmas pipelines do zero, da memória, do armazenamento e sob demanda. `multithreadrecording`: os mesmos desenhos gravados por uma a oito threads. `freezediagnostic`: o diário de cada quadro e o que ele diz quando nada avança. `framepacing`: a mesma animação a 30, 40 e 60 quadros por segundo, e quão regulares eles são. `descriptorbenchmark`: sete formas de dar valores a um desenho e quatro de escolher sua textura. `geometrybenchmark`: os mesmos triângulos feitos por vertex, mesh, tesselação e geometry shader, com trabalho fixo e com escolha do que desenhar |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
 | Interfaces | `uiscreen`: tela inicial de um console. `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D. `uikit`: 21 telas completas e a biblioteca de componentes |
@@ -124,6 +124,7 @@ esquerdo anda e o direito olha em volta.
 | `raytracingshadows` | Sem sombra, mapa, mapa suave, query ou pipeline | Muda a lâmpada | Só as sombras. Direcional: resolução. Analógicos: câmera |
 | `raytracingsoftshadows` | Lâmpada pontual ou com tamanho | Raios por pixel | Tamanho da lâmpada. Direcional: só as sombras. Analógicos: câmera |
 | `raytracingreflections` | Céu, espelho plano, tela, query, pipeline ou híbrido | Resolução dos raios | Só os reflexos. Direcional: raios e saltos. Analógicos: câmera |
+| `raytracingrefractions` | Esfera e prisma, esfera ou prisma | Vidro, diamante, água ou ar | Superfícies encontradas. Direcional: resolução e limite de raios. Analógicos: câmera |
 | `descriptorbenchmark` | Começa ou cancela | Quantos desenhos | Tempos. Para cima: descritores escritos uma vez ou em cada quadro |
 | `framepacing` | Mede as três taxas ou cancela | Atrasos | Tempos. Direcionais: taxa |
 | `freezediagnostic` | Ocupa a CPU um pouco além do limite | Limite | Tempos |
