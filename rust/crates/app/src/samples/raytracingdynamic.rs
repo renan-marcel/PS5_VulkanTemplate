@@ -229,6 +229,10 @@ impl Sample for Dynamic {
         }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        Vec::from([("objects", COUNTS[self.count] as u64)])
+    }
+
     fn mode(&self) -> &'static str {
         match self.update {
             true => "updates",

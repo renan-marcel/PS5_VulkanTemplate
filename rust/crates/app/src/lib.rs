@@ -46,6 +46,7 @@ mod rays;
 mod reflections;
 mod run;
 pub mod samples;
+mod scenarios;
 mod settings;
 mod shapes;
 mod shelf;

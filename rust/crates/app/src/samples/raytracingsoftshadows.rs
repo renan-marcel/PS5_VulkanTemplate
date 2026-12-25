@@ -132,6 +132,11 @@ impl Sample for Soft {
         }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        let rays = if self.soft { RAYS[self.rays] } else { 1 };
+        Vec::from([("rays_per_pixel", rays.into())])
+    }
+
     fn mode(&self) -> &'static str {
         match self.soft {
             true => ["1 ray", "2 rays", "4 rays", "8 rays"][self.rays],

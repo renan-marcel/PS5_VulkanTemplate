@@ -230,6 +230,10 @@ impl Sample for Balls {
         }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        Vec::from([("objects", SIDES[self.side].pow(3) as u64)])
+    }
+
     fn mode(&self) -> &'static str {
         match self.triangles {
             true => "triangles",

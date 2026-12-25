@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-use crate::{Error, Result, bench::Protocol};
+use crate::{Error, Result, bench::Protocol, scenarios};
 use alloc::string::String;
+use serde::{Deserialize, Serialize};
 
 /// What to run. The default is the menu, until the user leaves.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -23,6 +24,10 @@ pub struct Settings {
     pub overlay: bool,
     /// Measure each sample like this, and save the times of every frame.
     pub benchmark: Option<Protocol>,
+    /// Leave out what already has a file of results, even one of a failure.
+    pub resume: bool,
+    /// The model and the firmware, from the person who knows the console.
+    pub console: Option<Console>,
     /// Say when nothing goes on for this many seconds. Runs with a user do it after
     /// [`Settings::PATIENCE`].
     pub watch: Option<u32>,
@@ -31,13 +36,36 @@ pub struct Settings {
     pub check: bool,
 }
 
+/// The console of a run. The program cannot ask for the model.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Console {
+    /// `fat`, `slim` or `pro`.
+    pub model: String,
+    pub firmware: String,
+}
+
+impl Console {
+    fn parse(text: &str) -> Option<Self> {
+        let (model, firmware) = text.trim().split_once(' ')?;
+        let known = ["fat", "slim", "pro"].contains(&model);
+        let digits = |c: char| c.is_ascii_digit() || c == '.';
+        let firmware = firmware.trim();
+        (known && firmware.contains('.') && firmware.chars().all(digits)).then(|| Self {
+            model: model.into(),
+            firmware: firmware.into(),
+        })
+    }
+}
+
 impl Settings {
     /// Seconds without progress that are not normal.
     pub const PATIENCE: u32 = 2;
 
     /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot`,
     /// `reference`, `brief`, `large`, `measure`, `overlay`, `check`,
-    /// `watch SECONDS` or `benchmark [WARMUP FRAMES REPEATS]` per line. Lines that start with `#` are comments.
+    /// `resume`, `console MODEL FIRMWARE`, `watch SECONDS` or
+    /// `benchmark [WARMUP FRAMES REPEATS]` per line. Lines that start with `#` are
+    /// comments.
     pub fn parse(text: &[u8]) -> Result<Self> {
         let text = core::str::from_utf8(text).map_err(|_| Error::Data("test run is not text"))?;
         let mut settings = Self::default();
@@ -60,6 +88,11 @@ impl Settings {
                     None => return Err(Error::Data("length of the benchmark")),
                     protocol => settings.benchmark = protocol,
                 },
+                ("resume", "") => settings.resume = true,
+                ("console", text) => match Console::parse(text) {
+                    None => return Err(Error::Data("console of the test run")),
+                    console => settings.console = console,
+                },
                 ("overlay", "") => settings.overlay = true,
                 ("watch", seconds) => match seconds.trim().parse() {
                     Ok(seconds) if seconds > 0 => settings.watch = Some(seconds),
@@ -75,6 +108,10 @@ impl Settings {
         let other = settings.reference || settings.frames.is_some();
         if settings.benchmark.is_some() && (other || settings.brief) {
             return Err(Error::Data("benchmark with another length"));
+        }
+        let scenarios = settings.sample.as_deref() == Some(scenarios::NAME);
+        if (scenarios || settings.resume) && settings.benchmark.is_none() {
+            return Err(Error::Data("scenarios without a benchmark"));
         }
         if settings.reference && settings.frames.is_some() {
             return Err(Error::Data("reference with frames"));
@@ -109,6 +146,26 @@ impl Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scenarios_are_only_measured() {
+        let settings = Settings::parse(b"sample scenarios\nbenchmark\nresume\nconsole slim 13.60");
+        let settings = settings.unwrap();
+        assert!(settings.resume && settings.counted());
+        let console = settings.console.unwrap();
+        assert_eq!((&*console.model, &*console.firmware), ("slim", "13.60"));
+        for wrong in [
+            &b"sample scenarios"[..],
+            b"sample scenarios\nreference",
+            b"sample all\nreference\nresume",
+            b"console",
+            b"console slim",
+            b"console big 13.60",
+            b"console pro new",
+        ] {
+            assert!(Settings::parse(wrong).is_err());
+        }
+    }
 
     #[test]
     fn test_runs_are_parsed() {

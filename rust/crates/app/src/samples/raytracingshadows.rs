@@ -207,6 +207,11 @@ impl Sample for Shadows {
         }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        let traces = matches!(self.way, Way::Query | Way::Rays);
+        Vec::from([("rays_per_pixel", traces.into())])
+    }
+
     fn mode(&self) -> &'static str {
         let way = WAYS.iter().find(|&&(way, _)| way == self.way);
         way.map_or("", |(_, name)| name)

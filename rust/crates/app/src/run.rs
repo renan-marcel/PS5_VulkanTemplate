@@ -6,9 +6,10 @@ use crate::{
     input::{Input, PadSample, button},
     metrics::{Hud, Meter, Pass, Timing},
     picture, samples,
+    scenarios::{self, Scenario},
     watch::{Step, Verdict, Watch},
 };
-use alloc::{format, rc::Rc, vec::Vec};
+use alloc::{format, rc::Rc, string::ToString, vec::Vec};
 use core::cell::Cell;
 use ps5_vulkan::{
     Device, DisplayMode, Frame, Image, ImageInfo, ImageUse, ImageView, Instance, Output, Pending,
@@ -234,6 +235,15 @@ pub struct Extras {
 impl Extras {
     /// What this GPU lacks, for the log.
     pub fn missing(&self) -> Vec<&'static str> {
+        self.named(false)
+    }
+
+    /// What this GPU has.
+    pub fn present(&self) -> Vec<&'static str> {
+        self.named(true)
+    }
+
+    fn named(&self, wanted: bool) -> Vec<&'static str> {
         [
             (self.indexing, "descriptor indexing"),
             (self.mesh, "mesh shaders"),
@@ -244,7 +254,7 @@ impl Extras {
             (self.tables, "descriptor buffers"),
         ]
         .into_iter()
-        .filter_map(|(has, name)| (!has).then_some(name))
+        .filter_map(|(has, name)| (has == wanted).then_some(name))
         .collect()
     }
 }
@@ -936,15 +946,31 @@ fn benchmark(
     settings: &Settings,
     protocol: bench::Protocol,
 ) -> Result<End> {
-    let mut document = bench::Document::new(context, protocol, entry, context.variant.get());
-    let mut end = End::Counted;
+    let settings = &Settings {
+        benchmark: Some(protocol),
+        ..settings.clone()
+    };
+    let (load, console) = (context.variant.get(), settings.console.as_ref());
+    let mut document = bench::Document::new(context, protocol, entry, load, console);
+    // After a crash, this is what is left.
+    document.fail(Some("it did not come to its end".into()));
+    document.save(context)?;
+    let mut end = Ok(End::Counted);
     for _ in 0..protocol.repeats {
-        end = play(context, screen, entry, settings, Some(&mut document))?;
-        if !matches!(end, End::Counted) {
+        end = play(context, screen, entry, settings, Some(&mut document));
+        if !matches!(end, Ok(End::Counted)) {
             break;
         }
     }
-    document.save(context)?;
+    document.fail(match &end {
+        Ok(End::Counted) => None,
+        Ok(_) => Some("the user left".into()),
+        Err(error) => Some(error.to_string()),
+    });
+    // The first error says more than one about this file.
+    let saved = document.save(context);
+    let end = end?;
+    saved?;
     Ok(end)
 }
 
@@ -964,18 +990,37 @@ pub unsafe fn run(
     let (device, features, extras) = open_device(&instance)?;
     let list = samples::usable(&extras);
     // Nothing is the menu.
+    let measured = |entry: &samples::Entry, variant: &str| {
+        let path = bench::path(entry.name, variant, "json");
+        settings.resume && platform.stored(&path).is_some()
+    };
+    let scenarios = match settings.sample.as_deref() {
+        Some(scenarios::NAME) => scenarios::all(),
+        _ => Vec::new(),
+    };
     // A benchmark also says what it could not run.
-    let left_out: Vec<_> = (samples::ALL.iter())
-        .filter(|entry| settings.benchmark.is_some() && !(entry.needs)(&extras))
-        .filter(|entry| all || settings.sample.as_deref() == Some(entry.name))
-        .collect();
+    let left_out: Vec<_> = match scenarios.is_empty() {
+        true => (samples::ALL.iter())
+            .filter(|entry| settings.benchmark.is_some() && !(entry.needs)(&extras))
+            .filter(|entry| all || settings.sample.as_deref() == Some(entry.name))
+            .map(|entry| (entry, ""))
+            .collect(),
+        false => (scenarios.iter())
+            .filter(|s| !s.usable(&extras))
+            .map(|s| (s.entry, s.variant))
+            .collect(),
+    };
     let plan: Vec<_> = match settings.sample.as_deref() {
+        _ if !scenarios.is_empty() => (scenarios.iter())
+            .filter(|s| s.usable(&extras))
+            .map(|s| samples::find(&list, &samples::full_name(s.entry, s.variant)))
+            .collect::<Result<_>>()?,
         Some(_) if !all && !left_out.is_empty() => Vec::new(),
         _ if all => samples::choices(&list).collect(),
         Some(name) if name != samples::menu::ENTRY.name => [samples::find(&list, name)?].into(),
         _ => Vec::new(),
     };
-    let mut plan = plan.into_iter();
+    let mut plan = (plan.into_iter()).filter(|&(at, variant)| !measured(list[at], variant));
     let mut now = plan.next();
     let gpu = device.properties();
     if let Ok(name) = gpu.device_name_as_c_str() {
@@ -1010,9 +1055,10 @@ pub unsafe fn run(
     platform.log(format_args!(
         "L1 and R1 change the sample, Options opens the menu and leaves it"
     ));
-    for entry in &left_out {
+    for &(entry, variant) in &left_out {
         if let Some(protocol) = settings.benchmark {
-            let mut document = bench::Document::new(&context, protocol, entry, "");
+            let console = settings.console.as_ref();
+            let mut document = bench::Document::new(&context, protocol, entry, variant, console);
             document.omit("the GPU lacks what the sample needs");
             document.save(&context)?;
         }
@@ -1029,7 +1075,14 @@ pub unsafe fn run(
             .set(now.map_or(context.last.get(), |(at, _)| at));
         context.variant.set(variant);
         let end = match settings.benchmark {
-            Some(protocol) => benchmark(&context, &screen, entry, settings, protocol),
+            Some(usual) => {
+                let own = |s: &&Scenario| s.entry.name == entry.name && s.variant == variant;
+                let protocol = scenarios
+                    .iter()
+                    .find(own)
+                    .map_or(usual, |s| s.protocol(usual));
+                benchmark(&context, &screen, entry, settings, protocol)
+            }
             None => play(&context, &screen, entry, settings, None),
         };
         // What did the program do when a wait took too long?

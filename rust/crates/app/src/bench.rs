@@ -8,6 +8,7 @@ use crate::{
     Context, Error, Result,
     metrics::{Meter, PASSES, Summary, Timing},
     samples,
+    settings::Console,
 };
 use alloc::{
     collections::BTreeMap,
@@ -19,7 +20,7 @@ use core::fmt::Write;
 use serde::{Deserialize, Serialize};
 
 /// Changes when a field changes its name, its unit or its meaning.
-pub const SCHEMA: &str = "ps5vk-benchmark-1";
+pub const SCHEMA: &str = "ps5vk-benchmark-2";
 
 /// How long a benchmark is, in frames.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -141,15 +142,24 @@ pub struct Document {
     schema: String,
     program: Program,
     gpu: Gpu,
+    /// Only what the person who started the run said.
+    console: Option<Console>,
+    /// What the samples can use of the GPU, and what it lacks.
+    capabilities: Vec<String>,
+    missing: Vec<String>,
     screen: [u32; 2],
     /// The scene moves this much per frame, whatever the clock says.
     step_ns: u64,
+    /// Random numbers depend on this, the pixel and the frame. Nothing changes it.
+    seed: u32,
     protocol: Protocol,
     sample: String,
     /// What the sample was asked to show. Empty for its usual scene.
     load: String,
     /// Why there are no series.
     omitted: Option<String>,
+    /// What ended it. A file is there from the start, so a crash leaves one.
+    failure: Option<String>,
     /// Whether nobody ended it before.
     complete: bool,
     pub series: Vec<Series>,
@@ -162,12 +172,19 @@ fn layer() -> Option<String> {
     Some(line.split_once("rev = \"")?.1.split_once('"')?.0.into())
 }
 
+/// Where the results of a sample are, below the program's folder.
+pub fn path(sample: &str, load: &str, kind: &str) -> String {
+    let dot = if load.is_empty() { "" } else { "." };
+    format!("benchmarks/{sample}{dot}{load}.{kind}")
+}
+
 impl Document {
     pub fn new(
         context: &Context<'_>,
         protocol: Protocol,
         entry: &samples::Entry,
         load: &str,
+        console: Option<&Console>,
     ) -> Self {
         let gpu = context.device.properties();
         let version = gpu.api_version;
@@ -193,12 +210,27 @@ impl Document {
                 driver: gpu.driver_version,
                 vulkan: [version >> 22 & 0x7f, version >> 12 & 0x3ff, version & 0xfff],
             },
+            console: console.cloned(),
+            capabilities: context
+                .extras
+                .present()
+                .into_iter()
+                .map(String::from)
+                .collect(),
+            missing: context
+                .extras
+                .missing()
+                .into_iter()
+                .map(String::from)
+                .collect(),
             screen: [context.extent.width, context.extent.height],
             step_ns: 1_000_000_000 / 60,
+            seed: 0,
             protocol,
             sample: entry.name.into(),
             load: load.into(),
             omitted: None,
+            failure: None,
             complete: false,
             series: Vec::new(),
         }
@@ -207,6 +239,11 @@ impl Document {
     /// Say why the sample did not run.
     pub fn omit(&mut self, reason: &str) {
         self.omitted = Some(reason.into());
+    }
+
+    /// Say what ended the measurements, or that nothing did.
+    pub fn fail(&mut self, reason: Option<String>) {
+        self.failure = reason;
     }
 
     /// Take the frames of a finished run.
@@ -316,13 +353,9 @@ impl Document {
 
     /// Write both files.
     pub fn save(&self, context: &Context<'_>) -> Result<()> {
-        let name = match self.load.as_str() {
-            "" => self.sample.clone(),
-            load => format!("{}.{load}", self.sample),
-        };
         let files = [("json", self.json()?), ("csv", self.csv().into_bytes())];
         for (kind, bytes) in files {
-            let path = format!("benchmarks/{name}.{kind}");
+            let path = path(&self.sample, &self.load, kind);
             if !context.platform.write(&path, &bytes) {
                 return Err(Error::File(path));
             }
@@ -407,12 +440,17 @@ mod tests {
                 driver: 3,
                 vulkan: [1, 3, 0],
             },
+            console: None,
+            capabilities: vec!["ray queries".into()],
+            missing: Vec::new(),
             screen: [8, 4],
             step_ns: 16_666_666,
+            seed: 0,
             protocol: Protocol::DEFAULT,
             sample: "one".into(),
             load: "low".into(),
             omitted: None,
+            failure: Some("stopped".into()),
             complete: false,
             series: vec![
                 series(0, ["a", "b"], vec![row(0, None), row(1, Some(50))]),

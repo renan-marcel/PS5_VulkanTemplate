@@ -92,6 +92,9 @@ case $part in
         "$bin" shadowmapping "$out" "benchmark 3 12 2" >"$out/benchmark.log" 2>&1 ||
             { cat "$out/benchmark.log"; exit 1; }
         python3 tools/bench.py "$out/benchmarks/shadowmapping.json"
+        # The report has its numbers, and says what nobody measured.
+        python3 tools/report.py "$out/benchmarks" >"$out/report.md"
+        grep -q 'llvmpipe' "$out/report.md" && grep -q 'PS5 Pro | não medido' "$out/report.md"
         # Independent processes, so they may share the machine.
         jobs=()
         # What other samples can start with, from the list in each.

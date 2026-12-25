@@ -4,7 +4,11 @@ use crate::{
     Error, Extras, Fill, Platform, Settings, input::PadSample, input::button, run, samples,
     samples::Group, settings, tests,
 };
-use alloc::{string::String, vec::Vec};
+use alloc::{
+    collections::BTreeMap,
+    string::{String, ToString},
+    vec::Vec,
+};
 use core::{cell::Cell, cell::RefCell, fmt};
 use mock_driver::{Plan, lookup, report, reset};
 use ps5_vulkan::{Output, vk};
@@ -16,6 +20,8 @@ pub struct Desk {
     time: Cell<u64>,
     lines: RefCell<Vec<String>>,
     files: RefCell<Vec<(String, usize)>>,
+    /// The last results of each benchmark.
+    results: RefCell<BTreeMap<String, String>>,
     /// Hold Options for [`HELD`] questions to the controller from this one on, and
     /// again after every [`CYCLE`]: the first goes to the menu, and the second
     /// leaves it.
@@ -141,7 +147,19 @@ impl Platform for Desk {
         if !path.starts_with("cache/") {
             self.files.borrow_mut().push((path.into(), bytes.len()));
         }
+        if path.starts_with("benchmarks/") {
+            let text = String::from_utf8_lossy(bytes).into();
+            self.results.borrow_mut().insert(path.into(), text);
+        }
         !self.full
+    }
+
+    fn stored(&self, path: &str) -> Option<Vec<u8>> {
+        match self.results.borrow().get(path) {
+            Some(text) => Some(text.clone().into()),
+            None if path.starts_with("benchmarks/") => None,
+            None => self.read(path),
+        }
     }
 
     fn play(&self, fill: Fill) -> bool {
@@ -552,7 +570,10 @@ fn benchmarks_are_saved() {
         for kind in ["json", "csv"] {
             let path = format!("benchmarks/{name}.{kind}");
             let sizes: Vec<_> = files.iter().filter(|(p, _)| *p == path).collect();
-            assert_eq!(sizes.len(), 1, "{path}");
+            // What a crash would leave comes first.
+            let times = if name == "meshshader" { 1 } else { 2 };
+            assert_eq!(sizes.len(), times, "{path}");
+            let sizes = &sizes[times - 1..];
             // 21 frames, or only the reason or the names of the columns.
             let least = if name == "meshshader" { 80 } else { 900 };
             assert!(
@@ -586,7 +607,75 @@ fn benchmarks_are_saved() {
         Ok(())
     );
     clean("benchmark left");
-    assert_eq!(desk.files.borrow().len(), 2);
+    let left = &desk.results.borrow()["benchmarks/starter.json"];
+    assert!(left.contains(r#""failure":"the user left""#), "{left}");
+    assert!(left.contains(r#""complete":false"#), "{left}");
+}
+
+/// The list has results for each line, also without rays, and goes on later.
+#[test]
+fn scenarios_are_compared() {
+    let settings =
+        Settings::parse(b"sample scenarios\nbenchmark 1 2 2\nconsole pro 13.60\nresume").unwrap();
+    let names = || {
+        let all = crate::scenarios::all().into_iter();
+        all.map(|s| (samples::full_name(s.entry, s.variant), s))
+    };
+    let ran = |desk: &Desk| {
+        let lines = desk.lines.borrow();
+        (lines.iter())
+            .filter(|l| l.starts_with("sample ") && l.contains(": ok, "))
+            .count()
+    };
+    for without in [None, Some(c"VK_KHR_ray_query")] {
+        let desk = Desk::default();
+        let plan = || Plan {
+            without,
+            ..Plan::default()
+        };
+        assert_eq!(go(plan(), &desk, Output::Display, &settings), Ok(()));
+        clean("scenarios");
+        let mut used = 0;
+        for (name, scenario) in names() {
+            let results = desk.results.borrow();
+            let result = &results[&format!("benchmarks/{name}.json")];
+            let omitted = !result.contains(r#""omitted":null"#);
+            assert!(result.contains(r#""failure":null"#), "{name}");
+            assert!(result.contains(r#""model":"pro""#), "{name}");
+            assert_eq!(result.contains(r#""complete":true"#), !omitted, "{name}");
+            let extras = crate::Extras {
+                rays: without.is_none(),
+                tracing: true,
+                ..crate::Extras::default()
+            };
+            assert_eq!(omitted, !scenario.usable(&extras), "{name}");
+            used += usize::from(!omitted);
+        }
+        assert_eq!(ran(&desk), 2 * used);
+        // Nothing is left to do, and then only what lost its file.
+        assert_eq!(go(plan(), &desk, Output::Display, &settings), Ok(()));
+        assert_eq!(ran(&desk), 2 * used);
+        desk.results.borrow_mut().remove("benchmarks/water.json");
+        assert_eq!(go(plan(), &desk, Output::Display, &settings), Ok(()));
+        assert_eq!(ran(&desk), 2 * used + 2);
+        clean("scenarios again");
+    }
+}
+
+/// An error ends the run, and the results say which.
+#[test]
+fn a_failed_benchmark_says_why() {
+    let settings = Settings::parse(b"sample starter\nbenchmark 2 5 3").unwrap();
+    let desk = Desk::default();
+    let plan = Plan {
+        lost_after: Some(12),
+        ..Plan::default()
+    };
+    let error = go(plan, &desk, Output::Display, &settings).unwrap_err();
+    let result = &desk.results.borrow()["benchmarks/starter.json"];
+    let reason = format!(r#""failure":"{error}""#);
+    assert!(result.contains(&reason), "{reason} {result}");
+    assert!(result.contains(r#""complete":false"#));
 }
 
 /// Marks and passes are as many in every sample, with any button.
@@ -608,6 +697,12 @@ fn every_pass_has_a_name() {
         let passes: Vec<_> = lines[at + 1..].iter().map_while(time).collect();
         assert_eq!(time(&lines[at]), Some(passes.iter().sum()), "{name}");
         assert!(passes.iter().all(|&ms| ms == 1.0), "{name} {passes:?}");
+        // Results keep the times by name.
+        let title = |line: &String| line.split(": ").next().unwrap().to_string();
+        let mut titles: Vec<_> = lines[at + 1..][..passes.len()].iter().map(title).collect();
+        titles.sort();
+        titles.dedup();
+        assert_eq!(titles.len(), passes.len(), "{name} {titles:?}");
     }
 }
 
