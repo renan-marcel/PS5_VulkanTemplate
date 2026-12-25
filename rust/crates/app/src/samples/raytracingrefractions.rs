@@ -254,6 +254,10 @@ impl Sample for Refractions {
         }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        Vec::from([("most_rays_per_pixel", LIMITS[self.limit].into())])
+    }
+
     fn mode(&self) -> &'static str {
         GLASS[self.glass].0
     }

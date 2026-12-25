@@ -953,6 +953,7 @@ impl Sample for Walk {
                 self.solid.as_ref().map_or(0, Solid::bytes),
             ),
             ("picture_bytes", self.upscaler.bytes()),
+            ("lines", self.quality().lines.into()),
         ]
         .into()
     }

@@ -238,6 +238,10 @@ impl Sample for Clean {
         if self.clean { 1 } else { 61 }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        Vec::from([("rays_per_pixel", 1), ("signals", 3)])
+    }
+
     fn mode(&self) -> &'static str {
         NAMES[self.signal]
     }

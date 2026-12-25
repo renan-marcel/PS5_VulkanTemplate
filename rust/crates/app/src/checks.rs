@@ -58,19 +58,24 @@ const ALL: &[(&str, Check)] = &[
     ("balls", raytracingprocedural::check),
 ];
 
-/// Run every check. The log has one line for each, and the first one that fails
-/// ends the program.
+/// Run every check. The log has one line for each. A wrong result ends the
+/// program after the others, and an error of the driver ends it at once.
 pub fn run(context: &Context<'_>) -> Result<()> {
+    let mut end = Ok(());
     for (name, check) in ALL {
         match check(context) {
             Ok(()) => context.platform.log(format_args!("check {name}: ok")),
             Err(error) => {
                 context.platform.log(format_args!("check {name}: {error}"));
-                return Err(error);
+                let wrong = matches!(error, Error::Data(_));
+                end = end.and(Err(error));
+                if !wrong {
+                    break;
+                }
             }
         }
     }
-    Ok(())
+    end
 }
 
 const COMPUTE: vk::ShaderStageFlags = vk::ShaderStageFlags::COMPUTE;

@@ -194,6 +194,10 @@ impl Sample for Bounces {
         }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        Vec::from([("paths_per_pixel", 1), ("bounces", self.bounces.into())])
+    }
+
     fn mode(&self) -> &'static str {
         WAYS[self.way].1
     }

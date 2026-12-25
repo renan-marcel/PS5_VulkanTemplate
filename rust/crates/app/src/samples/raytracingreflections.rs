@@ -354,6 +354,18 @@ impl Sample for Mirrors {
         }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        let (rays, turns) = match self.traces() {
+            true => (RAYS[self.rays], self.turns),
+            false => (0, 0),
+        };
+        Vec::from([
+            ("rays_per_pixel", rays.into()),
+            ("bounces", turns.into()),
+            ("lines", SIZES[self.size].height.into()),
+        ])
+    }
+
     fn mode(&self) -> &'static str {
         let way = WAYS.iter().find(|&&(way, _)| way == self.way);
         way.map_or("", |(_, name)| name)

@@ -270,6 +270,42 @@ rodar diz o motivo. Os arquivos só são gravados depois da medição. Confira e
 python tools/bench.py benchmarks/*.json
 ```
 
+Cada arquivo também diz o que a GPU tem e o que falta nela, a semente (sempre a mesma), o modo
+que de fato rodou e, quando a amostra tem isso, os raios, as rebatidas e as amostras por pixel.
+Um arquivo é gravado antes da medição com uma falha escrita, então uma queda do título deixa
+rastro. O programa não consegue perguntar o modelo do console: `console slim 13.60` (ou `fat` ou
+`pro`) anota o que você confirmou, e sem essa linha o campo fica vazio.
+
+### Comparar aparelhos e técnicas
+
+```text
+sample scenarios
+benchmark
+resume
+console slim 13.60
+```
+
+`sample scenarios` mede a lista de `crates/app/src/scenarios.txt`: os laboratórios, amostras
+gráficas, ray query contra pipeline, cena dos raios refeita ou atualizada, sombras, reflexos,
+oclusão, luz rebatida, filtros, path tracing e a estação em cinco qualidades. O que a GPU não
+consegue rodar fica registrado como omitido. O path tracing usa sempre 64 quadros sem
+aquecimento, para dar o tempo até 64 amostras por pixel. `resume` pula o que já tem arquivo,
+inclusive de uma falha, então uma nova execução continua do ponto seguinte. Se o programa
+perder o progresso, ele para com um erro em vez de esperar para sempre.
+
+Junte as pastas `benchmarks` de cada aparelho:
+
+```bash
+python tools/report.py slim/benchmarks pro/benchmarks > comparacao.md
+```
+
+O relatório separa a primeira criação das seguintes, aponta memória que cresce entre elas e
+escreve "não medido" para o que ninguém rodou.
+
+Para as provas longas, escolha uma amostra: `benchmark 0 10 50` abre e fecha 50 vezes, e
+`benchmark 0 54000 1` dura 15 minutos a 60 quadros por segundo. As imagens das 41 execuções
+do demo original são conferidas à parte, com `sample all` e `reference`.
+
 O título grava `test-results.txt` e uma imagem por amostra em `screenshots`, com
 metade do tamanho da tela. Compare sem a janela que o demo em C++ desenha à
 esquerda (a `imgui` e as telas do kit não têm essa janela, então dispensam `--box`):

@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-SCHEMA = "ps5vk-benchmark-1"
+SCHEMA = "ps5vk-benchmark-2"
 TIMES = {"frame": "interval_ns", "CPU": "cpu_ns", "waiting": "wait_ns",
          "present": "present_ns", "GPU": "gpu_ns"}
 
@@ -59,6 +59,8 @@ def check(path):
     if document["omitted"]:
         print(f"{name}: omitted, {document['omitted']}")
         return None
+    if document["failure"]:
+        print(f"{name}: FAILED, {document['failure']}")
     with path.with_suffix(".csv").open(encoding="utf-8", newline="") as file:
         table = list(csv.DictReader(file))
     # Series without a pass leave its cell empty.

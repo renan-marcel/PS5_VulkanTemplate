@@ -185,6 +185,14 @@ impl Sample for Corners {
         }
     }
 
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        let rays = match self.way {
+            Way::Rays(rays) => rays,
+            _ => 0,
+        };
+        Vec::from([("rays_per_pixel", rays.into())])
+    }
+
     fn mode(&self) -> &'static str {
         let way = WAYS.iter().find(|&&(way, _)| way == self.way);
         way.map_or("", |(_, name)| name)
