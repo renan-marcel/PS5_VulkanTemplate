@@ -344,8 +344,14 @@ pub struct Sheet {
 }
 
 impl Sheet {
+    /// For any amount of light.
     pub fn new(context: &Context<'_>, extent: vk::Extent2D) -> Result<Self> {
-        let image = rays::canvas(context, LIGHT, extent)?;
+        Self::of(context, LIGHT, extent)
+    }
+
+    /// The format must be one that every GPU can write, or have been asked for.
+    pub fn of(context: &Context<'_>, format: vk::Format, extent: vk::Extent2D) -> Result<Self> {
+        let image = rays::canvas(context, format, extent)?;
         // Nothing uses it yet.
         unsafe {
             context.device.run(WAIT_NS, |api, commands| {
