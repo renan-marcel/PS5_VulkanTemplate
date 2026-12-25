@@ -22,10 +22,9 @@ Atualizar por cima mantém os ajustes, que ficam em `ui-settings.bin`.
 
 ## Conteúdo
 
-Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `water`,
-`terraintessellation`, `ssr`, `hizocclusion`, `volumetriclighting`, `reprojection`,
-`temporalupscale`, `orbitalstation`,
-`memorystress`, `texturecompression`, `pipelinecache`, `multithreadrecording`, `freezediagnostic`, `framepacing`, `descriptorbenchmark`, `geometrybenchmark`, `raytracingbasic`, `raytracingmaterials`, `raytracingshadows`, `raytracingsoftshadows`, `raytracingreflections`, `raytracingrefractions`, `raytracingao`, `raytracingdynamic`, `raytracingprocedural`, `raytracingdenoiser`, `raytracinggi` e `pathtracing`. As outras rodam no PS5.
+Todas as amostras já rodaram em um PS5 com firmware 13.60, em 4K, e as imagens foram comparadas
+com as feitas no PC. Os controles das mais novas, da `computecloth` em diante, ainda não foram
+testados à mão no console.
 
 | Parte | Amostras |
 | --- | --- |
@@ -100,7 +99,9 @@ As três últimas precisam de uma GPU que trace raios; sem ela, Triangle passa s
 Todos os raios delas saem de shaders de computação (ray query), sem pipeline de ray tracing. O robô
 entra na cena dos raios em partes rígidas, uma por osso, e as pedras ficam de fora dela. O ar com
 poeira continua lendo um mapa de sombras. Pela página do laboratório de ray tracing, a amostra já
-abre na Balanced with rays.
+abre na Balanced with rays. Na sala de controle, em 4K em um PS5, a GPU leva 4,2 ms por quadro na
+Performance, 6,6 na High, 5,9 na Balanced with rays, 13,0 na Quality with rays e 26,5 na Extreme
+with rays, que por isso roda a 30 quadros por segundo e ocupa 1,2 GB.
 Na `deferred`, na `indirectdraw`, na `texturemipmapgen` e na `pbrtexture`, o
 esquerdo anda e o direito olha em volta.
 
@@ -298,6 +299,8 @@ Junte as pastas `benchmarks` de cada aparelho:
 ```bash
 python tools/report.py slim/benchmarks pro/benchmarks > comparacao.md
 ```
+
+`fat=PASTA` diz o modelo de uma execução que não tinha a linha `console`.
 
 O relatório separa a primeira criação das seguintes, aponta memória que cresce entre elas e
 escreve "não medido" para o que ninguém rodou.

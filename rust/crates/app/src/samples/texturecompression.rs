@@ -637,9 +637,9 @@ pub fn check(context: &Context<'_>) -> Result<()> {
             // colors to the GPU: up to 3% of the distance between the others.
             let allowed = match way.format {
                 f if f == BC1.format || f == BC3.format => 8.7,
-                // The decoder cuts what is after the point, up to 0.86, and fast
-                // drivers are a little more than 1 away from the exact value.
-                f if f == BC4.format || f == BC5.format => 2.01,
+                // The decoder cuts what is after the point, up to 0.86. The GPU of a
+                // PS5 mixes in parts of 64, which is up to 1.71 from the exact value.
+                f if f == BC4.format || f == BC5.format => 2.6,
                 // Every bit of these is defined.
                 _ => 1.01,
             };
