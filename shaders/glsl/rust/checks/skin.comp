@@ -1,0 +1,33 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../gltfskinning/scene.glsl"
+
+layout (local_size_x = 8, local_size_y = 8) in;
+
+layout (set = 0, binding = 1) readonly buffer Vertices { float vertices[]; };
+layout (set = 0, binding = 2) readonly buffer Bones { uint bones[]; };
+layout (set = 0, binding = 3) writeonly buffer Out { float moved[]; };
+
+layout (push_constant) uniform Settings {
+	uint count;
+} settings;
+
+// Move every vertex like the sample does.
+void main()
+{
+	uint at = gl_GlobalInvocationID.x;
+	if (at >= settings.count || gl_GlobalInvocationID.y > 0) {
+		return;
+	}
+	uint v = at * 14;
+	uint b = at * 6;
+	uvec4 joints = uvec4(bones[b] & 0xffff, bones[b] >> 16, bones[b + 1] & 0xffff, bones[b + 1] >> 16);
+	vec4 weights = uintBitsToFloat(uvec4(bones[b + 2], bones[b + 3], bones[b + 4], bones[b + 5]));
+	mat4 place = skin(joints, weights);
+	vec3 position = (place * vec4(vertices[v], vertices[v + 1], vertices[v + 2], 1.0)).xyz;
+	vec3 normal = normalize(mat3(place) * vec3(vertices[v + 3], vertices[v + 4], vertices[v + 5]));
+	for (uint i = 0; i < 3; i++) {
+		moved[at * 6 + i] = position[i];
+		moved[at * 6 + 3 + i] = normal[i];
+	}
+}

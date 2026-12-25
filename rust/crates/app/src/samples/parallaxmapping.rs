@@ -204,8 +204,7 @@ fn wall() -> Model {
     Model {
         vertices: vertices.into(),
         indices: [0, 1, 2, 0, 2, 3].into(),
-        parts: Vec::new(),
-        pictures: Vec::new(),
+        ..Model::empty()
     }
 }
 

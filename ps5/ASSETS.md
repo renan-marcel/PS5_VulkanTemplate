@@ -28,6 +28,7 @@ submodule) stay out, and the samples that use them get the replacements here.
 | `models/ps5/planet.gltf` | [Planet](ps5/tools/generate_assets.py) | made for this fork (ps5/tools/generate_assets.py) | MIT | instancing |
 | `textures/ps5/lavaplanet_rgba.ktx` | [Lava planet surface](ps5/tools/generate_assets.py) | made for this fork (ps5/tools/generate_assets.py) | MIT | instancing |
 | `textures/ps5/texturearray_rocks_rgba.ktx` | [Rock Boulder Dry, Rock Face, Aerial Rocks 02, Dry Riverbed Rock](https://polyhaven.com/textures) (four colour maps at 512x512 in one KTX array with mipmaps) | Dimitrios Savva, Rico Cilliers, Greg Zaal, Dario Barresi, Rob Tuytel, Amal Kumar (Poly Haven) | CC0-1.0 | instancing |
+| `models/ps5/robot.gltf` | [Robot](ps5/tools/generate_assets.py) | made for this fork (ps5/tools/generate_assets.py) | MIT | gltfskinning |
 | `models/ps5/plants.gltf` | [Plants](ps5/tools/generate_assets.py) | made for this fork (ps5/tools/generate_assets.py) | MIT | indirectdraw |
 | `models/ps5/ground_disc.gltf` | [Ground disc](ps5/tools/generate_assets.py) | made for this fork (ps5/tools/generate_assets.py) | MIT | indirectdraw |
 | `models/ps5/skysphere.gltf` | [Sky sphere](ps5/tools/generate_assets.py) | made for this fork (ps5/tools/generate_assets.py) | MIT | indirectdraw |

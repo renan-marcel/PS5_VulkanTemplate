@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 24 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 25 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -27,6 +27,7 @@ Tudo abaixo roda no PS5.
 | Parte | Amostras |
 | --- | --- |
 | Base | `foundation`: tela e controle. `starter`: modelo 3D com textura, luz e profundidade |
+| Animação | `gltfskinning`: um robô que anda, corre e pula, movido pelo esqueleto |
 | Reflexos | `planarreflections` |
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
 | Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade` |
@@ -89,6 +90,7 @@ esquerdo anda e o direito olha em volta.
 | `multisampling` | Suaviza também o interior | | |
 | `texturemipmapgen` | Filtro | Menos desfoque | Mais desfoque |
 | `pbrtexture` | Céu | Mais escuro | Mais claro |
+| `gltfskinning` | Para o tempo | Outro movimento | Mostra os ossos |
 | `ssao` | Efeito | Qualidade | Só o efeito |
 | `shadowmappingcascade` | Sombras | Quantos mapas | Cor de cada mapa |
 | `planarreflections` | Espelho | Resolução do espelho | Mostra o espelho |

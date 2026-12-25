@@ -18,7 +18,7 @@ ROOT = HERE.parent.parent
 ASSETS = ROOT / "rust" / "assets"
 SAMPLES = {"gltfloading", "shadowmapping", "deferred", "bloom", "instancing", "indirectdraw",
            "imgui", "multisampling", "texturemipmapgen", "dynamicrendering", "computeparticles",
-           "pbrtexture", "rayquery"}
+           "pbrtexture", "rayquery", "gltfskinning"}
 # These samples read only the base colors of a model.
 UNUSED = ("ormal", "occlusion", "screenshot", "README")
 # The interface kit's files, of the revision that ps5/ui/setup-kit.sh pins.

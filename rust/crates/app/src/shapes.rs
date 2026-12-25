@@ -27,6 +27,8 @@ impl Model {
             indices: Vec::new(),
             parts: Vec::new(),
             pictures: Vec::new(),
+            bones: Vec::new(),
+            rig: None,
         }
     }
 
