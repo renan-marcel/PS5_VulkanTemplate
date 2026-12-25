@@ -9,6 +9,7 @@ use crate::{
     draw::{self, Field, Look, Mesh, Target},
     gpu::{self, Shape, shader},
     input::{Input, button},
+    metrics::Pass,
     model::floats,
 };
 use alloc::{boxed::Box, vec::Vec};
@@ -228,6 +229,10 @@ impl Sample for Deferred {
         self.clock.step(seconds);
     }
 
+    fn passes(&self) -> Vec<Pass> {
+        [self.images.pass("geometry")].into()
+    }
+
     unsafe fn prepare(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
         let slot = &self.slots[slot];
         let matrices = [
@@ -256,6 +261,7 @@ impl Sample for Deferred {
             draw::bind(frame, &self.scene_layout, 0, &slot.model_set);
             self.model.draw(frame, PLACES.len() as u32);
             self.images.end(frame);
+            frame.mark();
         }
         Ok(())
     }

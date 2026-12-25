@@ -6,6 +6,7 @@ use crate::{
     draw::{self, Blend, Look, Records},
     gpu::{self, Shape, shader},
     input::{Input, button},
+    metrics::Pass,
     random::Random,
 };
 use alloc::{boxed::Box, vec::Vec};
@@ -179,6 +180,12 @@ impl Sample for ComputeParticles {
         true
     }
 
+    fn passes(&self) -> Vec<Pass> {
+        let extent = Default::default();
+        let name = "simulation";
+        [Pass { name, extent }].into()
+    }
+
     unsafe fn prepare(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
         let [x, y] = self.target;
         // The shader reads the last one as an integer.
@@ -215,6 +222,7 @@ impl Sample for ComputeParticles {
             // For this frame's drawing and the next frame's shader.
             let from = vk::PipelineStageFlags::COMPUTE_SHADER;
             api.cmd_pipeline_barrier(commands, from, work, none, &written, &[], &[]);
+            frame.mark();
         }
         Ok(())
     }

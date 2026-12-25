@@ -70,7 +70,10 @@ aparecer em duas páginas, mas é a mesma, com o mesmo nome nos testes. Uma pág
 amostra que a GPU consiga rodar não aparece.
 
 Nas amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
-e Options volta ao menu. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
+e Options volta ao menu. Apertar o analógico direito (R3) mostra ou esconde as medições: tempo
+do quadro, da CPU, das esperas, da GPU e de cada passe, um gráfico dos últimos quadros e a memória.
+Sem relógio na GPU, aparece "unavailable" em vez de zero. As interfaces completas ficam com o
+controle inteiro e não mostram isso. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
 Na `deferred`, na `indirectdraw`, na `texturemipmapgen` e na `pbrtexture`, o
 esquerdo anda e o direito olha em volta.
 
@@ -184,6 +187,11 @@ o original fez as imagens. `all` inclui todas essas telas.
 `reference` desenha até o momento da imagem do demo em C++ e salva o quadro. Para
 outra duração, use `frames N` e, se quiser a imagem, `screenshot`. O passo de tempo
 é fixo e o controle é ignorado, menos Options. **O título fecha sozinho no fim.**
+
+`measure` mede os quadros de uma execução dessas e escreve o resumo no registro: p50, p95,
+p99 e o maior valor do quadro inteiro, da CPU, das esperas, da GPU e de cada passe, além da
+memória que as amostras alocaram. `overlay` também mostra isso sobre a imagem, que então
+não serve para comparação.
 
 O título grava `test-results.txt` e uma imagem por amostra em `screenshots`, com
 metade do tamanho da tela. Compare sem a janela que o demo em C++ desenha à

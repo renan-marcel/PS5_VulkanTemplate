@@ -8,6 +8,7 @@ use crate::{
     draw::{self, Field, Look, Mesh, Target},
     gpu::{self, shader},
     input::{Input, button},
+    metrics::Pass,
     model::floats,
 };
 use alloc::{boxed::Box, vec::Vec};
@@ -179,6 +180,10 @@ impl Sample for ShadowMapping {
         [0.025, 0.025, 0.025, 1.0]
     }
 
+    fn passes(&self) -> Vec<Pass> {
+        [self.shadow.pass("shadow map")].into()
+    }
+
     unsafe fn prepare(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
         let slot = &self.slots[slot];
         let turn = self.clock.circle(0.0);
@@ -205,6 +210,7 @@ impl Sample for ShadowMapping {
             draw::bind(frame, &self.light_layout, 0, &slot.light_set);
             self.scenes[self.scene].draw(frame, 1);
             self.shadow.end(frame);
+            frame.mark();
         }
         Ok(())
     }

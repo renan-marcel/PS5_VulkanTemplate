@@ -243,10 +243,12 @@ fn scissor(clip: Option<Rect>, place: &Pass<'_>) -> vk::Rect2D {
 }
 
 impl Paint {
-    /// Give the fonts in the order of their slots. The drawings get the names
+    /// Give the format of the depth buffer behind [`Paint::draw`], and the fonts
+    /// in the order of their slots. The drawings get the names
     /// after 0, in their order.
     pub fn new(
         context: &Context<'_>,
+        depth: vk::Format,
         fonts: &[&Font],
         size: [u32; 2],
         drawings: &[Drawing],
@@ -399,7 +401,7 @@ impl Paint {
                 .map(|_| Store::new(device, 1024, 1024))
                 .collect::<Result<_>>()?,
             steps: Vec::new(),
-            screen: looks(context.color, context.depth)?,
+            screen: looks(context.color, depth)?,
             off_screen: looks(PICTURE, vk::Format::UNDEFINED)?,
             blur: unsafe { blur.build(&blur_layout) }?,
             device: device.clone(),
