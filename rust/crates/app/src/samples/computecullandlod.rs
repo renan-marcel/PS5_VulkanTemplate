@@ -285,7 +285,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     Ok(Box::new(CullAndLod {
         aspect: context.aspect(),
         rock: Mesh::new(context, &model)?,
-        culling: Culling::new(context, &objects, levels, most, Place::Device)?,
+        culling: Culling::new(context, &objects, levels, most, Place::Device, None)?,
         slots: sets,
         // The shaders read these fields, this set and these constants.
         rocks: unsafe { rocks.build(&layout) }?,

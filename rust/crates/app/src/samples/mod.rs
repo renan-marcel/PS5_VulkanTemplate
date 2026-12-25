@@ -13,6 +13,7 @@ mod dynamicrendering;
 mod foundation;
 mod gltfloading;
 pub mod gltfskinning;
+pub mod hizocclusion;
 mod imgui;
 mod indirectdraw;
 mod instancing;
@@ -105,6 +106,7 @@ pub const ALL: &[Entry] = &[
     water::ENTRY,
     terraintessellation::ENTRY,
     ssr::ENTRY,
+    hizocclusion::ENTRY,
     gltfskinning::ENTRY,
     ssao::ENTRY,
     shadowmappingcascade::ENTRY,
@@ -145,6 +147,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "hizocclusion" => hizocclusion::VARIANTS,
         "ssr" => ssr::VARIANTS,
         "terraintessellation" => terraintessellation::VARIANTS,
         "water" => water::VARIANTS,
