@@ -4,10 +4,11 @@ use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
-    draw::{self, Field, Look, Mesh, Skins, Target},
+    draw::{self, Field, Look, Mesh, Skins},
     gpu::{self, shader},
     input::{Input, button},
     metrics::Pass,
+    mirror::{self, FORMAT, HEIGHTS, Mirror},
     model::{Model, floats},
 };
 use alloc::{boxed::Box, vec::Vec};
@@ -43,11 +44,8 @@ const CAMERA: Camera = Camera {
     ..Camera::ORBIT
 };
 const BACKGROUND: [f32; 4] = [0.055, 0.075, 0.11, 1.0];
-const FORMAT: vk::Format = vk::Format::R8G8B8A8_UNORM;
 /// Half of the floor in meters.
 const SIDE: f32 = 6.0;
-/// Two resolutions of the mirror, for a screen of any size.
-const HEIGHTS: [u32; 2] = [1080, 540];
 /// Three matrices, three vectors and four numbers.
 const UNIFORM: usize = (3 * 16 + 3 * 4 + 4) * 4;
 
@@ -104,17 +102,13 @@ fn things(context: &Context<'_>) -> Result<Model> {
     Ok(model)
 }
 
-struct Mirror {
-    target: Target,
-    set: DescriptorSet,
-}
-
 struct Reflections {
     aspect: f32,
     things: Mesh,
     skins: Skins,
     floor: Mesh,
-    mirrors: Vec<Mirror>,
+    /// Each with the set of its picture.
+    mirrors: Vec<(Mirror, DescriptorSet)>,
     slots: Vec<(Buffer, DescriptorSet)>,
     layout: PipelineLayout,
     draw_things: Pipeline,
@@ -152,18 +146,10 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let sampler = gpu::sampler(context, vk::Filter::LINEAR, edge, 1.0)?;
     let perfect = context.variant.get() == "mirror";
     let mirrors = HEIGHTS.map(|height| -> Result<_> {
-        let height = match perfect {
-            true => context.extent.height,
-            false => height.min(context.extent.height),
-        };
-        let extent = vk::Extent2D {
-            width: context.extent.width * height / context.extent.height,
-            height,
-        };
-        let target = Target::sized(device, extent, &[FORMAT], Some(context.depth))?;
-        let binding = [Binding::Texture(&target.colors[0], &sampler)];
+        let mirror = Mirror::new(context, if perfect { u32::MAX } else { height })?;
+        let binding = [Binding::Texture(mirror.picture(), &sampler)];
         let set = DescriptorSet::new(&picture, &binding)?;
-        Ok(Mirror { target, set })
+        Ok((mirror, set))
     });
 
     let look = |mirrored: u32, through: u32, color, cull| {
@@ -237,7 +223,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 
 impl Reflections {
     /// The mirror needs the camera over the floor.
-    fn mirror(&self) -> Option<&Mirror> {
+    fn mirror(&self) -> Option<&(Mirror, DescriptorSet)> {
         let wanted = self.on && !self.through && self.camera.eye().y > 0.0;
         wanted.then(|| &self.mirrors[usize::from(self.low)])
     }
@@ -247,7 +233,7 @@ impl Reflections {
         let matrices = [
             self.camera.projection(self.aspect),
             view,
-            view * Mat4::from_scale(Vec3::new(1.0, -1.0, 1.0)),
+            mirror::under(view),
         ];
         let light = Vec4::new(0.45, 0.80, 0.55, 0.0);
         let eye = self.camera.eye().extend(1.0);
@@ -284,7 +270,7 @@ impl Sample for Reflections {
     }
 
     fn passes(&self) -> Vec<Pass> {
-        let mirror = self.mirror().map(|mirror| mirror.target.pass("mirror"));
+        let mirror = self.mirror().map(|(mirror, _)| mirror.pass("mirror"));
         mirror.into_iter().collect()
     }
 
@@ -294,12 +280,12 @@ impl Sample for Reflections {
         // the layout.
         unsafe {
             uniform.write(0, gpu::bytes(&self.uniform()))?;
-            if let Some(mirror) = self.mirror() {
-                mirror.target.begin_over(frame, BACKGROUND);
-                frame.bind_pipeline(&self.draw_mirrored, &[]);
-                draw::bind(frame, &self.layout, 0, set);
-                self.things.draw_parts(frame, &self.layout, &self.skins);
-                mirror.target.end(frame);
+            if let Some((mirror, _)) = self.mirror() {
+                mirror.cast(frame, BACKGROUND, |frame| {
+                    frame.bind_pipeline(&self.draw_mirrored, &[]);
+                    draw::bind(frame, &self.layout, 0, set);
+                    self.things.draw_parts(frame, &self.layout, &self.skins);
+                });
                 frame.mark();
             }
         }
@@ -310,10 +296,10 @@ impl Sample for Reflections {
         let mirror = self.mirror();
         // Everything matches the layout.
         unsafe {
-            if let Some(mirror) = mirror.filter(|_| self.show_mirror) {
+            if let Some((_, picture)) = mirror.filter(|_| self.show_mirror) {
                 frame.bind_pipeline(&self.show, &[]);
                 draw::bind(frame, &self.layout, 0, &self.slots[slot].1);
-                draw::bind(frame, &self.layout, 1, &mirror.set);
+                draw::bind(frame, &self.layout, 1, picture);
                 draw::cover(frame);
                 return Ok(());
             }
@@ -327,8 +313,8 @@ impl Sample for Reflections {
             }
             frame.bind_pipeline(&self.draw_floor, &[]);
             // Without a mirror the shader does not read it.
-            let mirror = mirror.unwrap_or(&self.mirrors[0]);
-            draw::bind(frame, &self.layout, 1, &mirror.set);
+            let (_, picture) = mirror.unwrap_or(&self.mirrors[0]);
+            draw::bind(frame, &self.layout, 1, picture);
             self.floor.draw(frame, 1);
         }
         Ok(())

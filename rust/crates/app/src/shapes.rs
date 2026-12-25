@@ -106,6 +106,66 @@ impl Model {
         self.lathe(middle, &rows, sides, color);
     }
 
+    /// A square of land. A function gives the height and the color of a place,
+    /// from X and Z.
+    pub fn field(&mut self, half: f32, cells: u32, at: impl Fn(Vec2) -> (f32, Vec3)) {
+        let first = self.vertices.len() as u32;
+        let step = half * 2.0 / cells as f32;
+        for x in 0..=cells {
+            for z in 0..=cells {
+                let place = Vec2::new(x as f32, z as f32) * step - half;
+                let height = |way: Vec2| at(place + way * step).0;
+                let slope = |way: Vec2| (height(way) - height(-way)) / (2.0 * step);
+                let normal = Vec3::new(-slope(Vec2::X), 1.0, -slope(Vec2::Y)).normalize();
+                let (up, color) = at(place);
+                let position = Vec3::new(place.x, up, place.y);
+                self.vertices
+                    .push(vertex(position, normal, place, color, Vec3::Z));
+            }
+        }
+        for x in 0..cells {
+            for z in 0..cells {
+                let near = first + x * (cells + 1) + z;
+                let far = near + cells + 1;
+                self.indices
+                    .extend([near, near + 1, far + 1, near, far + 1, far]);
+            }
+        }
+    }
+
+    /// A flying saucer around the origin, with lamps under its edge.
+    pub fn saucer(&mut self) {
+        let hull = Vec3::new(0.62, 0.65, 0.70);
+        let below = [
+            [0.0, -0.20, 0.0, -1.0],
+            [0.45, -0.20, 0.15, -1.0],
+            [1.20, -0.02, 0.35, -1.0],
+        ];
+        self.lathe(Vec3::ZERO, &below, 64, hull * 0.8);
+        let above = [
+            [1.20, -0.02, 0.3, 1.0],
+            [1.18, 0.03, 0.25, 1.0],
+            [0.50, 0.20, 0.25, 1.0],
+        ];
+        self.lathe(Vec3::ZERO, &above, 64, hull);
+        let rows: Vec<_> = (0..=12)
+            .map(|row| {
+                let turn = Vec2::from_angle(row as f32 / 24.0 * PI);
+                [turn.x * 0.50, 0.18 + turn.y * 0.36, turn.x, turn.y]
+            })
+            .collect();
+        self.lathe(Vec3::ZERO, &rows, 48, Vec3::new(0.25, 0.55, 0.62));
+        for lamp in 0..10 {
+            let turn = Vec2::from_angle(lamp as f32 / 10.0 * TAU);
+            let color = match lamp % 2 {
+                0 => Vec3::new(1.25, 0.95, 0.35),
+                _ => Vec3::new(0.35, 1.20, 1.10),
+            };
+            let place = Vec3::new(turn.x * 0.92, -0.10, turn.y * 0.92);
+            self.ball(place, 0.065, 16, color);
+        }
+    }
+
     /// Make a part of what was added since the last one.
     pub fn close(&mut self) {
         let first = self.parts.last().map_or(0, |part| part.first + part.count);
