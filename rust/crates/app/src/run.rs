@@ -122,10 +122,11 @@ pub trait Sample {
         vk::SampleCountFlags::TYPE_1
     }
 
-    /// Whether a frame needs the picture of the last one, or the GPU also moves
-    /// the scene. Then no frame can be left out.
-    fn needs_all(&self) -> bool {
-        false
+    /// How many frames in a row a picture is made of. Runs that leave frames out
+    /// draw at least the last ones. `u32::MAX` leaves none out, for scenes that
+    /// the GPU moves.
+    fn needs(&self) -> u32 {
+        1
     }
 
     /// The passes that the last [`Sample::prepare`] recorded, each with a
@@ -694,8 +695,9 @@ fn play(
             break;
         }
         let draw = !settings.brief || steps.is_multiple_of(BRIEF);
+        let left = limit.map_or(u64::MAX, u64::from) - steps;
         steps += 1;
-        if !draw && !sample.needs_all() {
+        if !draw && left > sample.needs().into() {
             slots[slot] = Some(Slot::Rest(frame));
             continue;
         }

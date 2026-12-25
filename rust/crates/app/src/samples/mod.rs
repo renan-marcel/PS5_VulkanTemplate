@@ -30,6 +30,7 @@ mod shadowmappingcascade;
 mod ssao;
 mod ssr;
 mod starter;
+mod temporalupscale;
 pub mod terraintessellation;
 mod texturemipmapgen;
 mod uikit;
@@ -111,6 +112,7 @@ pub const ALL: &[Entry] = &[
     hizocclusion::ENTRY,
     volumetriclighting::ENTRY,
     reprojection::ENTRY,
+    temporalupscale::ENTRY,
     gltfskinning::ENTRY,
     ssao::ENTRY,
     shadowmappingcascade::ENTRY,
@@ -154,6 +156,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
         "hizocclusion" => hizocclusion::VARIANTS,
         "volumetriclighting" => volumetriclighting::VARIANTS,
         "reprojection" => reprojection::VARIANTS,
+        "temporalupscale" => temporalupscale::VARIANTS,
         "ssr" => ssr::VARIANTS,
         "terraintessellation" => terraintessellation::VARIANTS,
         "water" => water::VARIANTS,

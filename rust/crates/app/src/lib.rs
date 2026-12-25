@@ -37,6 +37,7 @@ mod run;
 pub mod samples;
 mod settings;
 mod shapes;
+mod temporal;
 #[cfg(test)]
 mod tests;
 mod text;

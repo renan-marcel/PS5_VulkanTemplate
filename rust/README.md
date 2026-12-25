@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 33 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 34 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -31,7 +31,7 @@ Tudo abaixo roda no PS5.
 | Reflexos | `planarreflections`, `ssr`, `water` |
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
 | Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade`, `volumetriclighting` |
-| Entre quadros | `reprojection`: o quadro anterior levado para onde tudo está agora |
+| Entre quadros | `reprojection`: o quadro anterior levado para onde tudo está agora. `temporalupscale`: uma imagem 4K feita de vários quadros menores |
 | Terreno | `terraintessellation` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
@@ -92,6 +92,7 @@ esquerdo anda e o direito olha em volta.
 | `multisampling` | Suaviza também o interior | | |
 | `texturemipmapgen` | Filtro | Menos desfoque | Mais desfoque |
 | `pbrtexture` | Céu | Mais escuro | Mais claro |
+| `temporalupscale` | Vários quadros, um quadro esticado ou 4K real | Tamanho dos quadros | Movimento de cada ponto |
 | `reprojection` | Quadro anterior deslocado, sem deslocar ou quadro atual | Para o tempo | Movimento de cada ponto |
 | `gltfskinning` | Para o tempo | Outro movimento | Mostra os ossos |
 | `ssao` | Efeito | Qualidade | Só o efeito |
