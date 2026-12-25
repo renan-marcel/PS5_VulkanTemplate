@@ -4,6 +4,7 @@ use crate::{Context, Error, Extras, Result, Sample};
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 
 mod bloom;
+pub mod computecullandlod;
 mod computeparticles;
 mod deferred;
 mod descriptorindexing;
@@ -91,6 +92,7 @@ pub const ALL: &[Entry] = &[
     bloom::ENTRY,
     instancing::ENTRY,
     indirectdraw::ENTRY,
+    computecullandlod::ENTRY,
     multisampling::ENTRY,
     texturemipmapgen::ENTRY,
     pbrtexture::ENTRY,
@@ -135,6 +137,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "computecullandlod" => computecullandlod::VARIANTS,
         "gltfskinning" => gltfskinning::VARIANTS,
         "ssao" => ssao::VARIANTS,
         "shadowmappingcascade" => shadowmappingcascade::VARIANTS,

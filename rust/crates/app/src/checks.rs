@@ -3,17 +3,22 @@
 //! that have no picture. A test run with `check` runs all of them.
 use crate::{
     Context, Error, Result,
+    camera::Camera,
+    culling::{Culling, LODS, View},
     gpu::{self, shader},
     model::moved,
     run::WAIT_NS,
-    samples::gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
+    samples::{
+        computecullandlod::scatter,
+        gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
+    },
 };
 use alloc::{format, vec, vec::Vec};
 use core::f32::consts::FRAC_PI_2;
-use glam::Quat;
+use glam::{Quat, Vec3, Vec4};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, ImagePart, Pipeline,
-    PipelineLayout, Role, Slot, Stage, ash, levels, vk,
+    PipelineLayout, Place, Role, Slot, Stage, ash, levels, vk,
 };
 
 type Check = fn(&Context<'_>) -> Result<()>;
@@ -22,6 +27,7 @@ const ALL: &[(&str, Check)] = &[
     ("storage images", storage_images),
     ("image parts", image_parts),
     ("skins", skins),
+    ("culling", culling),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
@@ -393,6 +399,161 @@ fn skins(context: &Context<'_>) -> Result<()> {
         if most > 1e-5 {
             let what = format_args!("pose {at}: a vertex is {most} away");
             context.platform.log(what);
+            return Err(Error::Data("what the GPU wrote"));
+        }
+    }
+    Ok(())
+}
+
+/// Choose among 1024 objects, and do the same on the CPU. The order of the
+/// objects that the GPU found does not matter.
+fn culling(context: &Context<'_>) -> Result<()> {
+    const COUNT: usize = 1024;
+    let camera = Camera {
+        position: Vec3::new(0.0, 3.0, -70.0),
+        rotation: Vec3::new(-7.0, 20.0, 0.0),
+        near: 0.5,
+        far: 300.0,
+        flip: true,
+        ..Camera::ORBIT
+    };
+    let limits = [9.0, 22.0, 62.0, 208.0];
+    let seen = View::new(&camera, 16.0 / 9.0, limits, COUNT as u32);
+    let open = [Vec4::W; 6];
+    let with = |first: Vec4| {
+        let mut planes = open;
+        planes[3] = first;
+        planes
+    };
+    // Balls that touch a plane, or miss it by very little, and balls at the end
+    // of a level. All of these numbers are exact.
+    let mut edges = scatter(COUNT as u32);
+    for (at, object) in edges.iter_mut().enumerate() {
+        let small = if at % 2 == 0 { 0.0 } else { 1.0 / 1024.0 };
+        let far = [9.0, 22.0, 62.0, 208.0][at / 2 % 4] - small;
+        let place = match at % 16 < 8 {
+            true => [3.0 - small, 0.0, 0.0, 1.0],
+            false => [0.0, far * 0.5, 0.0, 0.5],
+        };
+        object[..4].copy_from_slice(&place);
+    }
+    let exact = |planes| View {
+        planes,
+        eye: Vec3::ZERO,
+        ..seen.clone()
+    };
+    let field = scatter(COUNT as u32);
+    let all = COUNT as u32;
+    let views = [
+        ("a camera", &field, all, seen.clone(), true),
+        (
+            "no test",
+            &field,
+            all,
+            View {
+                test: false,
+                ..seen.clone()
+            },
+            true,
+        ),
+        ("all seen", &field, all, exact(open), true),
+        (
+            "none seen",
+            &field,
+            all,
+            exact(with(Vec4::NEG_W * 1000.0)),
+            false,
+        ),
+        (
+            "edges",
+            &edges,
+            all,
+            exact(with(Vec4::new(1.0, 0.0, 0.0, -4.0))),
+            false,
+        ),
+        (
+            "half of them",
+            &field,
+            all,
+            View {
+                count: 500,
+                ..seen.clone()
+            },
+            true,
+        ),
+        (
+            "nothing",
+            &field,
+            all,
+            View {
+                count: 0,
+                ..seen.clone()
+            },
+            true,
+        ),
+        (
+            "no room",
+            &field,
+            16,
+            View {
+                test: false,
+                ..seen.clone()
+            },
+            true,
+        ),
+    ];
+    for (what, objects, capacity, view, rounded) in views {
+        let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+        let buffer = gpu::buffer(context, gpu::bytes(objects), usage)?;
+        let culling = Culling::new(context, &buffer, [[0, 3]; LODS], capacity, Place::Host)?;
+        let mut done = Ok(());
+        // The run ends before the next one starts.
+        let (found, ids) = unsafe {
+            context.device.run(WAIT_NS, |api, commands| {
+                done = culling.record(api, commands, 0, &view);
+            })?;
+            (culling.found(0)?, culling.ids(0)?)
+        };
+        done?;
+        let mut levels = vec![None; COUNT];
+        let mut twice = 0;
+        for (level, ids) in ids.iter().enumerate() {
+            for &id in ids {
+                let own = levels.get_mut(id as usize);
+                let own = own.ok_or(Error::Data("what the GPU wrote"))?;
+                twice += u32::from(own.replace(level).is_some());
+            }
+        }
+        let (mut wrong, mut unsure, mut expected) = (0, 0, [0; LODS]);
+        for (at, object) in objects.iter().enumerate() {
+            let ball = Vec4::new(object[0], object[1], object[2], object[3]);
+            let level = view.choose(ball).filter(|_| (at as u32) < view.count);
+            if let Some(level) = level {
+                expected[level] += 1;
+            }
+            let missing = levels[at].is_none() && capacity < all;
+            if levels[at] != level && !missing {
+                // The last bits of a sum may differ where it matters.
+                let near = |size: f32| {
+                    let ball = ball.truncate().extend(ball.w * size);
+                    view.choose(ball) == levels[at]
+                };
+                match rounded && (near(0.9999) || near(1.0001)) {
+                    true => unsure += 1,
+                    false => wrong += 1,
+                }
+            }
+        }
+        let sum = |levels: [u32; LODS]| levels.iter().sum::<u32>();
+        let fits = found.levels.iter().zip(&expected);
+        let fits = fits.map(|(&found, &all)| found.abs_diff(all.min(capacity)));
+        let full = fits.sum::<u32>() <= unsure;
+        let kept = sum(found.levels) + found.dropped;
+        if wrong + twice > 0 || !full || kept.abs_diff(sum(expected)) > unsure || unsure > 2 {
+            context.platform.log(format_args!(
+                "{what}: {wrong} wrong, {twice} twice, {unsure} unsure, {found:?} instead of \
+                 {expected:?}"
+            ));
             return Err(Error::Data("what the GPU wrote"));
         }
     }
