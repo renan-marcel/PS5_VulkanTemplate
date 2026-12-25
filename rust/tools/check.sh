@@ -86,7 +86,10 @@ case $part in
             crates/app/src/samples/*.rs | while read -r name list; do
                 for variant in $list; do echo "$name.$variant"; done
             done)
-        for sample in $samples $designs $others; do
+        # The slowest ones first, so that none is left alone at the end.
+        slow='instancing computeparticles rayquery indirectdraw'
+        rest=$(printf '%s\n' $samples $designs $others | grep -vxF "$(printf '%s\n' $slow)")
+        for sample in $slow $rest; do
             while (($(jobs -pr | wc -l) >= ${JOBS:-20})); do sleep 0.1; done
             check "$sample" &
             jobs+=($!)
@@ -95,6 +98,9 @@ case $part in
         for job in "${jobs[@]}"; do wait "$job" || failed=1; done
         # Two ways to the same picture.
         while read -r one other tolerance; do
+            # Fine details depend on the size.
+            for name in "$one" "$other"; do head -n 2 "$out/screenshots/$name.ppm" | tail -n 1; done |
+                uniq | wc -l | grep -qx 1 || { echo "$one and $other have two sizes" >&2; failed=1; }
             python3 tools/compare.py "$out/screenshots/$one.ppm" "$out/screenshots/$other.ppm" \
                 --tolerance "$tolerance" || { echo "$one and $other differ" >&2; failed=1; }
         done <tools/equal.txt

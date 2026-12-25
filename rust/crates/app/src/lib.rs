@@ -25,6 +25,7 @@ mod random;
 mod run;
 pub mod samples;
 mod settings;
+mod shapes;
 #[cfg(test)]
 mod tests;
 mod text;
