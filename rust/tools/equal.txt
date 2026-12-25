@@ -39,3 +39,7 @@ raytracingrefractions.two raytracingrefractions.ball 0.5
 raytracingdynamic.update raytracingdynamic 0
 raytracingdynamic.twoupdate raytracingdynamic.two 0
 raytracingdynamic.manyupdate raytracingdynamic.many 0
+raytracingprocedural.triangles raytracingprocedural 0.4
+raytracingprocedural.trianglesnormals raytracingprocedural.normals 0.3
+raytracingprocedural.trianglesmany raytracingprocedural.many 0.6
+raytracingprocedural.1080 raytracingprocedural 2

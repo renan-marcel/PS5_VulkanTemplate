@@ -113,6 +113,26 @@ pub fn triangles(
         .geometry(vk::AccelerationStructureGeometryDataKHR { triangles })
 }
 
+/// Arrange boxes, each its lowest and its highest corner. Rays that enter one ask
+/// an intersection shader what is inside.
+pub fn boxes(context: &Context<'_>, boxes: &[[f32; 6]]) -> Result<AccelerationStructure> {
+    let good = |b: &[f32; 6]| (0..3).all(|at| b[at] <= b[at + 3] && b[at].is_finite());
+    if boxes.is_empty() || !boxes.iter().all(good) {
+        return Err(Error::Data("boxes for rays"));
+    }
+    let (_boxes, data) = input(context, gpu::bytes(boxes))?;
+    let aabbs = vk::AccelerationStructureGeometryAabbsDataKHR::default()
+        .data(data)
+        .stride(24);
+    let geometry = vk::AccelerationStructureGeometryKHR::default()
+        .flags(vk::GeometryFlagsKHR::OPAQUE)
+        .geometry_type(vk::GeometryTypeKHR::AABBS)
+        .geometry(vk::AccelerationStructureGeometryDataKHR { aabbs });
+    let count = boxes.len() as u32;
+    // The buffer lives until the end of this function.
+    Ok(unsafe { AccelerationStructure::build(context.device, WAIT_NS, geometry, count, &[]) }?)
+}
+
 /// Copies of shapes, as [`Copied`] writes them.
 pub fn instances(
     data: vk::DeviceOrHostAddressConstKHR,
@@ -346,6 +366,18 @@ impl World {
             scene: scene(context, &copies)?,
             things: gpu::buffer(context, gpu::bytes(&things), usage)?,
         })
+    }
+
+    /// A mesh without triangles, for objects with hit shaders that know its form.
+    pub fn add(&mut self, shape: AccelerationStructure) -> usize {
+        self.shapes.push(shape);
+        self.starts.push([0; 2]);
+        self.shapes.len() - 1
+    }
+
+    /// Bytes of a mesh in the form that rays use.
+    pub fn size(&self, mesh: usize) -> usize {
+        self.shapes[mesh].size()
     }
 
     pub fn meshes(&self) -> usize {

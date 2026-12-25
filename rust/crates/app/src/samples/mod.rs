@@ -36,6 +36,7 @@ mod raytracingao;
 mod raytracingbasic;
 mod raytracingdynamic;
 mod raytracingmaterials;
+pub mod raytracingprocedural;
 mod raytracingreflections;
 mod raytracingrefractions;
 mod raytracingshadows;
@@ -148,6 +149,7 @@ pub const ALL: &[Entry] = &[
     raytracingrefractions::ENTRY,
     raytracingao::ENTRY,
     raytracingdynamic::ENTRY,
+    raytracingprocedural::ENTRY,
     foundation::ENTRY,
     memorystress::ENTRY,
     texturecompression::ENTRY,
@@ -196,6 +198,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
         "raytracingrefractions" => raytracingrefractions::VARIANTS,
         "raytracingao" => raytracingao::VARIANTS,
         "raytracingdynamic" => raytracingdynamic::VARIANTS,
+        "raytracingprocedural" => raytracingprocedural::VARIANTS,
         "descriptorbenchmark" => descriptorbenchmark::VARIANTS,
         "memorystress" => memorystress::VARIANTS,
         "texturecompression" => texturecompression::VARIANTS,
@@ -280,7 +283,7 @@ mod tests {
     #[test]
     fn other_samples_run_without_extras() {
         let plain = usable(&Extras::default());
-        assert_eq!(plain.len(), ALL.len() - 11);
+        assert_eq!(plain.len(), ALL.len() - 12);
         assert_eq!(find(&plain, "starter"), Ok((0, "")));
         let last = plain.len() - 1;
         assert_eq!(find(&plain, "uikit.neon"), Ok((last, "neon")));

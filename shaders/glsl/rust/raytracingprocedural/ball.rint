@@ -1,0 +1,33 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_GOOGLE_include_directive : require
+
+// A ball with a radius of 1 around the middle of its own space. The box around it
+// only says that this may be worth to ask.
+hitAttributeEXT vec3 at;
+
+void main()
+{
+	vec3 from = gl_ObjectRayOriginEXT, way = gl_ObjectRayDirectionEXT;
+	// The way is not one long when the object has a scale, and distances along it
+	// are those of the world.
+	float square = dot(way, way);
+	float middle = -dot(from, way) / square;
+	// From the middle of the ball to the ray. Exact, also far away.
+	vec3 near = from + way * middle;
+	float inside = 1.0 - dot(near, near);
+	if (inside < 0.0) {
+		return;
+	}
+	float half_ = sqrt(inside / square);
+	// The first side, or the other one for a ray that starts between them.
+	float far = middle - half_;
+	if (far < gl_RayTminEXT) {
+		far = middle + half_;
+	}
+	if (far < gl_RayTminEXT || far > gl_RayTmaxEXT) {
+		return;
+	}
+	at = from + way * far;
+	reportIntersectionEXT(far, 0);
+}

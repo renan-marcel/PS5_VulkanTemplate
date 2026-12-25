@@ -2,18 +2,13 @@
 #extension GL_EXT_ray_tracing : require
 #extension GL_GOOGLE_include_directive : require
 
-#include "../rays/sky.glsl"
-#include "hit.glsl"
+#include "hit_common.glsl"
 
-// Matte surfaces scatter light, metal mirrors it.
+hitAttributeEXT vec2 inside;
+
 void main()
 {
-	Corner at;
-	Material material = common_parts(at);
-	vec3 color = material.color * at.color;
-	float metal = material.numbers.x;
-	found.light = color * around(found.normal) * (1.0 - metal);
-	found.sunlight = color * sun(found.normal) * (1.0 - metal);
-	float edge = pow(1.0 - max(dot(-gl_WorldRayDirectionEXT, found.normal), 0.0), 5.0);
-	found.mirror = mix(color, vec3(1.0), edge) * metal;
+	Thing thing = things[gl_InstanceCustomIndexEXT];
+	Corner at = corner(thing, gl_PrimitiveID, inside);
+	surface(thing, materials[thing.material].color * at.color, at.normal);
 }
