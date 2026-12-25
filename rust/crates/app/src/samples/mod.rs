@@ -21,6 +21,7 @@ pub mod memorystress;
 pub mod menu;
 mod meshshader;
 mod multisampling;
+pub mod multithreadrecording;
 mod orbitalstation;
 mod parallaxmapping;
 mod pbrtexture;
@@ -131,6 +132,7 @@ pub const ALL: &[Entry] = &[
     memorystress::ENTRY,
     texturecompression::ENTRY,
     pipelinecache::ENTRY,
+    multithreadrecording::ENTRY,
     uiscreen::ENTRY,
     uioverlay::ENTRY,
     imgui::ENTRY,
@@ -163,6 +165,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
         "uikit" => uikit::VARIANTS,
         "memorystress" => memorystress::VARIANTS,
         "texturecompression" => texturecompression::VARIANTS,
+        "multithreadrecording" => multithreadrecording::VARIANTS,
         "hizocclusion" => hizocclusion::VARIANTS,
         "volumetriclighting" => volumetriclighting::VARIANTS,
         "reprojection" => reprojection::VARIANTS,

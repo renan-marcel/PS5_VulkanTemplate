@@ -4,7 +4,7 @@ use crate::{
     Error, Platform, Result, SLOTS, Settings, bench, checks,
     draw::{depth_aspect, view_all},
     input::{Input, PadSample, button},
-    metrics::{Hud, Meter, Pass},
+    metrics::{Hud, Meter, Pass, Timing},
     picture, samples,
 };
 use alloc::{format, vec::Vec};
@@ -150,6 +150,9 @@ pub trait Sample {
     fn work(&mut self, _: &dyn Platform) -> Result<()> {
         Ok(())
     }
+
+    /// Take the times of the last frame with this slot, if somebody measures them.
+    fn measured(&mut self, _slot: usize, _: &Timing) {}
 
     /// Record passes of its own, before the one of the screen.
     ///
@@ -539,12 +542,15 @@ impl Screen {
                 frame.transition(ImageUse::Color, ImageUse::Present);
             }
         }
-        let mut pending = frame.finish()?.submit()?;
+        let recorded = frame.finish()?;
+        let start = now();
+        let mut pending = recorded.submit()?;
         let before = now();
         pending.present()?;
         if let Some(meter) = meter {
             let now = now();
             meter.waited(waited);
+            meter.submitted(before.saturating_sub(start));
             meter.presented(now.saturating_sub(before));
             let screen = Pass {
                 name: "screen",
@@ -678,7 +684,9 @@ fn play(
         let frame = frame.rest()?;
         let now = platform.now();
         if let Some(meter) = &mut meter {
-            meter.finish(slot, &frame)?;
+            if let Some(timing) = meter.finish(slot, &frame)? {
+                sample.measured(slot, &timing);
+            }
             meter.begin(before);
             meter.waited(now.saturating_sub(before));
         }

@@ -18,6 +18,7 @@ mod cascades;
 mod checks;
 mod clock;
 mod cloth;
+pub mod crew;
 mod culling;
 mod draw;
 mod geometry;
@@ -68,6 +69,14 @@ pub trait Platform {
     fn log(&self, line: fmt::Arguments<'_>);
     /// Monotonic nanoseconds.
     fn now(&self) -> u64;
+    /// The same clock as [`Platform::now`], for other threads. `None` without one.
+    fn clock(&self) -> Option<fn() -> u64> {
+        None
+    }
+    /// Up to `size` threads to share work with. `None` if there are none.
+    fn crew(&self, _size: usize) -> Option<Box<dyn crew::Crew>> {
+        None
+    }
     /// Read a file of the program's folder.
     fn read(&self, path: &str) -> Option<Vec<u8>>;
     /// Replace a file of the program's folder.

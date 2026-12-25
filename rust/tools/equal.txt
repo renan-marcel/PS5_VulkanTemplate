@@ -14,3 +14,4 @@ temporalupscale temporalupscale.native 1.3
 temporalupscale.720 temporalupscale.native 1.6
 temporalupscale.1440 temporalupscale.native 1.1
 orbitalstation.high orbitalstation.room 1
+multithreadrecording.alone multithreadrecording 0.05 58 19 37 36

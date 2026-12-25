@@ -7,6 +7,7 @@ extern crate alloc;
 mod console;
 mod memory;
 mod speaker;
+mod threads;
 
 use app::{Platform, Settings};
 use console::Console;

@@ -7,9 +7,11 @@
 //! With the setting `benchmark` it saves measurements instead, and with `frames N`
 //! it draws as many as for a user. The
 //! settings are more lines of a `test-run.txt`.
-use app::{Platform, Settings, input::PadSample};
+mod threads;
+
+use app::{Platform, Settings, crew::Crew, input::PadSample};
 use ps5_vulkan::{Output, vk};
-use std::{ffi::c_char, fmt, fs, path::PathBuf, process::ExitCode, time::Instant};
+use std::{ffi::c_char, fmt, fs, path::PathBuf, process::ExitCode, sync::OnceLock, time::Instant};
 
 #[link(name = "vulkan")]
 unsafe extern "system" {
@@ -17,8 +19,13 @@ unsafe extern "system" {
     -> vk::PFN_vkVoidFunction;
 }
 
+/// Nanoseconds since the first call.
+fn now() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_nanos() as u64
+}
+
 struct Desk {
-    start: Instant,
     output: PathBuf,
 }
 
@@ -28,7 +35,7 @@ impl Platform for Desk {
     }
 
     fn now(&self) -> u64 {
-        self.start.elapsed().as_nanos() as u64
+        now()
     }
 
     fn read(&self, path: &str) -> Option<Vec<u8>> {
@@ -39,6 +46,14 @@ impl Platform for Desk {
         let path = self.output.join(path);
         path.parent().is_some_and(|p| fs::create_dir_all(p).is_ok())
             && fs::write(path, bytes).is_ok()
+    }
+
+    fn clock(&self) -> Option<fn() -> u64> {
+        Some(now)
+    }
+
+    fn crew(&self, size: usize) -> Option<Box<dyn Crew>> {
+        Some(Box::new(threads::crew(size)))
     }
 
     fn stored(&self, path: &str) -> Option<Vec<u8>> {
@@ -66,7 +81,6 @@ fn main() -> ExitCode {
         _ => format!("sample {sample}\n{length}\n{}", more.join("\n")),
     };
     let desk = Desk {
-        start: Instant::now(),
         output: output.into(),
     };
     let result = Settings::parse(settings.as_bytes()).and_then(|settings| {
