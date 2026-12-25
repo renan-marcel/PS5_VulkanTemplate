@@ -1,28 +1,11 @@
 // How surfaces look, the same in the picture and in what mirrors show. Needs
 // LIT, the set of these two, HEAVEN and MAP, and room.glsl.
 layout (set = LIT, binding = HEAVEN) uniform samplerCube heaven;
-layout (set = LIT, binding = MAP) uniform sampler2DShadow map;
+#include "open.glsl"
 
 vec3 heaven_at(vec3 way, float rough)
 {
 	return min(textureLod(heaven, vec3(way.x, -way.y, way.z), rough * 40.0).rgb * 1.5, 6.0);
-}
-
-// How much of the lamp reaches a place, from its map.
-float open_at(vec3 place, vec3 normal)
-{
-	vec3 to = room.light.xyz - place;
-	vec4 at = room.map * vec4(place + normal * 0.006 * length(to), 1.0);
-	vec3 point = vec3(at.xy / at.w * 0.5 + 0.5, at.z / at.w - 0.0002);
-	if (at.w <= 0.0 || any(greaterThan(abs(point.xy - 0.5), vec2(0.5)))) {
-		return 1.0;
-	}
-	float sum = 0.0;
-	for (int i = 0; i < 9; i++) {
-		vec2 moved = point.xy + vec2(i % 3 - 1, i / 3 - 1) / vec2(textureSize(map, 0));
-		sum += textureLod(map, vec3(moved, point.z), 0.0);
-	}
-	return sum / 9.0;
 }
 
 vec3 lit(vec3 place, vec3 normal, vec3 color)

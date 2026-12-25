@@ -35,6 +35,7 @@ mod mirror;
 mod model;
 mod motion;
 mod occlusion;
+mod openness;
 mod pace;
 mod picture;
 mod random;

@@ -35,3 +35,10 @@ raytracingreflections.gaps 515 665 8 8 40 52     # The same.
 raytracingreflections.picture 515 665 8 8 55 70  # The picture does not know it.
 raytracingrefractions.count 370 509 10 18 9 13  # Three surfaces at the middle of the ball, and no cut.
 raytracingrefractions.count 640 270 10 18 0 0   # No glass here.
+raytracingao.manymask 466 368 3 3 115 125      # Floor 0.3 m from both walls: 119 on the CPU.
+raytracingao.manymask 473 171 3 3 155 168      # Wall 0.2 m from the other: 159 on the CPU.
+raytracingao.manymask 500 830 20 20 255 255    # Open floor.
+raytracingao.onemask 500 830 20 20 255 255     # The same with one ray.
+raytracingao.picturemask 500 830 20 20 250 255 # The same from the picture.
+raytracingao.onemask 410 200 45 100 208 215    # A wall near the corner: 211 with 256 rays.
+raytracingao.onemask 470 540 60 60 143 158     # Under the ball: 151 with 256 rays.
