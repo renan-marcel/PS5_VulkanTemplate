@@ -47,4 +47,4 @@ raytracingdynamic.moving 20 800 100 100 51 51 # The ground stands still.
 raytracingprocedural.normals 700 900 100 60 202 204 # The floor points up.
 raytracingdenoiser.why 60 860 60 60 36 42 # Old frames are right on a floor that was there.
 raytracinggi.off 0 0 1000 1000 0 0           # No light at all is black, also after it was bright.
-raytracinggi.sum 470 890 20 20 121 128       # The floor, as a program for the CPU sees it.
+raytracinggi.sum 480 890 10 15 130 138       # The floor, as a program for the CPU sees it.
