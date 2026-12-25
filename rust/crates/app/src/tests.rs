@@ -286,6 +286,10 @@ fn reference_runs_save_every_sample() {
             ("temporalupscale" | "orbitalstation", _) => 96,
             ("raytracingdenoiser", "clean" | "cleanopen" | "cleanmirrors") => 1,
             ("raytracingdenoiser", _) => 61,
+            ("raytracinggi", "raw") => 1,
+            ("raytracinggi", "sum" | "sumone") => entry.frames,
+            ("raytracinggi", "off") => 50,
+            ("raytracinggi", _) => 40,
             _ => 1,
         };
         let drawn = |step: &u32| step.is_multiple_of(10) || entry.frames - step <= needs;

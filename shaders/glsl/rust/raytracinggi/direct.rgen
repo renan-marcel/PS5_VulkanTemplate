@@ -1,0 +1,10 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_GOOGLE_include_directive : require
+#include "gather.glsl"
+
+// What comes from the lamp without a detour.
+vec3 light(Start from, uint path)
+{
+	return from_lamp(lifted(from), from.fine, chance(gl_LaunchIDEXT.xy, path, seed));
+}

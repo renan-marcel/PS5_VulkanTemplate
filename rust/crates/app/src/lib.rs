@@ -40,6 +40,7 @@ mod occlusion;
 mod openness;
 mod pace;
 mod picture;
+mod radiance;
 mod random;
 mod rays;
 mod reflections;
