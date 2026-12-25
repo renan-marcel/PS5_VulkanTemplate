@@ -153,14 +153,22 @@ pub fn reduced(context: &Context<'_>, path: &str) -> Result<Image> {
 pub fn read(context: &Context<'_>, path: &str, shape: Shape) -> Result<Image> {
     let file = open(context, path)?;
     let ktx = Ktx::parse(&file)?;
-    let found = match (ktx.faces, ktx.layers) {
+    if of(&ktx) != shape {
+        return Err(Failure::Data("KTX shape"));
+    }
+    load(context, &ktx)
+}
+
+fn of(ktx: &Ktx<'_>) -> Shape {
+    match (ktx.faces, ktx.layers) {
         (6, _) => Shape::Cube,
         (_, 0) => Shape::Flat,
         _ => Shape::Array,
-    };
-    if found != shape {
-        return Err(Failure::Data("KTX shape"));
     }
+}
+
+/// Bring a parsed file to the GPU. The caller knows that it can read the format.
+pub fn load(context: &Context<'_>, ktx: &Ktx<'_>) -> Result<Image> {
     let layers = ktx.faces * ktx.layers.max(1);
     let info = ImageInfo {
         format: ktx.format,
@@ -174,7 +182,7 @@ pub fn read(context: &Context<'_>, path: &str, shape: Shape) -> Result<Image> {
         aspect: vk::ImageAspectFlags::COLOR,
     };
     let device = context.device;
-    let image = match shape {
+    let image = match of(ktx) {
         Shape::Flat => Image::new(device, &info),
         Shape::Cube => Image::cube(device, &info),
         Shape::Array => Image::array(device, &info, layers),
@@ -197,8 +205,8 @@ pub fn read(context: &Context<'_>, path: &str, shape: Shape) -> Result<Image> {
             })
             .buffer_row_length(ktx.row(level))
             .image_extent(vk::Extent3D {
-                width: (ktx.width >> level).max(1),
-                height: (ktx.height >> level).max(1),
+                width: ktx.size(level).0,
+                height: ktx.size(level).1,
                 depth: 1,
             });
         regions.push(region);

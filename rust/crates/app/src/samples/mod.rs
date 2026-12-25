@@ -34,6 +34,7 @@ mod ssr;
 mod starter;
 mod temporalupscale;
 pub mod terraintessellation;
+pub mod texturecompression;
 mod texturemipmapgen;
 mod uikit;
 mod uioverlay;
@@ -127,6 +128,7 @@ pub const ALL: &[Entry] = &[
     rayquery::ENTRY,
     foundation::ENTRY,
     memorystress::ENTRY,
+    texturecompression::ENTRY,
     uiscreen::ENTRY,
     uioverlay::ENTRY,
     imgui::ENTRY,
@@ -158,6 +160,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
         "memorystress" => memorystress::VARIANTS,
+        "texturecompression" => texturecompression::VARIANTS,
         "hizocclusion" => hizocclusion::VARIANTS,
         "volumetriclighting" => volumetriclighting::VARIANTS,
         "reprojection" => reprojection::VARIANTS,

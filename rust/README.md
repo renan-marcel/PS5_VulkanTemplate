@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 36 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 37 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -24,7 +24,8 @@ Atualizar por cima mantém os ajustes, que ficam em `ui-settings.bin`.
 
 Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `water`,
 `terraintessellation`, `ssr`, `hizocclusion`, `volumetriclighting`, `reprojection`,
-`temporalupscale`, `orbitalstation` e `memorystress`. As outras rodam no PS5.
+`temporalupscale`, `orbitalstation`,
+`memorystress` e `texturecompression`. As outras rodam no PS5.
 
 | Parte | Amostras |
 | --- | --- |
@@ -38,7 +39,7 @@ Estas ainda não foram verificadas em um console, só no PC: `computecloth`, `wa
 | Terreno | `terraintessellation` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
-| Testes do hardware | `memorystress`: uma alocação por objeto contra blocos divididos, com limite, falha simulada e procura de vazamentos |
+| Testes do hardware | `memorystress`: uma alocação por objeto contra blocos divididos, com limite, falha simulada e procura de vazamentos. `texturecompression`: imagens em BC1, BC3, BC4, BC5, BC6H e BC7 contra os originais |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
 | Interfaces | `uiscreen`: tela inicial de um console. `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D. `uikit`: 21 telas completas e a biblioteca de componentes |
 
@@ -115,6 +116,7 @@ esquerdo anda e o direito olha em volta.
 | `computecullandlod` | Descarte | Quantas pedras | Cor de cada nível de detalhe |
 | `computeparticles` | Ponto segue o analógico esquerdo | | |
 | `computecloth` | Pausa | Vento | Recomeça; esquerda e direita mudam a malha |
+| `texturecompression` | Mede o tempo da GPU | Outra imagem | Tempos; esquerda e direita mudam o nível, cima e baixo a exposição |
 | `memorystress` | Começa ou cancela | Limite de memória | Tempos |
 | `foundation` | Cor do quadrado | | |
 | `uiscreen` | Abre o título escolhido | | Marca como favorito |

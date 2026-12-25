@@ -22,6 +22,7 @@ use crate::{
         hizocclusion::{city, standing},
         memorystress,
         terraintessellation::{TEXELS, height, heights},
+        texturecompression,
     },
 };
 use alloc::{format, vec, vec::Vec};
@@ -29,7 +30,7 @@ use core::f32::consts::FRAC_PI_2;
 use glam::{Mat4, Quat, Vec2, Vec3, Vec4};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, ImagePart, Pipeline,
-    PipelineLayout, Place, Role, Slot, Stage, ash, levels, vk,
+    PipelineLayout, Place, Role, Sampler, Slot, Stage, ash, level_extent, levels, vk,
 };
 
 type Check = fn(&Context<'_>) -> Result<()>;
@@ -45,6 +46,7 @@ const ALL: &[(&str, Check)] = &[
     ("occlusion", occlusion),
     ("motion", motion),
     ("memory", memorystress::check),
+    ("textures", texturecompression::check),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
@@ -153,6 +155,37 @@ fn words(buffer: &Buffer) -> Result<Vec<u32>> {
     Ok(words
         .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
         .collect())
+}
+
+/// What shaders read from every texel of a level, row by row.
+pub fn texels(
+    context: &Context<'_>,
+    image: &Image,
+    exact: &Sampler,
+    level: u32,
+) -> Result<Vec<[f32; 4]>> {
+    let size = level_extent(image.info().extent, level);
+    let bytes = (size.width * size.height * 16) as usize;
+    let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+    let seen = Buffer::new(context.device, bytes, usage, Place::Host)?;
+    let resources = [
+        (
+            vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+            Binding::Texture(image, exact),
+        ),
+        (vk::DescriptorType::STORAGE_BUFFER, Binding::Storage(&seen)),
+    ];
+    let code = shader!("rust/texturecompression/read.comp.spv");
+    let read = Work::new(context, code, &resources)?;
+    // The image is ready for every stage since its upload.
+    unsafe {
+        context.device.run(WAIT_NS, |api, commands| {
+            read.record(api, commands, level | size.width << 8, size);
+            show(api, commands);
+        })
+    }?;
+    let numbers: Vec<_> = words(&seen)?.into_iter().map(f32::from_bits).collect();
+    Ok(numbers.as_chunks().0.to_vec())
 }
 
 /// Every pixel must be `color(x, y)`.

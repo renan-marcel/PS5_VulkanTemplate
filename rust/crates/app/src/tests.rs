@@ -63,6 +63,32 @@ fn letters() -> Vec<u8> {
     file
 }
 
+/// A picture of the texture laboratory, with one pixel or block.
+fn blocks(path: &str) -> Vec<u8> {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let mut parts = name.split('.');
+    let (pattern, kind) = (parts.next(), parts.next());
+    let plain = kind == Some("ktx") || name.contains(".plain.");
+    let (format, bytes) = match (plain, pattern, kind) {
+        (true, Some("mask"), _) => (0x8229, 4),
+        (true, Some("normals"), _) => (0x822B, 4),
+        (true, Some("hdr"), _) => (0x881A, 8),
+        (true, ..) => (0x8058, 4),
+        (_, _, Some("bc1")) => (0x83F1, 8),
+        (_, _, Some("bc3")) => (0x83F3, 16),
+        (_, _, Some("bc4")) => (0x8DBB, 8),
+        (_, _, Some("bc5")) => (0x8DBD, 16),
+        (_, _, Some("bc6h")) => (0x8E8F, 16),
+        _ => (0x8E8C, 16),
+    };
+    let mut file = b"\xabKTX 11\xbb\r\n\x1a\n".to_vec();
+    for word in [0x0403_0201, 0, 1, 0, format, 0, 1, 1, 0, 0, 1, 1, 0, bytes] {
+        file.extend(u32::to_le_bytes(word));
+    }
+    file.resize(file.len() + bytes as usize, 90);
+    file
+}
+
 impl Desk {
     /// Serve this text as every glTF file.
     pub fn with(model: &str) -> Self {
@@ -93,6 +119,7 @@ impl Platform for Desk {
             },
             "bin" if path.contains("font") => include_bytes!("../fixtures/font.bin"),
             "bin" => include_bytes!("../fixtures/small.bin"),
+            "ktx" if path.contains("blocks") => return Some(blocks(path)),
             "ktx" if path.contains("array") => include_bytes!("../fixtures/small-array.ktx"),
             "ktx" if path.contains("hdr") => include_bytes!("../fixtures/small-hdr.ktx"),
             "ktx" if path.contains("cube") => include_bytes!("../fixtures/small-cube.ktx"),

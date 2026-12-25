@@ -21,6 +21,7 @@ samples in the rest of this repository stay under the MIT License.
 | Cobblestone textures | CC0-1.0, Rob Tuytel (Poly Haven), converted to KTX | https://polyhaven.com/a/cobblestone_floor_01 |
 | Interface kit (`crates/kit`), its sounds and its music | GPL-3.0-or-later, BlackBearReloaded | https://github.com/blackbearreloaded/ps5-homebrew-ui |
 | Shadow scenes, floor, sky cube and stars | MIT, Mihawk | https://github.com/mihawk-99/PS5_VulkanTemplate |
+| Texture patterns in blocks | GPL-3.0-or-later, made by `tools/textures.py` with ISPC Texture Compressor (MIT, Intel) and imagecodecs (BSD-3-Clause, Christoph Gohlke), which are not shipped | https://github.com/GameTechDev/ISPCTextureCompressor |
 
 `assets/NOTICES.txt` lists the models, textures, fonts and sounds by file.
 
