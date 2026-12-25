@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Log, files, time and controller of the console.
-use crate::speaker::Speaker;
-use alloc::{ffi::CString, format, vec::Vec};
-use app::{Fill, Platform, input::PadSample};
+use crate::{speaker::Speaker, threads};
+use alloc::{boxed::Box, ffi::CString, format, vec::Vec};
+use app::{Fill, Platform, crew::Crew, input::PadSample};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_long, c_void};
 use core::fmt;
@@ -166,7 +166,22 @@ impl Drop for File {
     }
 }
 
+/// Monotonic nanoseconds.
+fn now() -> u64 {
+    let mut time = [0; 2];
+    unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) };
+    time[0] as u64 * 1_000_000_000 + time[1] as u64
+}
+
 impl Platform for Console {
+    fn clock(&self) -> Option<fn() -> u64> {
+        Some(now)
+    }
+
+    fn crew(&self, size: usize) -> Option<Box<dyn Crew>> {
+        threads::crew(size)
+    }
+
     fn log(&self, line: fmt::Arguments<'_>) {
         print(line);
         if let Some(file) = &self.report {
@@ -177,9 +192,7 @@ impl Platform for Console {
     }
 
     fn now(&self) -> u64 {
-        let mut time = [0; 2];
-        unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) };
-        time[0] as u64 * 1_000_000_000 + time[1] as u64
+        now()
     }
 
     fn read(&self, path: &str) -> Option<Vec<u8>> {

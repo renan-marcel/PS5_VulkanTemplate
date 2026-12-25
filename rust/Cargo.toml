@@ -12,8 +12,8 @@ license = "GPL-3.0-or-later"
 app = { path = "crates/app" }
 kit = { path = "crates/kit" }
 # The safe Vulkan layer. Change both revisions together.
-ps5-vulkan = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "7168f050df4c33a786be67f1f9545ce217f49775" }
-mock-driver = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "7168f050df4c33a786be67f1f9545ce217f49775" }
+ps5-vulkan = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "472b5d1139994e5984b0700e9ac1e7d7d4099f9d" }
+mock-driver = { git = "https://github.com/renan-marcel/PS5_Vulkan", rev = "472b5d1139994e5984b0700e9ac1e7d7d4099f9d" }
 # All without the standard library.
 glam = { version = "0.30", default-features = false, features = ["libm"] }
 libm = "0.2"

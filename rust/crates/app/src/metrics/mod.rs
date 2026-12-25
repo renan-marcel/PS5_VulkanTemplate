@@ -38,6 +38,8 @@ pub struct Timing {
     pub wait: u64,
     /// The CPU handed the picture to the display.
     pub present: u64,
+    /// The part of `cpu` that handed the commands to the GPU.
+    pub submit: u64,
     /// From the start of the commands to the end of the screen's pass.
     pub gpu: Option<u64>,
     /// Each pass, with the screen's last. Only as many as there are names.
@@ -166,6 +168,11 @@ impl Meter {
         self.now.wait += nanoseconds;
     }
 
+    /// Take the time that the queue took to accept the commands.
+    pub fn submitted(&mut self, nanoseconds: u64) {
+        self.now.submit += nanoseconds;
+    }
+
     /// Take the time that the display took to accept the frame.
     pub fn presented(&mut self, nanoseconds: u64) {
         self.now.present += nanoseconds;
@@ -191,10 +198,10 @@ impl Meter {
         self.open[slot] = Some(self.now);
     }
 
-    /// The GPU finished the last frame of this slot.
-    pub fn finish(&mut self, slot: usize, frame: &Frame) -> Result<()> {
+    /// The GPU finished the last frame of this slot. Returns what is known of it.
+    pub fn finish(&mut self, slot: usize, frame: &Frame) -> Result<Option<Timing>> {
         let Some(mut timing) = self.open[slot].take() else {
-            return Ok(());
+            return Ok(None);
         };
         if let Some(clocks) = &self.clocks {
             clocks[slot].read_points(frame, &mut self.points)?;
@@ -206,7 +213,7 @@ impl Meter {
             }
         }
         self.series.push(timing);
-        Ok(())
+        Ok(Some(timing))
     }
 
     /// Each measured thing by name, without the first frames.

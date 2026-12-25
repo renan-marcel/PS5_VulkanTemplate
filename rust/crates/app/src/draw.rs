@@ -534,6 +534,22 @@ impl Target {
     /// # Safety
     /// As for [`Target::begin`].
     pub unsafe fn begin_over(&self, frame: &mut Recording, background: [f32; 4]) {
+        unsafe {
+            self.open(frame, background, vk::RenderingFlags::empty());
+            view_all(frame, self.extent);
+        }
+    }
+
+    /// Open a pass that only takes the draws of [`Recording::play`].
+    ///
+    /// # Safety
+    /// As for [`Target::begin`].
+    pub unsafe fn begin_for_sheets(&self, frame: &mut Recording) {
+        let flags = vk::RenderingFlags::CONTENTS_SECONDARY_COMMAND_BUFFERS;
+        unsafe { self.open(frame, [0.0; 4], flags) };
+    }
+
+    unsafe fn open(&self, frame: &mut Recording, background: [f32; 4], flags: vk::RenderingFlags) {
         for image in self.colors.iter().chain(&self.depth) {
             frame.keep(image);
         }
@@ -572,6 +588,7 @@ impl Target {
             })
             .collect();
         let mut info = vk::RenderingInfo::default()
+            .flags(flags)
             .render_area(self.extent.into())
             .layer_count(1)
             .color_attachments(&colors);
@@ -588,10 +605,7 @@ impl Target {
             info = info.depth_attachment(depth);
         }
         let (api, commands) = frame.raw();
-        unsafe {
-            api.cmd_begin_rendering(commands, &info);
-            view_all(frame, self.extent);
-        }
+        unsafe { api.cmd_begin_rendering(commands, &info) };
     }
 
     /// Close the pass. Fragment shaders can read the images that were made
