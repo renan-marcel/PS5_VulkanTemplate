@@ -1,0 +1,21 @@
+#version 460
+
+// The texels of one level, as shaders see them.
+layout (local_size_x = 8, local_size_y = 8) in;
+layout (binding = 0) uniform sampler2D own;
+layout (binding = 1) writeonly buffer Texels {
+	vec4 texels[];
+};
+layout (push_constant) uniform Level {
+	uint levelAndWidth; // The level in the lowest 8 bits.
+};
+
+void main()
+{
+	uint width = levelAndWidth >> 8;
+	uvec2 at = gl_GlobalInvocationID.xy;
+	uint place = at.y * width + at.x;
+	if (at.x < width && place < texels.length()) {
+		texels[place] = texelFetch(own, ivec2(at), int(levelAndWidth & 255));
+	}
+}

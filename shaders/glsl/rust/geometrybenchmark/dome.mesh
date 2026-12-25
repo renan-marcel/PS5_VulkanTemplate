@@ -1,0 +1,36 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_mesh_shader : require
+#include "dome.glsl"
+
+// Each group makes one dome.
+layout (local_size_x = 64) in;
+layout (triangles, max_vertices = 81, max_primitives = 128) out;
+
+struct Chosen {
+	uint objects[32];
+};
+taskPayloadSharedEXT Chosen chosen;
+layout (location = 0) out vec2 outAt[];
+layout (location = 1) flat out vec3 outColor[];
+
+void main()
+{
+	uint own = chosen.objects[gl_WorkGroupID.x];
+	Object object = objects[own & 0xffffff];
+	uint cells = CELLS[own >> 24];
+	uint side = cells + 1;
+	SetMeshOutputsEXT(side * side, cells * cells * 2);
+	for (uint i = gl_LocalInvocationIndex; i < side * side; i += 64) {
+		vec2 at = corner(uvec2(i % side, i / side), cells);
+		outAt[i] = at;
+		outColor[i] = object.color.rgb;
+		gl_MeshVerticesEXT[i].gl_Position = place(object.ball, at);
+	}
+	uint cell = gl_LocalInvocationIndex;
+	if (cell < cells * cells) {
+		uint first = cell / cells * side + cell % cells;
+		gl_PrimitiveTriangleIndicesEXT[cell * 2] = uvec3(first, first + 1, first + side);
+		gl_PrimitiveTriangleIndicesEXT[cell * 2 + 1] = uvec3(first + side, first + 1, first + side + 1);
+	}
+}

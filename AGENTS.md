@@ -24,6 +24,9 @@ with Vulkan 1.4, in one place:
   `uiscreen`) and `new-title.py --ui <design>` for a title whose face is a design;
 - **a test suite**: each program runs for a frame budget, its last frame is saved and
   compared with the same frame drawn by the PC's Vulkan driver, and klog is checked;
+- **the same samples in Rust, and thirty-five more**, in `rust/` (GPL-3.0-or-later): a title
+  of its own, Vulkan Rust Samples (`PPSA99230`), with its own checks, references and
+  benchmarks (`skills/ps5-homebrew/references/rust-title.md`);
 - **agent skills** for this stack, in `skills/`;
 - **build and console tools**, in `ps5/tools/`.
 
@@ -51,7 +54,7 @@ comes up, and the reference files it names.
 | Skill | Read it before |
 | --- | --- |
 | [`skills/ps5-agent-native`](skills/ps5-agent-native/SKILL.md) | designing or restructuring any code, test, tool or document. Agents write all of my code, so everything is designed for the agent's loop (inspect, hypothesize, change, build, deploy, collect evidence, compare): code an agent can change from one place, checks that end in a verdict, a console that answers questions |
-| [`skills/ps5-homebrew`](skills/ps5-homebrew/SKILL.md) | starting or building a title, linking RADV, packaging, the display, pad, audio, memory, threads, files, deciding which project a fix belongs in. References: `new-title.md`, `stack.md`, `vulkan-on-radv.md`, `platform-contracts.md`, `platform-layer.md`, `title-packaging.md`, `toolchain.md`, `runtime-surface.md`, `driver-work.md`, `ui-kit.md` |
+| [`skills/ps5-homebrew`](skills/ps5-homebrew/SKILL.md) | starting or building a title, linking RADV, packaging, the display, pad, audio, memory, threads, files, deciding which project a fix belongs in. References: `new-title.md`, `stack.md`, `vulkan-on-radv.md`, `platform-contracts.md`, `platform-layer.md`, `title-packaging.md`, `toolchain.md`, `runtime-surface.md`, `driver-work.md`, `ui-kit.md`, `rust-title.md` |
 | [`skills/ps5-console`](skills/ps5-console/SKILL.md) | anything that touches the console: deploying, launching, klog, stopping a run, crashes, measuring, regression runs. References: `console-tools.md`, `test-runs.md`, `crash-reading.md` |
 | [`skills/ps5-porting`](skills/ps5-porting/SKILL.md) | bringing existing software over: forks and pins, cross-building, memory and JIT, files, loading code without `dlopen`. References: `forks.md`, `memory-and-jit.md`, `files-and-io.md`, `loading-code.md` |
 | [`skills/ps5-release`](skills/ps5-release/SKILL.md) | anything that leaves the machine as a release: licences, notices, what never ships, the build order, release notes. References: `licensing.md`, `release-notes.md` |

@@ -1,12 +1,15 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 20 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 55 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
 **Versão atual: [1.0.0](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.0.0)**
 
 O título é **PPSA99230**, então convive com o demo em C++ (PPSA99130).
+
+A documentação do repositório inteiro está em [docs/](../docs/README.md), com imagens de cada
+amostra no [catálogo](../docs/04-catalogo-de-amostras.md).
 
 ## Instalar
 
@@ -22,15 +25,24 @@ Atualizar por cima mantém os ajustes, que ficam em `ui-settings.bin`.
 
 ## Conteúdo
 
-Tudo abaixo roda no PS5.
+Todas as amostras já rodaram em um PS5 com firmware 13.60, em 4K, e as imagens foram comparadas
+com as feitas no PC. Os controles das mais novas, da `computecloth` em diante, ainda não foram
+testados à mão no console.
 
 | Parte | Amostras |
 | --- | --- |
 | Base | `foundation`: tela e controle. `starter`: modelo 3D com textura, luz e profundidade |
-| Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen` |
-| Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery` |
-| Muitos objetos | `instancing`, `indirectdraw`, `computeparticles` |
+| Animação | `gltfskinning`: um robô que anda, corre e pula, movido pelo esqueleto |
+| Reflexos | `planarreflections`, `ssr`, `water` |
+| Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
+| Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade`, `volumetriclighting` |
+| Entre quadros | `reprojection`: o quadro anterior levado para onde tudo está agora. `temporalupscale`: uma imagem 4K feita de vários quadros menores |
+| Tudo junto | `orbitalstation`: um passeio por uma estação, da sala de controle ao convés aberto, com um planeta e milhares de pedras |
+| Terreno | `terraintessellation` |
+| Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod`, `hizocclusion` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
+| Laboratório de ray tracing | `rayquery`, em Luz e sombra, e `orbitalstation`, com raios em três das seis qualidades, também aparecem aqui. `raytracingbasic`: um raio por pixel em um triângulo ou em três esferas, sem desenhar geometria. `raytracingmaterials`: barro, metal e luz na mesma malha, escolhidos pela tabela de shaders e por uma lista. `raytracingshadows`: a sombra da mesma lâmpada em cinco técnicas. `raytracingsoftshadows`: uma lâmpada com tamanho, com um a oito raios por pixel. `raytracingreflections`: metal e piso polido em seis técnicas; o modo híbrido só traça onde a tela não tem resposta. `raytracingrefractions`: vidro que desvia, espelha e colore a luz, com reflexão interna total e limite fixo de raios. `raytracingao`: cantos que recebem menos luz ambiente, comparando a SSAO com raios de verdade. `raytracingdynamic`: 256 objetos e um lago com ondas, com a cena dos raios refeita ou atualizada a cada quadro. `raytracingprocedural`: Bolas e ovos sem triângulos, que um shader de interseção acha pela fórmula. `raytracingdenoiser`: Um raio por pixel, limpo com os vizinhos, com os quadros anteriores e com os dois. `raytracinggi`: Uma caixa com uma parede vermelha e outra verde, cuja cor chega a tudo. `pathtracing`: caminhos completos de luz da câmera até uma lâmpada, um por pixel em cada quadro, que se somam até a imagem ficar limpa; ouro, vidro, sombras e luz concentrada pelo vidro saem do mesmo cálculo |
+| Testes do hardware | `memorystress`: uma alocação por objeto contra blocos divididos, com limite, falha simulada e procura de vazamentos. `texturecompression`: imagens em BC1, BC3, BC4, BC5, BC6H e BC7 contra os originais. `pipelinecache`: criar as mesmas pipelines do zero, da memória, do armazenamento e sob demanda. `multithreadrecording`: os mesmos desenhos gravados por uma a oito threads. `freezediagnostic`: o diário de cada quadro e o que ele diz quando nada avança. `framepacing`: a mesma animação a 30, 40 e 60 quadros por segundo, e quão regulares eles são. `descriptorbenchmark`: sete formas de dar valores a um desenho e quatro de escolher sua textura. `geometrybenchmark`: os mesmos triângulos feitos por vertex, mesh, tesselação e geometry shader, com trabalho fixo e com escolha do que desenhar |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
 | Interfaces | `uiscreen`: tela inicial de um console. `uioverlay`: vida, objetivos, avisos e menu de pausa sobre uma cena 3D. `uikit`: 21 telas completas e a biblioteca de componentes |
 
@@ -63,11 +75,36 @@ Decisões:
 
 ## Controles
 
-O título abre em um menu: os botões direcionais ou o analógico esquerdo escolhem,
-Cross abre a amostra e Options sai.
+O título abre em um menu com páginas: gráficos, testes do hardware e do driver, e
+laboratório de ray tracing. Os botões direcionais ou o analógico esquerdo escolhem, L1, R1,
+esquerda e direita trocam de página, Cross abre a amostra e Options sai. Uma amostra pode
+aparecer em duas páginas, mas é a mesma, com o mesmo nome nos testes. Uma página sem nenhuma
+amostra que a GPU consiga rodar não aparece.
 
 Nas amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
-e Options volta ao menu. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
+e Options volta ao menu. Apertar o analógico direito (R3) mostra ou esconde as medições: tempo
+do quadro, da CPU, das esperas, da GPU e de cada passe, um gráfico dos últimos quadros e a memória.
+Sem relógio na GPU, aparece "unavailable" em vez de zero. As interfaces completas ficam com o
+controle inteiro e não mostram isso. O analógico esquerdo gira a câmera e o direito aproxima ou afasta.
+Na `orbitalstation`, a câmera anda sozinha até um analógico se mover ou Cross ser apertado, e
+Circle recomeça o passeio. Triangle passa por seis qualidades, e só a que está em uso ocupa memória:
+
+| Qualidade | Linhas | Sombra do sol | Reflexos | Oclusão | Luz rebatida |
+| --- | --- | --- | --- | --- | --- |
+| Economy | 1080 | um mapa | não tem | da tela | aproximada |
+| Performance | 1080 | três mapas | da tela | da tela | aproximada |
+| High | 1440 | três mapas | da tela | da tela | aproximada |
+| Balanced with rays | 1260 | um raio por pixel | da tela, e raios onde ela não responde | da tela | aproximada |
+| Quality with rays | 1440 | raios, com borda suave | raios, com aspereza | raios | aproximada |
+| Extreme with rays | 2160 | raios, com borda suave | raios, com aspereza | raios | raios, com um rebote |
+
+As três últimas precisam de uma GPU que trace raios; sem ela, Triangle passa só pelas três primeiras.
+Todos os raios delas saem de shaders de computação (ray query), sem pipeline de ray tracing. O robô
+entra na cena dos raios em partes rígidas, uma por osso, e as pedras ficam de fora dela. O ar com
+poeira continua lendo um mapa de sombras. Pela página do laboratório de ray tracing, a amostra já
+abre na Balanced with rays. Na sala de controle, em 4K em um PS5, a GPU leva 4,2 ms por quadro na
+Performance, 6,6 na High, 5,9 na Balanced with rays, 13,0 na Quality with rays e 26,5 na Extreme
+with rays, que por isso roda a 30 quadros por segundo e ocupa 1,2 GB.
 Na `deferred`, na `indirectdraw`, na `texturemipmapgen` e na `pbrtexture`, o
 esquerdo anda e o direito olha em volta.
 
@@ -82,8 +119,43 @@ esquerdo anda e o direito olha em volta.
 | `multisampling` | Suaviza também o interior | | |
 | `texturemipmapgen` | Filtro | Menos desfoque | Mais desfoque |
 | `pbrtexture` | Céu | Mais escuro | Mais claro |
+| `temporalupscale` | Vários quadros, um quadro esticado ou 4K real | Tamanho dos quadros | Movimento de cada ponto |
+| `orbitalstation` | Abre ou fecha a porta mais próxima | Iluminação | Qualidade; esquerda e direita mostram as imagens internas, baixo e cima tiram e devolvem os efeitos |
+| `reprojection` | Quadro anterior deslocado, sem deslocar ou quadro atual | Para o tempo | Movimento de cada ponto |
+| `gltfskinning` | Para o tempo | Outro movimento | Mostra os ossos |
+| `ssao` | Efeito | Qualidade | Só o efeito |
+| `shadowmappingcascade` | Sombras | Quantos mapas | Cor de cada mapa |
+| `planarreflections` | Espelho | Resolução do espelho | Mostra o espelho |
+| `hizocclusion` | Descarta o que está atrás dos prédios ou não | Mantém a escolha enquanto a câmera anda | Profundidades mais distantes |
+| `volumetriclighting` | Liga ou desliga a poeira | Quantidade de poeira | Só a luz do ar |
+| `ssr` | Só o céu, espelho plano ou a própria imagem | Passos de cada raio | Onde a imagem tem resposta |
+| `terraintessellation` | Tesselação ou malhas fixas | Detalhe | Densidade e arestas |
+| `water` | Lança uma bola | Ondas | Mostra as imagens que a água usa; esquerda e direita mudam a resolução |
+| `parallaxmapping` | Método | Sombras das pedras | Compara os métodos |
 | `rayquery` | Para a luz | | |
+| `computecullandlod` | Descarte | Quantas pedras | Cor de cada nível de detalhe |
 | `computeparticles` | Ponto segue o analógico esquerdo | | |
+| `computecloth` | Pausa | Vento | Recomeça; esquerda e direita mudam a malha |
+| `texturecompression` | Mede o tempo da GPU | Outra imagem | Tempos; esquerda e direita mudam o nível, cima e baixo a exposição |
+| `geometrybenchmark` | Começa ou cancela | Quantos domos | Tempos. Analógicos: câmera. Círculo: volta a câmera |
+| `raytracingbasic` | Triângulo ou três esferas | Resolução dos raios | O que os raios acertam. Analógicos: câmera |
+| `raytracingmaterials` | Passa os materiais adiante | Isola um objeto | Número de cada objeto. Analógicos: câmera |
+| `raytracingshadows` | Sem sombra, mapa, mapa suave, query ou pipeline | Muda a lâmpada | Só as sombras. Direcional: resolução. Analógicos: câmera |
+| `raytracingsoftshadows` | Lâmpada pontual ou com tamanho | Raios por pixel | Tamanho da lâmpada. Direcional: só as sombras. Analógicos: câmera |
+| `raytracingreflections` | Céu, espelho plano, tela, query, pipeline ou híbrido | Resolução dos raios | Só os reflexos. Direcional: raios e saltos. Analógicos: câmera |
+| `raytracingrefractions` | Esfera e prisma, esfera ou prisma | Vidro, diamante, água ou ar | Superfícies encontradas. Direcional: resolução e limite de raios. Analógicos: câmera |
+| `raytracingao` | Nada, tela (SSAO) ou 1, 4 e 16 raios | Distância que escurece | Só a oclusão. Analógicos: câmera |
+| `raytracingdynamic` | Para o tempo | Cena nova ou atualizada | O que se move. Direcional: 2, 64 ou 256 objetos. Analógicos: câmera |
+| `raytracingprocedural` | Fórmula ou triângulos | Quantas bolas: 64, 512 ou 4096 | Normais. Direcional: resolução. Analógicos: câmera |
+| `raytracingdenoiser` | Sombras, cantos escuros ou reflexos | Filtro | Onde o quadro anterior não serviu. Direcional: uma das quatro imagens; passos do filtro. Analógicos: câmera |
+| `raytracinggi` | Um ou dois saltos | Um caminho, filtro ou soma de todos os quadros | Só a luz direta ou só a indireta. Direcional: lâmpada; cores das paredes. Analógicos: câmera |
+| `pathtracing` | analógicos: câmera; Cross: para e continua; Square: 1, 2, 4 ou 8 rebatidas; Triangle: recomeça; esquerda e direita: bolas ou blocos; Circle: volta a câmera |
+| `descriptorbenchmark` | Começa ou cancela | Quantos desenhos | Tempos. Para cima: descritores escritos uma vez ou em cada quadro |
+| `framepacing` | Mede as três taxas ou cancela | Atrasos | Tempos. Direcionais: taxa |
+| `freezediagnostic` | Ocupa a CPU um pouco além do limite | Limite | Tempos |
+| `multithreadrecording` | Começa ou cancela | Quantos desenhos | Tempos |
+| `pipelinecache` | Começa ou cancela | Quantas pipelines | Tempos |
+| `memorystress` | Começa ou cancela | Limite de memória | Tempos |
 | `foundation` | Cor do quadrado | | |
 | `uiscreen` | Abre o título escolhido | | Marca como favorito |
 | `uioverlay` | Escolhe no menu de pausa | | |
@@ -127,8 +199,8 @@ bash tools/check.sh host saida     # precisa de um driver Vulkan e das camadas d
 `test` injeta uma falha em cada chamada Vulkan do programa inteiro e confere que
 nada vaza. `host` desenha cada amostra sob as camadas de validação, até o momento
 da imagem do demo em C++ (`ps5/reference`), e compara as duas. Para ser rápido, ele
-desenha só um quadro a cada dez (`brief`), exceto nas `computeparticles`, que a GPU
-move. `large` desenha em 4K.
+desenha só um quadro a cada dez (`brief`), exceto nas `computeparticles` e no
+`computecloth`, que a GPU move. `large` desenha em 4K.
 
 ## Gerar os títulos
 
@@ -181,6 +253,68 @@ o original fez as imagens. `all` inclui todas essas telas.
 `reference` desenha até o momento da imagem do demo em C++ e salva o quadro. Para
 outra duração, use `frames N` e, se quiser a imagem, `screenshot`. O passo de tempo
 é fixo e o controle é ignorado, menos Options. **O título fecha sozinho no fim.**
+
+O título apaga o `test-run.txt` ao ler, então a próxima abertura mostra o menu. Para repetir um
+teste, envie o arquivo outra vez.
+
+`measure` mede os quadros de uma execução dessas e escreve o resumo no registro: p50, p95,
+p99 e o maior valor do quadro inteiro, da CPU, das esperas, da GPU e de cada passe, além da
+memória que as amostras alocaram. `overlay` também mostra isso sobre a imagem, que então
+não serve para comparação.
+
+`watch SEGUNDOS` avisa no registro quando nada avança por esse tempo, com os últimos passos
+de cada quadro: gravado, enviado e concluído pela GPU. Com um usuário isso está sempre
+ligado, com 2 segundos.
+
+`benchmark` mede em vez de desenhar uma imagem: cria a amostra três vezes e, em cada uma,
+desenha 120 quadros de aquecimento e 600 medidos. `benchmark AQUECIMENTO QUADROS REPETIÇÕES`
+muda isso. Cada amostra ganha `benchmarks/NOME.json`, com a GPU, os commits, a memória, o tempo
+de criação e os tempos de todos os quadros em nanossegundos, e `benchmarks/NOME.csv`, com um
+quadro por linha. O que não pôde ser medido fica vazio, e uma amostra que a GPU não consegue
+rodar diz o motivo. Os arquivos só são gravados depois da medição. Confira e resuma:
+
+```bash
+python tools/bench.py benchmarks/*.json
+```
+
+Cada arquivo também diz o que a GPU tem e o que falta nela, a semente (sempre a mesma), o modo
+que de fato rodou e, quando a amostra tem isso, os raios, as rebatidas e as amostras por pixel.
+Um arquivo é gravado antes da medição com uma falha escrita, então uma queda do título deixa
+rastro. O programa não consegue perguntar o modelo do console: `console slim 13.60` (ou `fat` ou
+`pro`) anota o que você confirmou, e sem essa linha o campo fica vazio.
+
+### Comparar aparelhos e técnicas
+
+```text
+sample scenarios
+benchmark
+resume
+console slim 13.60
+```
+
+`sample scenarios` mede a lista de `crates/app/src/scenarios.txt`: os laboratórios, amostras
+gráficas, ray query contra pipeline, cena dos raios refeita ou atualizada, sombras, reflexos,
+oclusão, luz rebatida, filtros, path tracing e a estação em cinco qualidades. O que a GPU não
+consegue rodar fica registrado como omitido. O path tracing usa sempre 64 quadros sem
+aquecimento, para dar o tempo até 64 amostras por pixel. `resume` pula o que já tem arquivo,
+inclusive de uma falha: envie o mesmo `test-run.txt` outra vez e a execução continua do ponto
+seguinte. Se o programa
+perder o progresso, ele para com um erro em vez de esperar para sempre.
+
+Junte as pastas `benchmarks` de cada aparelho:
+
+```bash
+python tools/report.py slim/benchmarks pro/benchmarks > comparacao.md
+```
+
+`fat=PASTA` diz o modelo de uma execução que não tinha a linha `console`.
+
+O relatório separa a primeira criação das seguintes, aponta memória que cresce entre elas e
+escreve "não medido" para o que ninguém rodou.
+
+Para as provas longas, escolha uma amostra: `benchmark 0 10 50` abre e fecha 50 vezes, e
+`benchmark 0 54000 1` dura 15 minutos a 60 quadros por segundo. As imagens das 41 execuções
+do demo original são conferidas à parte, com `sample all` e `reference`.
 
 O título grava `test-results.txt` e uma imagem por amostra em `screenshots`, com
 metade do tamanho da tela. Compare sem a janela que o demo em C++ desenha à

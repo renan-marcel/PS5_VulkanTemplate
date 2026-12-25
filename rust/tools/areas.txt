@@ -1,0 +1,60 @@
+ssao.alone 780 800 180 150 254 255   # Open floor.
+ssao.alone 400 180 25 70 250 255     # The wall behind the knight, without a halo.
+ssao.alone 295 906 25 8 0 150        # Under the ball.
+ssao.alone 733 717 5 3 128 191       # Along the box, which hides at most half of what is around.
+ssao.alone 690 727 25 5 191 230       # At its corner, which hides at most a quarter.
+ssao.alone 810 100 180 200 255 255   # Nothing at all.
+ssr.hits 280 620 80 100 253 255          # The box in the floor, which the picture shows.
+ssr.hits 480 900 60 60 0 60              # The sky in the floor, which it does not.
+ssr.missed 250 100 500 800 0 60          # The box in the floor, but the picture has no box.
+volumetriclighting.alone 190 450 40 100 0 10   # In front of the column, where no sun comes.
+volumetriclighting.alone 965 350 20 100 0 12   # The wall beside the window, without a halo.
+volumetriclighting.alone 750 540 20 20 40 110  # The light of the window.
+reprojection.ways 830 560 20 30 85 100    # The floor hardly moves.
+orbitalstation.door 420 450 80 200 15 45       # The door is open: the corridor is darker than the wall.
+orbitalstation.door 150 450 80 200 50 80       # The wall beside it.
+orbitalstation.room 500 850 40 30 115 150      # The sun on the floor.
+orbitalstation.room 100 950 100 40 45 80       # The floor in the shade.
+orbitalstation.balanced 500 850 40 30 105 150  # The sun on the floor, found by rays.
+orbitalstation.balanced 100 950 100 40 45 85  # The floor in the shade.
+orbitalstation.quality 500 850 40 30 105 150  # The sun on the floor, found by rays.
+orbitalstation.quality 100 950 100 40 45 85  # The floor in the shade.
+orbitalstation.extreme 500 850 40 30 105 150  # The sun on the floor, found by rays.
+orbitalstation.extreme 100 950 100 40 45 85  # The floor in the shade.
+orbitalstation.corridor 420 105 90 25 235 255  # A lamp.
+orbitalstation 100 30 100 80 0 5               # Space.
+texturecompression 781 560 100 60 0 10         # BC7 hardly changes a slow change of color.
+texturecompression.hdr 190 245 12 20 235 255   # The sun, far above 1.
+texturecompression.small 290 560 60 60 90 255  # A level inside of one block, where BC1 loses the hue.
+raytracingbasic.mask 480 500 40 40 254 255     # Inside of the triangle.
+raytracingbasic.mask 20 20 200 900 0 1         # Beside it.
+raytracingmaterials.ids 20 20 900 100 0 0      # Nothing is numbered in the sky.
+raytracingmaterials.ids 100 850 700 100 51 51  # The floor.
+raytracingshadows.mask 420 850 120 100 0 0       # Under the plate, which hides the lamp.
+raytracingshadows.undermask 420 850 120 100 255 255  # The lamp is under the plate.
+raytracingshadows.mask 540 630 60 30 255 255     # Open floor.
+raytracingshadows.mapmask 540 630 60 30 255 255  # The same with the map.
+raytracingsoftshadows.mask 480 950 60 40 0 3     # The middle of the plate's shadow.
+raytracingsoftshadows.mask 540 600 60 30 250 255 # Open floor.
+raytracingreflections 515 665 8 8 40 52          # The sign behind the camera, in the gold ball.
+raytracingreflections.gaps 515 665 8 8 40 52     # The same.
+raytracingreflections.picture 515 665 8 8 55 70  # The picture does not know it.
+raytracingrefractions.count 370 509 10 18 9 13  # Three surfaces at the middle of the ball, and no cut.
+raytracingrefractions.count 640 270 10 18 0 0   # No glass here.
+raytracingao.manymask 466 368 3 3 115 125      # Floor 0.3 m from both walls: 119 on the CPU.
+raytracingao.manymask 473 171 3 3 155 168      # Wall 0.2 m from the other: 159 on the CPU.
+raytracingao.manymask 500 830 20 20 255 255    # Open floor.
+raytracingao.onemask 500 830 20 20 255 255     # The same with one ray.
+raytracingao.picturemask 500 830 20 20 250 255 # The same from the picture.
+raytracingao.onemask 410 200 45 100 208 215    # A wall near the corner: 211 with 256 rays.
+raytracingao.onemask 470 540 60 60 143 158     # Under the ball: 151 with 256 rays.
+raytracingdynamic.moving 440 655 20 20 29 29  # Only the pond changes its form.
+raytracingdynamic.moving 20 800 100 100 51 51 # The ground stands still.
+raytracingprocedural.normals 700 900 100 60 202 204 # The floor points up.
+raytracingdenoiser.why 60 860 60 60 36 42 # Old frames are right on a floor that was there.
+raytracinggi.off 0 0 1000 1000 0 0           # No light at all is black, also after it was bright.
+raytracinggi.sum 480 890 10 15 130 138       # The floor, as a program for the CPU sees it.
+pathtracing.blocks 465 320 15 20 155 161      # The wall, as the sum of raytracinggi.
+pathtracing.blocks 465 890 15 20 134 140      # The floor, too.
+pathtracing 605 875 15 12 240 255             # Light that glass collects on the floor.
+pathtracing.one 605 875 15 12 0 12            # It needs more than one bounce.

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Log, files, time and controller of the console.
-use crate::speaker::Speaker;
-use alloc::{ffi::CString, format, vec::Vec};
-use app::{Fill, Platform, input::PadSample};
+use crate::{speaker::Speaker, threads};
+use alloc::{boxed::Box, ffi::CString, format, vec::Vec};
+use app::{
+    Fill, Platform,
+    crew::{Crew, Handle},
+    input::PadSample,
+};
 use core::cell::Cell;
 use core::ffi::{CStr, c_char, c_int, c_long, c_void};
 use core::fmt;
@@ -33,6 +37,7 @@ unsafe extern "C" {
     fn fseek(file: *mut c_void, offset: c_long, origin: c_int) -> c_int;
     fn ftell(file: *mut c_void) -> c_long;
     fn mkdir(path: *const c_char, mode: u16) -> c_int;
+    fn remove(path: *const c_char) -> c_int;
 }
 
 const CLOCK_MONOTONIC: c_int = 4;
@@ -95,6 +100,19 @@ impl Console {
         }
     }
 
+    /// Read a file and delete it: the next start does not find it again.
+    pub fn take(&self, path: &str) -> Option<Vec<u8>> {
+        let bytes = self.read(path)?;
+        let name = full(path)?;
+        // SAFETY: the name ends with a zero and outlives the call.
+        if unsafe { remove(name.as_ptr()) } != 0 {
+            self.log(format_args!(
+                "{path} stays, and the next start reads it again"
+            ));
+        }
+        Some(bytes)
+    }
+
     /// Copy the log to `test-results.txt` from here on.
     pub fn start_report(&mut self) {
         self.report = File::open("test-results.txt", c"wb");
@@ -137,12 +155,17 @@ fn open_pad() -> Result<i32, i32> {
     }
 }
 
+/// Where a file of the title's folder is.
+fn full(path: &str) -> Option<CString> {
+    CString::new(format!("/app0/{path}")).ok()
+}
+
 /// An open file.
 struct File(*mut c_void);
 
 impl File {
     fn open(path: &str, mode: &CStr) -> Option<Self> {
-        let path = CString::new(format!("/app0/{path}")).ok()?;
+        let path = full(path)?;
         let file = unsafe { fopen(path.as_ptr(), mode.as_ptr()) };
         (!file.is_null()).then_some(Self(file))
     }
@@ -166,7 +189,31 @@ impl Drop for File {
     }
 }
 
+/// Monotonic nanoseconds.
+fn now() -> u64 {
+    let mut time = [0; 2];
+    unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) };
+    time[0] as u64 * 1_000_000_000 + time[1] as u64
+}
+
 impl Platform for Console {
+    fn clock(&self) -> Option<fn() -> u64> {
+        Some(now)
+    }
+
+    fn crew(&self, size: usize) -> Option<Box<dyn Crew>> {
+        threads::crew(size)
+    }
+
+    fn sleep(&self, nanoseconds: u64) {
+        let time = (nanoseconds / 1000).min(u32::MAX.into());
+        unsafe { sceKernelUsleep(time as u32) };
+    }
+
+    fn patrol(&self, look: app::Patrol) -> Option<Box<dyn Handle>> {
+        threads::patrol(look)
+    }
+
     fn log(&self, line: fmt::Arguments<'_>) {
         print(line);
         if let Some(file) = &self.report {
@@ -177,9 +224,7 @@ impl Platform for Console {
     }
 
     fn now(&self) -> u64 {
-        let mut time = [0; 2];
-        unsafe { clock_gettime(CLOCK_MONOTONIC, &mut time) };
-        time[0] as u64 * 1_000_000_000 + time[1] as u64
+        now()
     }
 
     fn read(&self, path: &str) -> Option<Vec<u8>> {

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Particles that a compute shader moves, and that never leave the GPU.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, SLOTS, Sample,
     draw::{self, Blend, Look, Records},
     gpu::{self, Shape, shader},
     input::{Input, button},
+    metrics::Pass,
     random::Random,
 };
 use alloc::{boxed::Box, vec::Vec};
@@ -18,6 +19,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "computeparticles",
+    group: Group::Graphics,
     title: "Compute particles",
     about: "Particles moved by a compute shader and drawn as points",
     needs: |_| true,
@@ -133,7 +135,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         uniforms,
         move_sets,
         // The shaders read these records and these sets.
-        advance: unsafe { Pipeline::compute(&move_layout, &shader) }?,
+        advance: unsafe { crate::watch::compute(&move_layout, &shader) }?,
         move_layout,
         look_set,
         show: unsafe { look.build(&look_layout) }?,
@@ -174,8 +176,14 @@ impl Sample for ComputeParticles {
         [0.025, 0.025, 0.025, 1.0]
     }
 
-    fn moves_on_gpu(&self) -> bool {
-        true
+    fn needs(&self) -> u32 {
+        u32::MAX
+    }
+
+    fn passes(&self) -> Vec<Pass> {
+        let extent = Default::default();
+        let name = "simulation";
+        [Pass { name, extent }].into()
     }
 
     unsafe fn prepare(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
@@ -214,6 +222,7 @@ impl Sample for ComputeParticles {
             // For this frame's drawing and the next frame's shader.
             let from = vk::PipelineStageFlags::COMPUTE_SHADER;
             api.cmd_pipeline_barrier(commands, from, work, none, &written, &[], &[]);
+            frame.mark();
         }
         Ok(())
     }

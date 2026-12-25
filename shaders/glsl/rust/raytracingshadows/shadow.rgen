@@ -1,0 +1,28 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "../rays/room.glsl"
+#include "../rays/seen.glsl"
+
+layout (set = 2, binding = 0, rgba16f) writeonly uniform image2D mask;
+layout (location = 0) rayPayloadEXT float open;
+
+void main()
+{
+	ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
+	Start from;
+	float result = 1.0;
+	if (start(pixel, ivec2(gl_LaunchSizeEXT.xy), from)) {
+		vec3 origin = lifted(from), to = room.light.xyz - origin;
+		float far = length(to);
+		open = 0.0;
+		// Surfaces turned away are in their own shade.
+		if (dot(to, from.normal) > 0.0) {
+			uint flags = gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT;
+			traceRayEXT(scene, flags, 0xff, 0, 0, 0, origin, 0.0, to / far, far, 0);
+		}
+		result = open;
+	}
+	imageStore(mask, pixel, vec4(result));
+}

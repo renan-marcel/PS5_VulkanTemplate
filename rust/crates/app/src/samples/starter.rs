@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! A textured and lit model, the smallest complete 3D scene.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -18,6 +18,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "starter",
+    group: Group::Graphics,
     title: "Starter",
     about: "A textured, lit glTF model: the program that a new title grows from",
     needs: |_| true,

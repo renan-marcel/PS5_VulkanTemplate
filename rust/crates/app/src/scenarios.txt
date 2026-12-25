@@ -1,0 +1,69 @@
+# What `sample scenarios` measures, for tools/report.py too.
+# SUBJECT | SAMPLE | rays, if the sample would hide that the GPU has none | WARMUP FRAMES, if not the asked ones
+labs | memorystress
+labs | texturecompression.load
+labs | pipelinecache
+labs | multithreadrecording.alone
+labs | multithreadrecording
+labs | freezediagnostic
+labs | framepacing
+labs | descriptorbenchmark
+labs | descriptorbenchmark.each
+labs | geometrybenchmark
+labs | geometrybenchmark.many
+graphics | computecullandlod
+graphics | hizocclusion
+graphics | shadowmappingcascade
+graphics | volumetriclighting
+graphics | terraintessellation
+graphics | computecloth
+graphics | water
+graphics | temporalupscale
+graphics | temporalupscale.native
+ways | raytracingshadows.query | rays
+ways | raytracingshadows
+ways | raytracingreflections.query | rays
+ways | raytracingreflections
+ways | raytracingprocedural
+ways | raytracingprocedural.triangles
+scenes | raytracingdynamic.two
+scenes | raytracingdynamic.twoupdate
+scenes | raytracingdynamic
+scenes | raytracingdynamic.update
+scenes | raytracingdynamic.many
+scenes | raytracingdynamic.manyupdate
+shadows | raytracingshadows.none
+shadows | raytracingshadows.map
+shadows | raytracingshadows.soft
+shadows | raytracingsoftshadows.hard
+shadows | raytracingsoftshadows
+shadows | raytracingsoftshadows.eight
+reflections | ssr
+reflections | raytracingreflections.sky
+reflections | raytracingreflections.flat
+reflections | raytracingreflections.picture
+reflections | raytracingreflections.gaps
+reflections | raytracingreflections.most
+glass | raytracingrefractions.two
+glass | raytracingrefractions
+glass | raytracingrefractions.many
+occlusion | ssao
+occlusion | raytracingao.none
+occlusion | raytracingao.picture
+occlusion | raytracingao.one
+occlusion | raytracingao
+occlusion | raytracingao.sixteen
+bounces | raytracinggi.one
+bounces | raytracinggi
+filters | raytracingdenoiser
+filters | raytracingdenoiser.gauss
+filters | raytracingdenoiser.bilateral
+filters | raytracingdenoiser.open
+filters | raytracingdenoiser.mirrors
+paths | pathtracing.one | | 0 64
+paths | pathtracing | | 0 64
+hybrid | orbitalstation.room
+hybrid | orbitalstation.high
+hybrid | orbitalstation.balanced | rays
+hybrid | orbitalstation.quality | rays
+hybrid | orbitalstation.extreme | rays

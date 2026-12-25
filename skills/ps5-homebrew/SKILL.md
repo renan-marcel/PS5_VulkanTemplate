@@ -128,6 +128,7 @@ with every round.
 | How is RADV linked? | `PS5_Vulkan/tools/radv-link.sh` |
 | A whole emulator frontend as a worked example | `PS5_RetroArch/src/` (`main.cpp`, `core_loader_ps5.cpp`, `audio_ps5.cpp`, `input_ps5.cpp`) |
 | A whole game as a worked example | `PS5_vkQuake/src/` |
+| A newer technique (culling and occlusion on the GPU, tessellation, cascades, skinning, temporal upscaling, volumetric light, shadows, reflections, occlusion and global illumination from rays, denoising, path tracing) | `PS5_VulkanTemplate/rust/crates/app/src/samples/`, `references/rust-title.md` |
 | A Vulkan technique proven on the console (glTF, PBR, shadows, deferred, bloom, MSAA, instancing, indirect draws, compute, bindless, dynamic rendering, ImGui, mesh shaders, ray queries) | `PS5_VulkanTemplate/examples/<id>/`, the table in its `ps5/README.md` |
 
 ## References
@@ -136,6 +137,7 @@ with every round.
 | --- | --- |
 | `references/stack.md` | it is unclear which project owns an answer or a fix |
 | `references/new-title.md` | starting a title, or growing its starter into a program |
+| `references/rust-title.md` | changing the Rust title in `rust/`, or taking a technique from it |
 | `references/vulkan-on-radv.md` | writing the renderer, linking RADV, choosing features |
 | `references/platform-contracts.md` | ending the title, the display, the pad, audio, splash, FP state |
 | `references/platform-layer.md` | memory, threads, files, libc gaps: what the platform layer gives |

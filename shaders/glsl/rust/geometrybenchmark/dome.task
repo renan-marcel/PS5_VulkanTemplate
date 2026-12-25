@@ -1,0 +1,32 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_mesh_shader : require
+#include "dome.glsl"
+
+// Leave out what the camera does not see, and use fewer cells far away.
+layout (constant_id = 0) const uint ADAPT = 0;
+
+layout (local_size_x = 32) in;
+
+struct Chosen {
+	uint objects[32]; // The number, and the level in the highest bits.
+};
+taskPayloadSharedEXT Chosen chosen;
+shared uint found;
+
+void main()
+{
+	if (gl_LocalInvocationIndex == 0) {
+		found = 0;
+	}
+	barrier();
+	uint id = gl_GlobalInvocationID.x;
+	if (id < view.count) {
+		uint lod = ADAPT != 0 ? choose(objects[id].ball) : 0;
+		if (lod < LODS) {
+			chosen.objects[atomicAdd(found, 1)] = id | lod << 24;
+		}
+	}
+	barrier();
+	EmitMeshTasksEXT(found, 1, 1);
+}

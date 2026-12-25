@@ -1,0 +1,18 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "rays.glsl"
+
+// Light from other surfaces, for a white surface.
+vec4 answer(ivec2 pixel, Start from)
+{
+	vec3 sum = vec3(0.0);
+	for (uint i = 0; i < how; i++) {
+		vec3 way = scattered(from.fine, chance(uvec2(pixel), i, turn));
+		way -= 2.0 * min(dot(way, from.normal), 0.0) * from.normal;
+		float far;
+		sum += min(light_along(leaving(from), way, true, far), vec3(8.0));
+	}
+	return vec4(sum / float(how), 1.0);
+}

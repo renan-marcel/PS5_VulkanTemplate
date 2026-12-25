@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The smaller levels of a texture, made by the GPU while loading.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -19,6 +19,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "texturemipmapgen",
+    group: Group::Graphics,
     title: "Mipmaps made at run time",
     about: "Smaller copies of a texture made with blits, and how filters use them",
     needs: |_| true,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Positions, normals and colors go to images first. One pass over the screen
 //! then lights every pixel once.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -9,6 +9,7 @@ use crate::{
     draw::{self, Field, Look, Mesh, Target},
     gpu::{self, Shape, shader},
     input::{Input, button},
+    metrics::Pass,
     model::floats,
 };
 use alloc::{boxed::Box, vec::Vec};
@@ -20,6 +21,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "deferred",
+    group: Group::Graphics,
     title: "Deferred shading",
     about: "Positions, normals and colors in several targets, then the lights in one pass",
     needs: |_| true,
@@ -227,6 +229,10 @@ impl Sample for Deferred {
         self.clock.step(seconds);
     }
 
+    fn passes(&self) -> Vec<Pass> {
+        [self.images.pass("geometry")].into()
+    }
+
     unsafe fn prepare(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
         let slot = &self.slots[slot];
         let matrices = [
@@ -255,6 +261,7 @@ impl Sample for Deferred {
             draw::bind(frame, &self.scene_layout, 0, &slot.model_set);
             self.model.draw(frame, PLACES.len() as u32);
             self.images.end(frame);
+            frame.mark();
         }
         Ok(())
     }

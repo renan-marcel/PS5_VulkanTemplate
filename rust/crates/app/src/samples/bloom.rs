@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The glowing parts are drawn alone, blurred in two passes, and added to the
 //! scene.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -9,6 +9,7 @@ use crate::{
     draw::{self, Blend, Field, Look, Mesh, Target},
     gpu::{self, Shape, shader},
     input::{Input, button},
+    metrics::Pass,
     model::floats,
 };
 use alloc::{boxed::Box, vec::Vec};
@@ -20,6 +21,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "bloom",
+    group: Group::Graphics,
     title: "Bloom",
     about: "Bright parts blurred in two passes and added back",
     needs: |_| true,
@@ -209,6 +211,14 @@ impl Sample for Bloom {
         self.clock.step(seconds);
     }
 
+    fn passes(&self) -> Vec<Pass> {
+        let passes = [self.glow.pass("glow"), self.blurred.pass("blur down")];
+        match self.on {
+            true => passes.into(),
+            false => Vec::new(),
+        }
+    }
+
     unsafe fn prepare(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
         let slot = &self.slots[slot];
         let (projection, view) = (self.camera.projection(self.aspect), self.camera.view());
@@ -234,11 +244,13 @@ impl Sample for Bloom {
             draw::bind(frame, &self.scene_layout, 0, &slot.scene_set);
             self.ship_glow.draw(frame, 1);
             self.glow.end(frame);
+            frame.mark();
             self.blurred.begin(frame);
             frame.bind_pipeline(&self.blur_down, &[]);
             draw::bind(frame, &self.picture_layout, 0, &slot.first_set);
             draw::cover(frame);
             self.blurred.end(frame);
+            frame.mark();
         }
         Ok(())
     }

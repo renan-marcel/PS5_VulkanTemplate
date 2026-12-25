@@ -1,0 +1,35 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_GOOGLE_include_directive : require
+
+layout (local_size_x = 8, local_size_y = 8) in;
+
+#include "../rays/room.glsl"
+#include "../rays/seen.glsl"
+
+layout (set = 2, binding = 0, rgba16f) writeonly uniform image2D mask;
+
+void main()
+{
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy), size = imageSize(mask);
+	if (any(greaterThanEqual(pixel, size))) {
+		return;
+	}
+	Start from;
+	float result = 1.0;
+	if (start(pixel, size, from)) {
+		vec3 origin = lifted(from), to = room.light.xyz - origin;
+		float far = length(to);
+		result = 0.0;
+		if (dot(to, from.normal) > 0.0) {
+			rayQueryEXT ray;
+			uint flags = gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT;
+			rayQueryInitializeEXT(ray, scene, flags, 0xff, origin, 0.0, to / far, far);
+			while (rayQueryProceedEXT(ray)) {}
+			if (rayQueryGetIntersectionTypeEXT(ray, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+				result = 1.0;
+			}
+		}
+	}
+	imageStore(mask, pixel, vec4(result));
+}

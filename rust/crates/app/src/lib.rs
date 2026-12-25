@@ -9,28 +9,61 @@ extern crate alloc;
 #[cfg(test)]
 extern crate std;
 
+mod air;
+mod arena;
 mod bake;
+mod bench;
 mod camera;
+mod cascades;
+mod checks;
 mod clock;
+mod cloth;
+pub mod crew;
+mod crowd;
+mod culling;
+mod denoise;
 mod draw;
+mod geometry;
 mod gpu;
 mod gui;
+mod history;
+mod hiz;
+mod hybrid;
 pub mod input;
 mod ktx;
+mod lab;
+mod metrics;
+mod mirror;
 mod model;
+mod motion;
+mod occlusion;
+mod openness;
+mod pace;
 mod picture;
+mod radiance;
 mod random;
+mod rays;
+mod reflections;
 mod run;
 pub mod samples;
+mod scenarios;
 mod settings;
+mod shapes;
+mod shelf;
+mod signals;
+mod station;
+mod temporal;
 #[cfg(test)]
 mod tests;
 mod text;
+mod traced;
 mod ui;
+mod watch;
 
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::fmt;
 
+pub use bench::Protocol;
 pub use run::{Context, Extras, Sample, run};
 pub use settings::Settings;
 
@@ -41,16 +74,38 @@ pub const SLOTS: usize = 2;
 /// system.
 pub type Fill = Box<dyn FnMut(&mut [[i16; 2]]) + Send>;
 
+/// Looks at the program from another thread.
+pub type Patrol = Box<dyn FnMut(&dyn Fn(&str)) + Send>;
+
 /// What the program needs from the system.
 pub trait Platform {
     /// Write one line to the log.
     fn log(&self, line: fmt::Arguments<'_>);
     /// Monotonic nanoseconds.
     fn now(&self) -> u64;
+    /// The same clock as [`Platform::now`], for other threads. `None` without one.
+    fn clock(&self) -> Option<fn() -> u64> {
+        None
+    }
+    /// Up to `size` threads to share work with. `None` if there are none.
+    fn crew(&self, _size: usize) -> Option<Box<dyn crew::Crew>> {
+        None
+    }
+    /// Let the system do something else for about this many nanoseconds.
+    fn sleep(&self, _nanoseconds: u64) {}
+    /// Call `look` about ten times a second on a thread of its own, until the
+    /// handle is dropped. `look` gets a way to write to the log from there.
+    fn patrol(&self, _look: Patrol) -> Option<Box<dyn crew::Handle>> {
+        None
+    }
     /// Read a file of the program's folder.
     fn read(&self, path: &str) -> Option<Vec<u8>>;
     /// Replace a file of the program's folder.
     fn write(&self, path: &str, bytes: &[u8]) -> bool;
+    /// Read a file that [`Platform::write`] made, now or in an earlier run.
+    fn stored(&self, path: &str) -> Option<Vec<u8>> {
+        self.read(path)
+    }
     /// Fill in the controller's samples since the last call, oldest first, and
     /// return how many there are.
     fn pad(&self, samples: &mut [input::PadSample]) -> usize;

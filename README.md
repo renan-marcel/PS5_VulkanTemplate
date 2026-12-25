@@ -100,6 +100,104 @@ per sample are in [`ps5/README.md`](ps5/README.md).
 </tr>
 </table>
 
+### More graphics, in Rust
+
+These exist only in the Rust title. Each one is a module of its own, and its picture is
+the console's own frame (PS5 Fat, firmware 13.60, 2026-12-25), drawn at 3840 x 2160. All
+fifteen held the display's 59.94 Hz there. Click a picture for the sample's source; the
+controls are in [`rust/README.md`](rust/README.md#controles).
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/computecullandlod.rs"><img src="rust/screenshots/computecullandlod.jpg" alt="Culling and detail"></a><br><b>17 &middot; Culling and detail</b><br><sub>Up to 250,000 rocks, and the GPU chooses which to draw and how fine</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/parallaxmapping.rs"><img src="rust/screenshots/parallaxmapping.jpg" alt="Parallax mapping"></a><br><b>18 &middot; Parallax mapping</b><br><sub>Stones that stand out of a flat wall, with their own shadows</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/planarreflections.rs"><img src="rust/screenshots/planarreflections.jpg" alt="Planar reflections"></a><br><b>19 &middot; Planar reflections</b><br><sub>A metal floor that mirrors the scene, drawn once more from below</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/water.rs"><img src="rust/screenshots/water.jpg" alt="Water"></a><br><b>20 &middot; Water</b><br><sub>A lake with waves, reflections, refraction and foam</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/terraintessellation.rs"><img src="rust/screenshots/terraintessellation.jpg" alt="Terrain"></a><br><b>21 &middot; Terrain</b><br><sub>Mountains whose triangles the GPU makes, as many as the screen needs</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/ssr.rs"><img src="rust/screenshots/ssr.jpg" alt="Screen space reflections"></a><br><b>22 &middot; Screen space reflections</b><br><sub>Metal that mirrors what the picture already shows</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/hizocclusion.rs"><img src="rust/screenshots/hizocclusion.jpg" alt="Occlusion culling"></a><br><b>23 &middot; Occlusion culling</b><br><sub>A city where the GPU leaves out what is behind the buildings</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/volumetriclighting.rs"><img src="rust/screenshots/volumetriclighting.jpg" alt="Light in the air"></a><br><b>24 &middot; Light in the air</b><br><sub>Dust in a hall shows the light of the windows and the shadows of the columns</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/reprojection.rs"><img src="rust/screenshots/reprojection.jpg" alt="Motion and history"></a><br><b>25 &middot; Motion and history</b><br><sub>The last frame, moved to where the robot and everything else is now</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/temporalupscale.rs"><img src="rust/screenshots/temporalupscale.jpg" alt="Temporal upscaling"></a><br><b>26 &middot; Temporal upscaling</b><br><sub>A 4K picture that small frames build over time</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/orbitalstation.rs"><img src="rust/screenshots/orbitalstation.jpg" alt="Orbital station"></a><br><b>27 &middot; Orbital station</b><br><sub>A walk from a room to the open deck, with every effect of the other samples</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/gltfskinning.rs"><img src="rust/screenshots/gltfskinning.jpg" alt="glTF skinning"></a><br><b>28 &middot; glTF skinning</b><br><sub>A robot that stands, walks, runs and jumps, moved by its skeleton</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/ssao.rs"><img src="rust/screenshots/ssao.jpg" alt="Ambient occlusion"></a><br><b>29 &middot; Ambient occlusion</b><br><sub>Soft shadows in corners and under things, from the depth of the picture</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/shadowmappingcascade.rs"><img src="rust/screenshots/shadowmappingcascade.jpg" alt="Cascaded shadows"></a><br><b>30 &middot; Cascaded shadows</b><br><sub>Four shadow maps, small near the camera and large far away</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/computecloth.rs"><img src="rust/screenshots/computecloth.jpg" alt="Cloth"></a><br><b>31 &middot; Cloth</b><br><sub>A flag that the GPU moves, in the wind and around a ball</sub></td>
+</tr>
+</table>
+
+### Ray tracing, in Rust
+
+Ray tracing pipelines and ray queries on RADV, from the first ray to whole paths of light,
+each beside a picture without rays or another way to do the same. The pictures of the soft
+shadows and of the dark corners use eight and sixteen rays per pixel; one is the default.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingbasic.rs"><img src="rust/screenshots/raytracingbasic.jpg" alt="First rays"></a><br><b>32 &middot; First rays</b><br><sub>One ray for every pixel, and no triangle is ever drawn</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingmaterials.rs"><img src="rust/screenshots/raytracingmaterials.jpg" alt="Materials for rays"></a><br><b>33 &middot; Materials for rays</b><br><sub>Clay, gold and light on the same mesh, each with its own shader or numbers</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingshadows.rs"><img src="rust/screenshots/raytracingshadows.jpg" alt="Shadows from rays"></a><br><b>34 &middot; Shadows from rays</b><br><sub>The same lamp with a shadow map and with rays</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingsoftshadows.rs"><img src="rust/screenshots/raytracingsoftshadows.jpg" alt="Soft shadows from rays"></a><br><b>35 &middot; Soft shadows from rays</b><br><sub>A lamp with a size, and one to eight rays to random parts of it</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingreflections.rs"><img src="rust/screenshots/raytracingreflections.jpg" alt="Reflections from rays"></a><br><b>36 &middot; Reflections from rays</b><br><sub>Metal and a polished floor, with mirrors that also show what the picture does not</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingrefractions.rs"><img src="rust/screenshots/raytracingrefractions.jpg" alt="Light through glass"></a><br><b>37 &middot; Light through glass</b><br><sub>A ball and a prism of glass that bend, mirror and color light</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingao.rs"><img src="rust/screenshots/raytracingao.jpg" alt="Dark corners from rays"></a><br><b>38 &middot; Dark corners from rays</b><br><sub>How open each place is, found in the picture or with one to sixteen rays</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingdynamic.rs"><img src="rust/screenshots/raytracingdynamic.jpg" alt="Moving scenes for rays"></a><br><b>39 &middot; Moving scenes for rays</b><br><sub>Up to 256 objects that fly over a pond, with a scene that every frame builds again</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingprocedural.rs"><img src="rust/screenshots/raytracingprocedural.jpg" alt="Balls without triangles"></a><br><b>40 &middot; Balls without triangles</b><br><sub>Up to 4096 balls and eggs that a shader finds by their formula, or as triangles</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracingdenoiser.rs"><img src="rust/screenshots/raytracingdenoiser.jpg" alt="Clean light from one ray"></a><br><b>41 &middot; Clean light from one ray</b><br><sub>Shadows, dark corners and reflections of one ray, mixed with neighbors and frames</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/raytracinggi.rs"><img src="rust/screenshots/raytracinggi.jpg" alt="Light that bounces"></a><br><b>42 &middot; Light that bounces</b><br><sub>A lamp in a box, and its light after one or two other surfaces, one path a pixel</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/pathtracing.rs"><img src="rust/screenshots/pathtracing.jpg" alt="Paths of light"></a><br><b>43 &middot; Paths of light</b><br><sub>Metal and glass in a box, from whole paths of light that add up to a clean picture</sub></td>
+</tr>
+</table>
+
+### Tests of the hardware, in Rust
+
+Pages that measure instead of showing a scene. What they found on a PS5 is in
+[`docs/07-resultados-ps5.md`](docs/07-resultados-ps5.md) (in Portuguese).
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/memorystress.rs"><img src="rust/screenshots/memorystress.jpg" alt="Memory stress"></a><br><b>44 &middot; Memory stress</b><br><sub>One allocation for each object, or large blocks that they share</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/texturecompression.rs"><img src="rust/screenshots/texturecompression.jpg" alt="Texture compression"></a><br><b>45 &middot; Texture compression</b><br><sub>Pictures in blocks against the originals: size, errors and time</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/pipelinecache.rs"><img src="rust/screenshots/pipelinecache.jpg" alt="Pipeline cache"></a><br><b>46 &middot; Pipeline cache</b><br><sub>Creating pipelines from nothing, from memory and from storage</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/multithreadrecording.rs"><img src="rust/screenshots/multithreadrecording.jpg" alt="Recording on many threads"></a><br><b>47 &middot; Recording on many threads</b><br><sub>The same draws, recorded by one to eight threads</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/freezediagnostic.rs"><img src="rust/screenshots/freezediagnostic.jpg" alt="Freeze diagnostic"></a><br><b>48 &middot; Freeze diagnostic</b><br><sub>A journal of each frame, and what it says when nothing goes on</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/framepacing.rs"><img src="rust/screenshots/framepacing.jpg" alt="Frame pacing"></a><br><b>49 &middot; Frame pacing</b><br><sub>30, 40 and 60 frames per second, and how even they are</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/descriptorbenchmark.rs"><img src="rust/screenshots/descriptorbenchmark.jpg" alt="Descriptors"></a><br><b>50 &middot; Descriptors</b><br><sub>Seven ways to give values to a draw, and four to choose its texture</sub></td>
+<td width="50%" valign="top"><a href="rust/crates/app/src/samples/geometrybenchmark.rs"><img src="rust/screenshots/geometrybenchmark.jpg" alt="Geometry"></a><br><b>51 &middot; Geometry</b><br><sub>The same triangles from vertex, mesh, tessellation and geometry shaders</sub></td>
+</tr>
+</table>
+
 ## The designs
 
 Twenty-one complete screens from the UI kit, each a working program with its own
@@ -218,11 +316,13 @@ through the capture card.
 
 ## The samples in Rust
 
-[`rust/`](rust/README.md) (in Portuguese) has the same samples and designs as a Rust
-program, a title of its own (PPSA99230, **Vulkan Rust Samples**) that installs beside
+[`rust/`](rust/README.md) (in Portuguese) has the same samples and designs, and the
+thirty-five more shown [above](#more-graphics-in-rust), as a Rust program, a title of its own (PPSA99230, **Vulkan Rust Samples**) that installs beside
 Vulkan Template. It renders at 3840 x 2160 through the same RADV, with the kit's sounds,
 music, rumble and light bar, and its pictures are compared with the C++ samples'. Code
 in that folder is GPL-3.0-or-later.
+
+<img src="rust/screenshots/menu.jpg" alt="The menu of Vulkan Rust Samples on the console: three pages, the list of samples and the chosen one's controls">
 
 Both titles, ready to copy to the console, are in the
 [latest release](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/latest). The
@@ -305,6 +405,8 @@ done
 
 | Guide | Covers |
 | --- | --- |
+| [docs/](docs/README.md) | The whole repository, in Portuguese: architecture, every sample, building, testing, results on a PS5, how to add a sample, known problems |
+| [rust/README.md](rust/README.md) | The Rust title, in Portuguese: controls, checks, test runs, benchmarks |
 | [ps5/README.md](ps5/README.md) | How the port works: the build, the tools, the test runs, adding a sample, and what each sample measured |
 | [ps5/ui/README.md](ps5/ui/README.md) | The UI module: its licence, its files, a program that draws with the kit, moving the pin |
 | [AGENTS.md](AGENTS.md) | For AI coding agents: the rules, the tasks step by step, the console's facts, the pitfalls already paid for |
@@ -327,6 +429,12 @@ frame on my PC's driver, klog had no crash record, GPU fault or driver error, an
 the title exited on its own. Numbers per program are in
 [`ps5/README.md`](ps5/README.md) and in the release's notes.
 
+The Rust title was validated apart, on a PS5 Fat with firmware 13.60 on 2026-12-25: 257
+runs of its samples and their variants ended well at 3840 x 2160, 248 of the 249 pictures
+that have a reference are within 1 level in 255 of it, and its eighteen checks passed.
+The other picture, a wireframe, differs in its thin lines. PS5 Slim and Pro were not
+measured. The numbers are in [`docs/07-resultados-ps5.md`](docs/07-resultados-ps5.md).
+
 Tried by hand with a controller: the moves between the start screen, Samples and
 Designs. Not verified by a person yet: how the kit's sounds and rumble feel.
 
@@ -341,6 +449,9 @@ external/          glm, Dear ImGui, libktx, tinygltf, the Vulkan headers
 ps5/               the PS5 port: its sources, build, tools, assets, identity and README
 ps5/ui/            the UI module (GPL-3.0-or-later, opt-in)
 ps5/screenshots/   the console's own frames: the pictures above
+rust/              the Rust title (GPL-3.0-or-later): its crates, tools, references and pictures
+docs/              the documentation of the whole repository, in Portuguese
+site/              the project's page
 skills/            the agent skills
 assets/            upstream's asset pack, a submodule a title does not need
 ```

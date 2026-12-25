@@ -18,7 +18,7 @@ ROOT = HERE.parent.parent
 ASSETS = ROOT / "rust" / "assets"
 SAMPLES = {"gltfloading", "shadowmapping", "deferred", "bloom", "instancing", "indirectdraw",
            "imgui", "multisampling", "texturemipmapgen", "dynamicrendering", "computeparticles",
-           "pbrtexture", "rayquery"}
+           "pbrtexture", "rayquery", "gltfskinning"}
 # These samples read only the base colors of a model.
 UNUSED = ("ormal", "occlusion", "screenshot", "README")
 # The interface kit's files, of the revision that ps5/ui/setup-kit.sh pins.
@@ -111,6 +111,14 @@ wanted += [asset for asset in manifest["assets"] if asset["path"].startswith("hu
 letters = next(asset for asset in manifest["assets"] if asset["path"] == "Roboto-Medium.ttf")
 font.bake(builder.source_path(letters, manifest), ASSETS / "menu")
 wanted.append(dict(letters, path="menu/font.ktx", changes="its letters drawn into a picture"))
+# Made by tools/textures.py, and kept in the repository.
+for file in sorted((ROOT / "rust" / "textures").glob("*.ktx")):
+    builder.copy_asset(file, ASSETS / "textures" / "blocks" / file.name)
+wanted.append({
+    "path": "textures/blocks", "title": "Patterns in block formats", "author": "PS5 Vulkan Template",
+    "licence": "GPL-3.0-or-later", "licence_file": "licenses/GPL-3.0.txt",
+    "url": "https://github.com/renan-marcel/PS5_VulkanTemplate/blob/develop/rust/tools/textures.py",
+    "changes": "compressed with Intel's ISPC Texture Compressor (MIT)"})
 for licence in ("Apache-2.0.txt", "GPL-3.0.txt"):
     builder.copy_asset(ROOT / "ps5" / "licenses" / licence, ASSETS / "LICENSES" / licence)
 (ASSETS / "NOTICES.txt").write_text(builder.notices_text(wanted), encoding="utf-8")

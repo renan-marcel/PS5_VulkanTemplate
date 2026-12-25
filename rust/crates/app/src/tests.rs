@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The whole program against a simulated driver.
 use crate::{
-    Error, Fill, Platform, Settings, input::PadSample, input::button, run, samples, settings, tests,
+    Error, Extras, Fill, Platform, Settings, input::PadSample, input::button, run, samples,
+    samples::Group, settings, tests,
 };
-use alloc::{string::String, vec::Vec};
+use alloc::{
+    collections::BTreeMap,
+    string::{String, ToString},
+    vec::Vec,
+};
 use core::{cell::Cell, cell::RefCell, fmt};
 use mock_driver::{Plan, lookup, report, reset};
 use ps5_vulkan::{Output, vk};
@@ -15,6 +20,8 @@ pub struct Desk {
     time: Cell<u64>,
     lines: RefCell<Vec<String>>,
     files: RefCell<Vec<(String, usize)>>,
+    /// The last results of each benchmark.
+    results: RefCell<BTreeMap<String, String>>,
     /// Hold Options for [`HELD`] questions to the controller from this one on, and
     /// again after every [`CYCLE`]: the first goes to the menu, and the second
     /// leaves it.
@@ -63,6 +70,32 @@ fn letters() -> Vec<u8> {
     file
 }
 
+/// A picture of the texture laboratory, with one pixel or block.
+fn blocks(path: &str) -> Vec<u8> {
+    let name = path.rsplit('/').next().unwrap_or_default();
+    let mut parts = name.split('.');
+    let (pattern, kind) = (parts.next(), parts.next());
+    let plain = kind == Some("ktx") || name.contains(".plain.");
+    let (format, bytes) = match (plain, pattern, kind) {
+        (true, Some("mask"), _) => (0x8229, 4),
+        (true, Some("normals"), _) => (0x822B, 4),
+        (true, Some("hdr"), _) => (0x881A, 8),
+        (true, ..) => (0x8058, 4),
+        (_, _, Some("bc1")) => (0x83F1, 8),
+        (_, _, Some("bc3")) => (0x83F3, 16),
+        (_, _, Some("bc4")) => (0x8DBB, 8),
+        (_, _, Some("bc5")) => (0x8DBD, 16),
+        (_, _, Some("bc6h")) => (0x8E8F, 16),
+        _ => (0x8E8C, 16),
+    };
+    let mut file = b"\xabKTX 11\xbb\r\n\x1a\n".to_vec();
+    for word in [0x0403_0201, 0, 1, 0, format, 0, 1, 1, 0, 0, 1, 1, 0, bytes] {
+        file.extend(u32::to_le_bytes(word));
+    }
+    file.resize(file.len() + bytes as usize, 90);
+    file
+}
+
 impl Desk {
     /// Serve this text as every glTF file.
     pub fn with(model: &str) -> Self {
@@ -88,10 +121,12 @@ impl Platform for Desk {
         let file = match path.rsplit_once('.')?.1 {
             "gltf" => match &self.model {
                 Some(text) => text.as_bytes(),
+                None if path.contains("robot") => include_bytes!("../fixtures/arm.gltf"),
                 None => include_bytes!("../fixtures/small.gltf"),
             },
             "bin" if path.contains("font") => include_bytes!("../fixtures/font.bin"),
             "bin" => include_bytes!("../fixtures/small.bin"),
+            "ktx" if path.contains("blocks") => return Some(blocks(path)),
             "ktx" if path.contains("array") => include_bytes!("../fixtures/small-array.ktx"),
             "ktx" if path.contains("hdr") => include_bytes!("../fixtures/small-hdr.ktx"),
             "ktx" if path.contains("cube") => include_bytes!("../fixtures/small-cube.ktx"),
@@ -108,8 +143,23 @@ impl Platform for Desk {
     }
 
     fn write(&self, path: &str, bytes: &[u8]) -> bool {
-        self.files.borrow_mut().push((path.into(), bytes.len()));
+        // This storage forgets them.
+        if !path.starts_with("cache/") {
+            self.files.borrow_mut().push((path.into(), bytes.len()));
+        }
+        if path.starts_with("benchmarks/") {
+            let text = String::from_utf8_lossy(bytes).into();
+            self.results.borrow_mut().insert(path.into(), text);
+        }
         !self.full
+    }
+
+    fn stored(&self, path: &str) -> Option<Vec<u8>> {
+        match self.results.borrow().get(path) {
+            Some(text) => Some(text.clone().into()),
+            None if path.starts_with("benchmarks/") => None,
+            None => self.read(path),
+        }
     }
 
     fn play(&self, fill: Fill) -> bool {
@@ -236,11 +286,35 @@ fn reference_runs_save_every_sample() {
         let entry = all[at];
         let name = samples::full_name(entry, variant);
         assert_eq!(*path, format!("screenshots/{name}.ppm"));
-        // One frame of ten, and the picture. Particles need all of them.
-        let frames = match entry.name {
-            "computeparticles" => entry.frames,
-            _ => (entry.frames - 1).div_ceil(10) + 1,
+        // One frame of ten, and those that the picture is made of. What the GPU moves
+        // needs all.
+        let needs = match (entry.name, variant) {
+            (
+                "computeparticles"
+                | "computecloth"
+                | "memorystress"
+                | "pipelinecache"
+                | "multithreadrecording"
+                | "freezediagnostic"
+                | "descriptorbenchmark"
+                | "geometrybenchmark"
+                | "pathtracing",
+                _,
+            ) => entry.frames,
+            ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,
+            ("orbitalstation", "balanced" | "quality") => 48,
+            ("orbitalstation", "extreme") => 24,
+            ("temporalupscale" | "orbitalstation", _) => 96,
+            ("raytracingdenoiser", "clean" | "cleanopen" | "cleanmirrors") => 1,
+            ("raytracingdenoiser", _) => 61,
+            ("raytracinggi", "raw") => 1,
+            ("raytracinggi", "sum" | "sumone") => entry.frames,
+            ("raytracinggi", "off") => 50,
+            ("raytracinggi", _) => 40,
+            _ => 1,
         };
+        let drawn = |step: &u32| step.is_multiple_of(10) || entry.frames - step <= needs;
+        let frames = (0..entry.frames).filter(drawn).count();
         let end = format!("sample {name}: ok, {frames} frames");
         assert!(desk.lines.borrow().iter().any(|l| l.starts_with(&end)));
     }
@@ -289,6 +363,7 @@ fn every_button_is_safe() {
             button::CIRCLE,
             button::DOWN,
             button::RIGHT,
+            button::R3,
         ] {
             let desk = Desk {
                 often,
@@ -382,6 +457,255 @@ fn the_menu_opens_samples() {
     assert_eq!(names, ["sample menu", &first, "sample menu"]);
 }
 
+/// A shortcut opens the same sample, and the menu comes back to its page.
+#[test]
+fn the_menu_remembers_the_page() {
+    let desk = Desk {
+        first: &[button::R1, button::UP, button::CROSS],
+        leave: Some(16),
+        ..Desk::default()
+    };
+    let result = go(
+        Plan::default(),
+        &desk,
+        Output::Display,
+        &Settings::default(),
+    );
+    assert_eq!(result, Ok(()));
+    clean("pages");
+    let ran = |desk: &Desk| {
+        let lines = desk.lines.borrow();
+        let ends = lines.iter().filter_map(|l| l.split_once(": ok"));
+        ends.map(|(name, _)| name.replace("sample ", ""))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ran(&desk), ["menu", "foundation", "menu"]);
+    // Cross opens the shortcut again after Options came back.
+    let desk = Desk {
+        first: &[
+            button::R1,
+            button::UP,
+            button::CROSS,
+            button::OPTIONS,
+            button::CROSS,
+        ],
+        leave: Some(24),
+        ..Desk::default()
+    };
+    let result = go(
+        Plan::default(),
+        &desk,
+        Output::Display,
+        &Settings::default(),
+    );
+    assert_eq!(result, Ok(()));
+    let expected = ["menu", "foundation", "menu", "foundation", "menu"];
+    assert_eq!(ran(&desk), expected);
+}
+
+/// Measured runs log each pass. The driver's passes take 1 ms each.
+#[test]
+fn frames_are_measured() {
+    let settings = Settings::parse(b"sample bloom\nframes 9\nmeasure\noverlay").unwrap();
+    let run = |plan| {
+        let desk = Desk::default();
+        assert_eq!(go(plan, &desk, Output::Display, &settings), Ok(()));
+        clean("measured");
+        desk.lines.take()
+    };
+    let has = |lines: &[String], start: &str| lines.iter().any(|l| l.starts_with(start));
+    let lines = run(Plan::default());
+    for line in [
+        "glow: 1.000 ms, p95 1.000",
+        "blur down: 1.000 ms",
+        "screen: 1.000 ms",
+        "GPU: 3.000 ms",
+        "frame: ",
+        "CPU: ",
+        "waiting: ",
+        "memory: ",
+    ] {
+        assert!(has(&lines, line), "{line} {lines:?}");
+    }
+    // Without a clock the times are absent, not zero.
+    let lines = run(Plan {
+        timeless: true,
+        ..Plan::default()
+    });
+    for line in ["glow: unavailable", "GPU: unavailable"] {
+        assert!(has(&lines, line), "{line} {lines:?}");
+    }
+    assert!(has(&lines, "CPU: ") && !has(&lines, "CPU: unavailable"));
+}
+
+/// Steps without a frame count for the time between frames.
+#[test]
+fn brief_runs_are_measured() {
+    let settings = Settings::parse(b"sample starter\nframes 40\nbrief\nmeasure").unwrap();
+    let desk = Desk::default();
+    let result = go(Plan::default(), &desk, Output::Display, &settings);
+    assert_eq!(result, Ok(()));
+    let lines = desk.lines.borrow();
+    let line = lines.iter().find(|l| l.starts_with("frame: ")).unwrap();
+    let middle = line["frame: ".len()..].split(' ').next().unwrap();
+    // The clock of the desk advances 16.7 ms at least once per step.
+    assert!(middle.parse::<f64>().unwrap() > 160.0, "{line}");
+}
+
+/// Each benchmark saves a document and a table, and says what it left out.
+#[test]
+fn benchmarks_are_saved() {
+    let settings = Settings::parse(b"sample all\nbenchmark 2 5 3").unwrap();
+    let desk = Desk::default();
+    let plan = Plan {
+        without: Some(c"VK_EXT_mesh_shader"),
+        ..Plan::default()
+    };
+    assert_eq!(go(plan, &desk, Output::Display, &settings), Ok(()));
+    clean("benchmark");
+    let files = desk.files.borrow();
+    let all: Vec<_> = samples::ALL.iter().collect();
+    let names = samples::choices(&all).map(|(at, v)| samples::full_name(all[at], v));
+    for name in names {
+        for kind in ["json", "csv"] {
+            let path = format!("benchmarks/{name}.{kind}");
+            let sizes: Vec<_> = files.iter().filter(|(p, _)| *p == path).collect();
+            // What a crash would leave comes first.
+            let times = if name == "meshshader" { 1 } else { 2 };
+            assert_eq!(sizes.len(), times, "{path}");
+            let sizes = &sizes[times - 1..];
+            // 21 frames, or only the reason or the names of the columns.
+            let least = if name == "meshshader" { 80 } else { 900 };
+            assert!(
+                sizes[0].1 >= least && (least > 80 || sizes[0].1 < 700),
+                "{path}"
+            );
+        }
+    }
+    let lines = desk.lines.borrow();
+    let runs = lines
+        .iter()
+        .filter(|l| l.starts_with("sample starter: ok, 7 frames"));
+    assert_eq!(runs.count(), 3);
+    // Alone, it is also left out instead of failing.
+    let settings = Settings::parse(b"sample meshshader\nbenchmark 2 5 3").unwrap();
+    let desk = Desk::default();
+    let plan = Plan {
+        without: Some(c"VK_EXT_mesh_shader"),
+        ..Plan::default()
+    };
+    assert_eq!(go(plan, &desk, Output::Display, &settings), Ok(()));
+    assert_eq!(desk.files.borrow().len(), 2);
+    // A user who leaves gets what was complete.
+    let settings = Settings::parse(b"sample starter\nbenchmark 2 5 3").unwrap();
+    let desk = Desk {
+        leave: Some(12),
+        ..Desk::default()
+    };
+    assert_eq!(
+        go(Plan::default(), &desk, Output::Display, &settings),
+        Ok(())
+    );
+    clean("benchmark left");
+    let left = &desk.results.borrow()["benchmarks/starter.json"];
+    assert!(left.contains(r#""failure":"the user left""#), "{left}");
+    assert!(left.contains(r#""complete":false"#), "{left}");
+}
+
+/// The list has results for each line, also without rays, and goes on later.
+#[test]
+fn scenarios_are_compared() {
+    let settings =
+        Settings::parse(b"sample scenarios\nbenchmark 1 2 2\nconsole pro 13.60\nresume").unwrap();
+    let names = || {
+        let all = crate::scenarios::all().into_iter();
+        all.map(|s| (samples::full_name(s.entry, s.variant), s))
+    };
+    let ran = |desk: &Desk| {
+        let lines = desk.lines.borrow();
+        (lines.iter())
+            .filter(|l| l.starts_with("sample ") && l.contains(": ok, "))
+            .count()
+    };
+    for without in [None, Some(c"VK_KHR_ray_query")] {
+        let desk = Desk::default();
+        let plan = || Plan {
+            without,
+            ..Plan::default()
+        };
+        assert_eq!(go(plan(), &desk, Output::Display, &settings), Ok(()));
+        clean("scenarios");
+        let mut used = 0;
+        for (name, scenario) in names() {
+            let results = desk.results.borrow();
+            let result = &results[&format!("benchmarks/{name}.json")];
+            let omitted = !result.contains(r#""omitted":null"#);
+            assert!(result.contains(r#""failure":null"#), "{name}");
+            assert!(result.contains(r#""model":"pro""#), "{name}");
+            assert_eq!(result.contains(r#""complete":true"#), !omitted, "{name}");
+            let extras = crate::Extras {
+                rays: without.is_none(),
+                tracing: true,
+                ..crate::Extras::default()
+            };
+            assert_eq!(omitted, !scenario.usable(&extras), "{name}");
+            used += usize::from(!omitted);
+        }
+        assert_eq!(ran(&desk), 2 * used);
+        // Nothing is left to do, and then only what lost its file.
+        assert_eq!(go(plan(), &desk, Output::Display, &settings), Ok(()));
+        assert_eq!(ran(&desk), 2 * used);
+        desk.results.borrow_mut().remove("benchmarks/water.json");
+        assert_eq!(go(plan(), &desk, Output::Display, &settings), Ok(()));
+        assert_eq!(ran(&desk), 2 * used + 2);
+        clean("scenarios again");
+    }
+}
+
+/// An error ends the run, and the results say which.
+#[test]
+fn a_failed_benchmark_says_why() {
+    let settings = Settings::parse(b"sample starter\nbenchmark 2 5 3").unwrap();
+    let desk = Desk::default();
+    let plan = Plan {
+        lost_after: Some(12),
+        ..Plan::default()
+    };
+    let error = go(plan, &desk, Output::Display, &settings).unwrap_err();
+    let result = &desk.results.borrow()["benchmarks/starter.json"];
+    let reason = format!(r#""failure":"{error}""#);
+    assert!(result.contains(&reason), "{reason} {result}");
+    assert!(result.contains(r#""complete":false"#));
+}
+
+/// Marks and passes are as many in every sample, with any button.
+#[test]
+fn every_pass_has_a_name() {
+    for entry in everything() {
+        let name = entry.name;
+        let text = format!("sample {name}\nframes 5\nmeasure");
+        let settings = Settings::parse(text.as_bytes()).unwrap();
+        let desk = Desk::default();
+        let result = go(Plan::default(), &desk, Output::Display, &settings);
+        assert_eq!(result, Ok(()), "{name}");
+        let lines = desk.lines.borrow();
+        let time = |line: &String| {
+            let (_, rest) = line.split_once(": ")?;
+            rest.split_once(" ms, p95")?.0.parse::<f64>().ok()
+        };
+        let at = lines.iter().position(|l| l.starts_with("GPU: ")).unwrap();
+        let passes: Vec<_> = lines[at + 1..].iter().map_while(time).collect();
+        assert_eq!(time(&lines[at]), Some(passes.iter().sum()), "{name}");
+        assert!(passes.iter().all(|&ms| ms == 1.0), "{name} {passes:?}");
+        // Results keep the times by name.
+        let title = |line: &String| line.split(": ").next().unwrap().to_string();
+        let mut titles: Vec<_> = lines[at + 1..][..passes.len()].iter().map(title).collect();
+        titles.sort();
+        titles.dedup();
+        assert_eq!(titles.len(), passes.len(), "{name} {titles:?}");
+    }
+}
+
 /// Holding Options since before the first frame is not a press.
 #[test]
 fn old_presses_are_ignored() {
@@ -428,7 +752,12 @@ fn options_leaves() {
 #[test]
 fn every_call_can_fail() {
     for entry in everything() {
-        let settings = counted(entry.name, 3, true);
+        let settings = Settings {
+            measure: true,
+            // The same for all, so once is enough.
+            overlay: entry.name == samples::ALL[0].name,
+            ..counted(entry.name, 3, true)
+        };
         let desk = Desk::default();
         go(Plan::default(), &desk, Output::Display, &settings).unwrap();
         let calls = report().calls;
@@ -493,4 +822,60 @@ fn broken_surroundings_are_reported() {
     let expected = ps5_vulkan::Error::Timeout("vkWaitForFences");
     assert_eq!(result, Err(Error::Vulkan(expected)));
     assert!(vec!["Instance"] != report().live && report().problems.is_empty());
+}
+
+/// Each way of tracing rays can be missing alone. The rest stays, and the log
+/// says what is missing.
+#[test]
+fn rays_may_be_missing() {
+    use ps5_vulkan::ash::khr;
+    let (query, pipeline) = ("ray queries", "ray tracing pipelines");
+    for (without, lacks) in [
+        (None, [].as_slice()),
+        (Some(khr::ray_query::NAME), &[query]),
+        (Some(khr::ray_tracing_pipeline::NAME), &[pipeline]),
+        (Some(khr::acceleration_structure::NAME), &[query, pipeline]),
+    ] {
+        let plan = || Plan {
+            without,
+            ..Plan::default()
+        };
+        let desk = Desk::default();
+        let result = go(
+            plan(),
+            &desk,
+            Output::Display,
+            &counted("starter", 2, false),
+        );
+        assert_eq!(result, Ok(()), "{without:?}");
+        clean("starter without rays");
+        let lines = desk.lines.borrow();
+        let line = lines.iter().find(|l| l.starts_with("this GPU has no "));
+        for name in [query, pipeline] {
+            let said = line.is_some_and(|line| line.contains(name));
+            assert_eq!(said, lacks.contains(&name), "{without:?} {line:?}");
+        }
+        for entry in samples::ALL
+            .iter()
+            .filter(|e| e.group == Group::Rays || e.name == "rayquery")
+        {
+            let extras = Extras {
+                rays: !lacks.contains(&query),
+                tracing: !lacks.contains(&pipeline),
+                ..Extras::default()
+            };
+            let result = go(
+                plan(),
+                &Desk::default(),
+                Output::Display,
+                &counted(entry.name, 2, false),
+            );
+            let wanted = match (entry.needs)(&extras) {
+                true => Ok(()),
+                false => Err(Error::Sample(entry.name.into())),
+            };
+            assert_eq!(result, wanted, "{} {without:?}", entry.name);
+            clean("rays");
+        }
+    }
 }

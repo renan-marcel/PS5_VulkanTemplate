@@ -373,6 +373,18 @@
       "changes": "four colour maps at 512x512 in one KTX array with mipmaps"
     },
     {
+      "path": "models/ps5/robot.gltf",
+      "from": "generated",
+      "generator": "robot",
+      "used_by": [
+        "gltfskinning"
+      ],
+      "title": "Robot",
+      "author": "made for this fork (ps5/tools/generate_assets.py)",
+      "licence": "MIT",
+      "url": "ps5/tools/generate_assets.py"
+    },
+    {
       "path": "models/ps5/plants.gltf",
       "from": "generated",
       "generator": "indirectdraw",

@@ -1,0 +1,32 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../motion/history.glsl"
+
+// For each pixel its way in pixels, how far away it was, and whether the last
+// frame shows it.
+layout (local_size_x = 8, local_size_y = 8) in;
+
+layout (set = 0, binding = 0) uniform sampler2D motions;
+layout (set = 0, binding = 1) uniform sampler2D ways;
+layout (set = 0, binding = 2) uniform sampler2D last_depths;
+layout (set = 0, binding = 3) uniform Settings {
+	vec4 lens;
+	vec2 shift;
+	uint valid;
+} settings;
+layout (set = 0, binding = 4) writeonly buffer Found {
+	vec4 found[];
+};
+
+void main()
+{
+	ivec2 size = textureSize(motions, 0), pixel = ivec2(gl_GlobalInvocationID.xy);
+	if (any(greaterThanEqual(pixel, size))) {
+		return;
+	}
+	vec2 motion = texelFetch(motions, pixel, 0).xy;
+	float was = texelFetch(ways, pixel, 0).r;
+	vec2 before = (vec2(pixel) + 0.5) / vec2(size) + motion;
+	bool there = settings.valid != 0 && known(last_depths, before, was, settings.shift, settings.lens);
+	found[pixel.y * size.x + pixel.x] = vec4(motion * vec2(size), was, there ? 1.0 : 0.0);
+}

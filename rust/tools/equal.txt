@@ -1,0 +1,53 @@
+parallaxmapping.normal parallaxmapping.flat 0
+planarreflections.mirror planarreflections.through 0.01
+shadowmappingcascade shadowmappingcascade.separate 0
+computecullandlod computecullandlod.all 0
+water.mirror water.turned 0.01
+water.under water.dry 0
+ssr ssr.flat 1 28 61 8 14
+hizocclusion hizocclusion.outside 0
+volumetriclighting.off volumetriclighting.clear 0.01
+volumetriclighting volumetriclighting.many 1
+volumetriclighting.few volumetriclighting.many 1
+reprojection reprojection.now 1 10 83 78 15
+temporalupscale temporalupscale.native 1.3
+temporalupscale.720 temporalupscale.native 1.6
+temporalupscale.1440 temporalupscale.native 1.1
+orbitalstation.high orbitalstation.room 1
+orbitalstation.switch orbitalstation.room 0.1
+multithreadrecording.alone multithreadrecording 0.05 58 19 37 36
+descriptorbenchmark.each descriptorbenchmark 0 60 19 36 36
+raytracingbasic.540 raytracingbasic 0.3
+raytracingbasic.small raytracingbasic 1
+raytracingmaterials.backwards raytracingmaterials 0
+raytracingmaterials.nextids raytracingmaterials.ids 0
+raytracingmaterials.540 raytracingmaterials 1.5
+raytracingshadows.query raytracingshadows 0.02
+raytracingshadows.querymask raytracingshadows.mask 0.05
+raytracingshadows.mapmask raytracingshadows.mask 1
+raytracingshadows.soft raytracingshadows 0.5
+raytracingshadows.low raytracingshadows 0.3
+raytracingsoftshadows.hard raytracingshadows.low 0
+raytracingsoftshadows.hardmask raytracingshadows.lowmask 0
+raytracingsoftshadows.eight raytracingsoftshadows.many 1.5
+raytracingreflections.query raytracingreflections 0.02
+raytracingreflections.flat raytracingreflections.glass 1 34 77 12 20
+raytracingreflections.gaps raytracingreflections 1
+raytracingreflections.most raytracingreflections.full 1.5
+raytracingrefractions.air raytracingrefractions.none 0.05
+raytracingrefractions.many raytracingrefractions 0.5
+raytracingrefractions.two raytracingrefractions.ball 0.5
+raytracingdynamic.update raytracingdynamic 0
+raytracingdynamic.twoupdate raytracingdynamic.two 0
+raytracingdynamic.manyupdate raytracingdynamic.many 0
+raytracingprocedural.triangles raytracingprocedural 0.4
+raytracingprocedural.trianglesnormals raytracingprocedural.normals 0.3
+raytracingprocedural.trianglesmany raytracingprocedural.many 0.6
+raytracingprocedural.1080 raytracingprocedural 2
+raytracingdenoiser raytracingdenoiser.clean 0.5 51 51 48 48
+raytracingdenoiser.open raytracingdenoiser.cleanopen 0.3 51 51 48 48
+raytracingdenoiser.mirrors raytracingdenoiser.cleanmirrors 0.8 51 51 48 48
+raytracingdenoiser.bilateral raytracingdenoiser.clean 0.8 51 1 48 48
+raytracinggi raytracinggi.sum 1.3
+raytracinggi.one raytracinggi.sumone 1.3
+pathtracing.again pathtracing.sixteen 0

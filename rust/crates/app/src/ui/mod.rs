@@ -42,14 +42,19 @@ const FACES: [&str; 6] = [
 /// The kit's motion is made for steps up to this.
 const LONGEST_STEP: f32 = 0.05;
 
+/// Read one of the kit's fonts.
+pub fn face(context: &Context<'_>, name: &str) -> Result<Rc<Font>> {
+    let path = format!("assets/hui/fonts/{name}.huifont");
+    let Some(file) = context.platform.read(&path) else {
+        return Err(Error::File(path));
+    };
+    Ok(Rc::new(Font::load(&file).map_err(Error::Data)?))
+}
+
 fn faces(context: &Context<'_>) -> Result<[Rc<Font>; 6]> {
     let mut fonts = Vec::new();
     for face in FACES {
-        let path = format!("assets/hui/fonts/{face}.huifont");
-        let Some(file) = context.platform.read(&path) else {
-            return Err(Error::File(path));
-        };
-        fonts.push(Rc::new(Font::load(&file).map_err(Error::Data)?));
+        fonts.push(self::face(context, face)?);
     }
     Ok(array::from_fn(|i| fonts[i].clone()))
 }
@@ -108,7 +113,13 @@ impl Kit {
             catalog.set_cover(index, index as u32 + 1);
         }
         let faces = faces.each_ref().map(Rc::as_ref);
-        let paint = Paint::new(context, &faces, [Catalog::COVER_SIZE; 2], &covers)?;
+        let paint = Paint::new(
+            context,
+            context.depth,
+            &faces,
+            [Catalog::COVER_SIZE; 2],
+            &covers,
+        )?;
         Ok(Self {
             paint,
             context: concept::Context {

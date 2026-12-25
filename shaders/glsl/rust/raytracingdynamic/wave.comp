@@ -1,0 +1,40 @@
+#version 450
+
+// Moves the vertices of a pond that rays see. Only heights and normals change.
+layout (local_size_x = 64) in;
+
+layout (set = 0, binding = 0, std430) buffer Vertices { float numbers[]; };
+
+layout (push_constant) uniform Load {
+	uint first; // Vertex.
+	uint count;
+	float time; // Seconds.
+};
+
+// Way over the ground, height, waves in each meter, and speed.
+const vec4 WAVES[3] = vec4[](
+	vec4(0.8, 0.6, 0.055, 4.0),
+	vec4(-0.5, 0.866, 0.035, 6.5),
+	vec4(0.1, -0.995, 0.02, 11.0));
+
+void main()
+{
+	if (gl_GlobalInvocationID.x >= count) {
+		return;
+	}
+	uint at = (first + gl_GlobalInvocationID.x) * 14;
+	vec2 place = vec2(numbers[at], numbers[at + 2]);
+	float height = 0.0;
+	vec2 slope = vec2(0.0);
+	for (int i = 0; i < 3; i++) {
+		vec4 wave = WAVES[i];
+		float turn = dot(place, wave.xy) * wave.w + time * sqrt(9.81 * wave.w) * 0.5;
+		height += wave.z * sin(turn);
+		slope += wave.xy * wave.z * wave.w * cos(turn);
+	}
+	vec3 normal = normalize(vec3(-slope.x, 1.0, -slope.y));
+	numbers[at + 1] = height;
+	numbers[at + 3] = normal.x;
+	numbers[at + 4] = normal.y;
+	numbers[at + 5] = normal.z;
+}

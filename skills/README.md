@@ -9,7 +9,7 @@ everything else. They live in PS5_VulkanTemplate, beside the foundation they des
 | Skill | Use it to |
 | --- | --- |
 | [`ps5-agent-native/`](ps5-agent-native/SKILL.md) | design any code, test, tool or document for the agent's loop: agents write all of my code, so the loop's speed and the quality of its feedback decide everything else |
-| [`ps5-homebrew/`](ps5-homebrew/SKILL.md) | start and build a title: the stack, new titles on this repository's foundation, Vulkan on RADV, the platform layer, packaging, the toolchain, driver work |
+| [`ps5-homebrew/`](ps5-homebrew/SKILL.md) | start and build a title: the stack, new titles on this repository's foundation, Vulkan on RADV, the platform layer, packaging, the toolchain, driver work, the title in Rust |
 | [`ps5-console/`](ps5-console/SKILL.md) | run, test and debug on the console: ps5vkctl, deploying, klog, clean stops, crash reading, measuring, regression runs |
 | [`ps5-porting/`](ps5-porting/SKILL.md) | bring existing software over: forks and pins, memory and JIT, files, loading code without `dlopen` |
 | [`ps5-release/`](ps5-release/SKILL.md) | publish a release: what never ships, licences and notices, the build order, the release notes |

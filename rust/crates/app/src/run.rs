@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The display, the frames and the life of one sample.
 use crate::{
-    Error, Platform, Result, SLOTS, Settings,
+    Error, Platform, Result, SLOTS, Settings, bench, checks,
     draw::{depth_aspect, view_all},
     input::{Input, PadSample, button},
+    metrics::{Hud, Meter, Pass, Timing},
     picture, samples,
+    scenarios::{self, Scenario},
+    watch::{Step, Verdict, Watch},
 };
-use alloc::{format, vec::Vec};
+use alloc::{format, rc::Rc, string::ToString, vec::Vec};
 use core::cell::Cell;
 use ps5_vulkan::{
     Device, DisplayMode, Frame, Image, ImageInfo, ImageUse, ImageView, Instance, Output, Pending,
-    Recording, Surface, Swapchain, SwapchainInfo, ash, vk,
+    RayLimits, RayTable, Recording, Surface, Swapchain, SwapchainInfo, ash, vk,
 };
 
 const FORMAT: vk::SurfaceFormatKHR = vk::SurfaceFormatKHR {
@@ -52,6 +55,8 @@ const STILL: Input = Input {
 };
 /// A pause of the system must not make the scene jump.
 const LONGEST_STEP: f32 = 0.1;
+/// Frames that the measurements on the screen are made of.
+const MEASURED: usize = 240;
 const REPORT_NS: u64 = 10_000_000_000;
 
 /// What a sample can use while it is created.
@@ -68,6 +73,14 @@ pub struct Context<'a> {
     pub depth: vk::Format,
     /// Enabled optional features.
     pub features: vk::PhysicalDeviceFeatures,
+    /// Enabled extensions.
+    pub extras: Extras,
+    /// The display's mode, if there is a display.
+    pub screen: Option<Mode>,
+    /// All modes that the display offers.
+    pub modes: &'a [Mode],
+    /// The journal of the frames.
+    pub watch: Rc<Watch>,
     /// Whether the picture must be the one of the original demo.
     pub reference: bool,
     /// Whether a user has the controller, so there are sounds and saved settings.
@@ -76,8 +89,27 @@ pub struct Context<'a> {
     pub choices: &'a [&'static samples::Entry],
     /// Place of the last one that ran.
     pub last: Cell<usize>,
+    /// The page of the menu that it was chosen on.
+    pub group: Cell<samples::Group>,
     /// What the sample shows, if it has a choice.
     pub variant: Cell<&'static str>,
+}
+
+/// Size and refresh rate of a display.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Mode {
+    pub extent: vk::Extent2D,
+    /// In millihertz.
+    pub refresh: u32,
+}
+
+impl From<&DisplayMode> for Mode {
+    fn from(mode: &DisplayMode) -> Self {
+        Self {
+            extent: mode.extent,
+            refresh: mode.refresh,
+        }
+    }
 }
 
 impl Context<'_> {
@@ -96,8 +128,9 @@ pub trait Sample {
     /// the motors of the controller, files. Only runs with a user call it.
     fn act(&mut self, _: &dyn Platform) {}
 
-    /// The place of the sample that the user chose, if this is the menu.
-    fn opened(&self) -> Option<usize> {
+    /// The page and the place of the sample that the user chose, if this is the
+    /// menu.
+    fn opened(&self) -> Option<(samples::Group, usize)> {
         None
     }
 
@@ -116,10 +149,40 @@ pub trait Sample {
         vk::SampleCountFlags::TYPE_1
     }
 
-    /// Whether the GPU also moves the scene, so no frame can be left out.
-    fn moves_on_gpu(&self) -> bool {
-        false
+    /// How many frames in a row a picture is made of. Runs that leave frames out
+    /// draw at least the last ones. `u32::MAX` leaves none out, for scenes that
+    /// the GPU moves.
+    fn needs(&self) -> u32 {
+        1
     }
+
+    /// The passes that the last [`Sample::prepare`] recorded, each with a
+    /// `Recording::mark` at its end, in that order.
+    fn passes(&self) -> Vec<Pass> {
+        Vec::new()
+    }
+
+    /// What really runs, if the sample had to choose or offers more than one way.
+    fn mode(&self) -> &'static str {
+        ""
+    }
+
+    /// What a benchmark also notes at its end, with the unit in each name.
+    fn counters(&self) -> Vec<(&'static str, u64)> {
+        Vec::new()
+    }
+
+    /// Do the CPU's part of a frame that may fail or needs the clock, right before
+    /// [`Sample::prepare`]. The GPU has finished the previous frame with its slot.
+    fn work(&mut self, _: &Context<'_>) -> Result<()> {
+        Ok(())
+    }
+
+    /// Take the times of the last frame with this slot, if somebody measures them.
+    fn measured(&mut self, _slot: usize, _: &Timing) {}
+
+    /// The program stopped, or goes on after a stop.
+    fn news(&mut self, _: &Verdict) {}
 
     /// Record passes of its own, before the one of the screen.
     ///
@@ -159,6 +222,41 @@ pub struct Extras {
     pub mesh: bool,
     /// Trace rays from any shader.
     pub rays: bool,
+    /// Trace rays with shaders of their own, over a whole 4K picture.
+    pub tracing: bool,
+    /// Read buffers by their address.
+    pub address: bool,
+    /// Put descriptors into the commands.
+    pub pushed: bool,
+    /// Put descriptors into buffers.
+    pub tables: bool,
+}
+
+impl Extras {
+    /// What this GPU lacks, for the log.
+    pub fn missing(&self) -> Vec<&'static str> {
+        self.named(false)
+    }
+
+    /// What this GPU has.
+    pub fn present(&self) -> Vec<&'static str> {
+        self.named(true)
+    }
+
+    fn named(&self, wanted: bool) -> Vec<&'static str> {
+        [
+            (self.indexing, "descriptor indexing"),
+            (self.mesh, "mesh shaders"),
+            (self.rays, "ray queries"),
+            (self.tracing, "ray tracing pipelines"),
+            (self.address, "buffer addresses"),
+            (self.pushed, "push descriptors"),
+            (self.tables, "descriptor buffers"),
+        ]
+        .into_iter()
+        .filter_map(|(has, name)| (has == wanted).then_some(name))
+        .collect()
+    }
 }
 
 fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeatures, Extras)> {
@@ -169,29 +267,48 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
     let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
     let mut structures = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
     let mut rays = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
+    let mut tracing = vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default();
+    let mut tables = vk::PhysicalDeviceDescriptorBufferFeaturesEXT::default();
     let mut found = vk::PhysicalDeviceFeatures2::default()
         .push_next(&mut newest)
         .push_next(&mut newer)
         .push_next(&mut mesh)
         .push_next(&mut structures)
-        .push_next(&mut rays);
+        .push_next(&mut rays)
+        .push_next(&mut tracing)
+        .push_next(&mut tables);
     gpu.features(&mut found);
+    // This extension has no feature. Without it the limit stays zero.
+    let mut pushed = vk::PhysicalDevicePushDescriptorPropertiesKHR::default();
+    gpu.more_properties(&mut vk::PhysicalDeviceProperties2::default().push_next(&mut pushed));
     let found = found.features;
     if newest.dynamic_rendering == vk::FALSE {
         return Err(ps5_vulkan::Error::Unsupported("dynamic rendering").into());
     }
     let all = |list: &[vk::Bool32]| list.iter().all(|&f| f == vk::TRUE);
+    // Both ways of tracing need these.
+    let scenes = all(&[
+        newer.buffer_device_address,
+        structures.acceleration_structure,
+    ]);
+    let limits = RayLimits::of(&gpu);
+    let canvas = gpu.format_features(vk::Format::R16G16B16A16_SFLOAT);
     let extras = Extras {
         indexing: all(&[
             newer.runtime_descriptor_array,
             newer.shader_sampled_image_array_non_uniform_indexing,
         ]),
         mesh: all(&[mesh.mesh_shader, mesh.task_shader]),
-        rays: all(&[
-            newer.buffer_device_address,
-            structures.acceleration_structure,
-            rays.ray_query,
-        ]),
+        rays: scenes && rays.ray_query == vk::TRUE,
+        tracing: scenes
+            && tracing.ray_tracing_pipeline == vk::TRUE
+            && limits.depth > 0
+            && limits.allows([3840, 2160, 1])
+            && RayTable::new(&limits, [1; 4]).is_ok()
+            && canvas.contains(vk::FormatFeatureFlags::STORAGE_IMAGE),
+        address: newer.buffer_device_address == vk::TRUE,
+        pushed: pushed.max_push_descriptors > 0,
+        tables: all(&[newer.buffer_device_address, tables.descriptor_buffer]),
     };
     let features = vk::PhysicalDeviceFeatures {
         sampler_anisotropy: found.sampler_anisotropy,
@@ -200,13 +317,17 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
         draw_indirect_first_instance: found.draw_indirect_first_instance,
         sample_rate_shading: found.sample_rate_shading,
         large_points: found.large_points,
+        tessellation_shader: found.tessellation_shader,
+        geometry_shader: found.geometry_shader,
+        pipeline_statistics_query: found.pipeline_statistics_query,
+        texture_compression_bc: found.texture_compression_bc,
         ..Default::default()
     };
     let mut newest = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);
     let mut newer = vk::PhysicalDeviceVulkan12Features::default()
         .runtime_descriptor_array(extras.indexing)
         .shader_sampled_image_array_non_uniform_indexing(extras.indexing)
-        .buffer_device_address(extras.rays);
+        .buffer_device_address(extras.address);
     let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default()
         .mesh_shader(true)
         .task_shader(true);
@@ -222,13 +343,31 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
         names.push(ash::ext::mesh_shader::NAME);
         wanted = wanted.push_next(&mut mesh);
     }
-    if extras.rays {
+    let mut tracing =
+        vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default().ray_tracing_pipeline(true);
+    if extras.rays || extras.tracing {
         names.extend([
             ash::khr::deferred_host_operations::NAME,
             ash::khr::acceleration_structure::NAME,
-            ash::khr::ray_query::NAME,
         ]);
-        wanted = wanted.push_next(&mut structures).push_next(&mut rays);
+        wanted = wanted.push_next(&mut structures);
+    }
+    if extras.rays {
+        names.push(ash::khr::ray_query::NAME);
+        wanted = wanted.push_next(&mut rays);
+    }
+    if extras.tracing {
+        names.push(ash::khr::ray_tracing_pipeline::NAME);
+        wanted = wanted.push_next(&mut tracing);
+    }
+    let mut tables =
+        vk::PhysicalDeviceDescriptorBufferFeaturesEXT::default().descriptor_buffer(true);
+    if extras.pushed {
+        names.push(ash::khr::push_descriptor::NAME);
+    }
+    if extras.tables {
+        names.push(ash::ext::descriptor_buffer::NAME);
+        wanted = wanted.push_next(&mut tables);
     }
     let device = Device::with_features(&gpu, &names, &mut wanted)?;
     Ok((device, features, extras))
@@ -287,10 +426,13 @@ struct Screen {
     views: Vec<ImageView>,
     depth: Image,
     extent: vk::Extent2D,
+    mode: Option<Mode>,
+    modes: Vec<Mode>,
 }
 
 impl Screen {
     fn open(platform: &dyn Platform, device: &Device, output: Output, large: bool) -> Result<Self> {
+        let (mut chosen, mut offered) = (None, Vec::new());
         let (surface, extent) = match output {
             Output::Headless => (Surface::headless(device)?, HEADLESS[usize::from(large)]),
             Output::Display => {
@@ -300,6 +442,8 @@ impl Screen {
                     platform.log(format_args!("mode {width}x{height} at {} mHz", m.refresh));
                 }
                 let mode = choose(&modes).ok_or(ps5_vulkan::Error::Unsupported("display modes"))?;
+                chosen = Some(Mode::from(mode));
+                offered = modes.iter().map(Mode::from).collect();
                 (Surface::display(mode)?, mode.extent)
             }
         };
@@ -334,6 +478,8 @@ impl Screen {
             views,
             depth,
             extent,
+            mode: chosen,
+            modes: offered,
         })
     }
 
@@ -430,8 +576,32 @@ impl Screen {
         }
     }
 
+    /// Draw the measurements over the finished picture.
+    fn cover(&self, frame: &mut Recording, index: usize, hud: &Hud, slot: usize) {
+        let color = [vk::RenderingAttachmentInfo::default()
+            .image_view(self.views[index].raw())
+            .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
+            .load_op(vk::AttachmentLoadOp::LOAD)
+            .store_op(vk::AttachmentStoreOp::STORE)];
+        let info = vk::RenderingInfo::default()
+            .render_area(self.extent.into())
+            .layer_count(1)
+            .color_attachments(&color);
+        // The frame keeps the view since its first pass.
+        unsafe {
+            frame.transition(ImageUse::Color, ImageUse::Color);
+            let (api, commands) = frame.raw();
+            api.cmd_begin_rendering(commands, &info);
+            view_all(frame, self.extent);
+            hud.draw(frame, slot);
+            let (api, commands) = frame.raw();
+            api.cmd_end_rendering(commands);
+        }
+    }
+
     /// Draw and show one frame. `copy` also reads the picture back. Without
     /// `draw`, only the background is shown.
+    #[allow(clippy::too_many_arguments)]
     fn show(
         &self,
         frame: Frame,
@@ -440,12 +610,26 @@ impl Screen {
         slot: usize,
         draw: bool,
         copy: bool,
+        context: &Context<'_>,
+        meter: Option<&mut Meter>,
+        hud: Option<&mut Hud>,
     ) -> Result<Pending> {
+        let now = || context.platform.now();
+        let watch = &context.watch;
+        watch.step(Step::Work);
+        sample.work(context)?;
+        watch.step(Step::Acquire);
+        let before = now();
         let acquired = frame.acquire(&self.chain, WAIT_NS)?;
+        let waited = now().saturating_sub(before);
         let index = acquired.index();
+        watch.step(Step::Record);
         let mut frame = acquired.begin()?;
         // One pass over the frame's own image. The caller waited for `slot`.
         unsafe {
+            if let Some(clock) = meter.as_ref().and_then(|m| m.clock(slot)) {
+                frame.start_clock(clock);
+            }
             sample.prepare(&mut frame, slot)?;
             self.begin(&mut frame, index, sample.background(), smooth);
             if draw {
@@ -453,6 +637,11 @@ impl Screen {
             }
             let (api, commands) = frame.raw();
             api.cmd_end_rendering(commands);
+            frame.mark();
+            if let (Some(hud), Some(meter)) = (hud, &meter) {
+                hud.prepare(&mut frame, slot, context, meter)?;
+                self.cover(&mut frame, index, hud, slot);
+            }
             if copy {
                 let region = vk::BufferImageCopy::default()
                     .image_subresource(vk::ImageSubresourceLayers {
@@ -468,8 +657,29 @@ impl Screen {
                 frame.transition(ImageUse::Color, ImageUse::Present);
             }
         }
-        let mut pending = frame.finish()?.submit()?;
+        let recorded = frame.finish()?;
+        watch.step(Step::Recorded);
+        watch.made(context.device.memory().bytes);
+        watch.step(Step::Submit);
+        let start = now();
+        let mut pending = recorded.submit()?;
+        watch.step(Step::Submitted);
+        let before = now();
+        watch.step(Step::Present);
         pending.present()?;
+        watch.step(Step::Presented);
+        if let Some(meter) = meter {
+            let now = now();
+            meter.waited(waited);
+            meter.submitted(before.saturating_sub(start));
+            meter.presented(now.saturating_sub(before));
+            let screen = Pass {
+                name: "screen",
+                extent: self.extent,
+            };
+            meter.name(sample.passes().into_iter().chain([screen]).collect());
+            meter.end(slot, now);
+        }
         Ok(pending)
     }
 }
@@ -489,13 +699,24 @@ impl Slot {
     }
 }
 
+/// Wait for the GPU's end of a frame.
+fn rest(watch: &Watch, slot: Slot) -> Result<Frame> {
+    if matches!(slot, Slot::Rest(_)) {
+        return slot.rest();
+    }
+    watch.step(Step::Fence);
+    let frame = slot.rest()?;
+    watch.step(Step::Finished);
+    Ok(frame)
+}
+
 /// Why a sample ended.
 enum End {
     Counted,
     /// The user wants the sample this many places ahead.
     Move(usize),
     /// The user chose the sample at this place.
-    Open(usize),
+    Open(samples::Group, usize),
     Leave,
 }
 
@@ -514,15 +735,20 @@ fn play(
     screen: &Screen,
     entry: &samples::Entry,
     settings: &Settings,
+    document: Option<&mut bench::Document>,
 ) -> Result<End> {
     let (device, platform) = (context.device, context.platform);
     let name = samples::full_name(entry, context.variant.get());
     platform.log(format_args!("sample {name}: {}", entry.controls));
-    let (limit, screenshot) = match settings.reference {
-        true => (Some(entry.frames), true),
-        false => (settings.frames, settings.screenshot),
+    let (limit, screenshot) = match settings.benchmark {
+        Some(protocol) => (Some(protocol.length()), false),
+        None if settings.reference => (Some(entry.frames), true),
+        None => (settings.frames, settings.screenshot),
     };
     let created = platform.now();
+    let watch = &context.watch;
+    watch.at(0, 0);
+    watch.step(Step::Load);
     let _quiet = Quiet(platform);
     let mut sample = (entry.create)(context)?;
     let smooth = Smooth::new(context, sample.samples())?;
@@ -531,6 +757,18 @@ fn play(
     for _ in 0..SLOTS {
         slots.push(Some(Slot::Rest(Frame::new(device, 1)?)));
     }
+
+    let mut meter = match (context.live, settings.measure || document.is_some()) {
+        (true, _) => Some(Meter::new(device, MEASURED)?),
+        // A picture has a frame of its own, which is not measured.
+        (_, true) => Some(Meter::new(device, limit.unwrap_or(0) as usize)?),
+        _ => None,
+    };
+    let mut hud = match settings.overlay {
+        true => Some(Hud::new(context)?),
+        false => None,
+    };
+    let mut shown = hud.is_some();
 
     let start = platform.now();
     let loading = start.saturating_sub(created) / 1_000_000;
@@ -544,7 +782,7 @@ fn play(
     // The picture is the last frame, drawn with a frame of its own.
     let normal = limit.map(|n| u64::from(n) - u64::from(screenshot));
     // Only brief runs have steps without a frame.
-    let (mut steps, mut frames) = (0, 0);
+    let (mut steps, mut frames) = (0, 0_u32);
     let mut end = End::Counted;
     while normal.is_none_or(|n| steps < n) {
         let count = platform.pad(&mut pad).min(pad.len());
@@ -567,12 +805,33 @@ fn play(
             });
             break;
         }
+        if limit.is_none() && !owned && input.pressed(button::R3) {
+            shown = !shown;
+            if hud.is_none() {
+                hud = Some(Hud::new(context)?);
+            }
+        }
         let slot = frames as usize % SLOTS;
         let Some(frame) = slots[slot].take() else {
             return Err(Error::Data("frame slot"));
         };
-        let frame = frame.rest()?;
+        let before = platform.now();
+        // The slot has an older frame.
+        watch.at((frames + 1).saturating_sub(SLOTS as u32), slot);
+        let frame = rest(watch, frame)?;
+        watch.at(frames + 1, slot);
         let now = platform.now();
+        while let Some(verdict) = watch.news() {
+            verdict.tell(platform);
+            sample.news(&verdict);
+        }
+        if let Some(meter) = &mut meter {
+            if let Some(timing) = meter.finish(slot, &frame)? {
+                sample.measured(slot, &timing);
+            }
+            meter.begin(before);
+            meter.waited(now.saturating_sub(before));
+        }
         let passed = (now.saturating_sub(last) as f32 / 1e9).min(LONGEST_STEP);
         last = now;
         match limit {
@@ -588,18 +847,30 @@ fn play(
             end = End::Leave;
             break;
         }
-        if let Some(at) = sample.opened() {
+        if let Some((group, at)) = sample.opened() {
             slots[slot] = Some(Slot::Rest(frame));
-            end = End::Open(at);
+            end = End::Open(group, at);
             break;
         }
         let draw = !settings.brief || steps.is_multiple_of(BRIEF);
+        let left = limit.map_or(u64::MAX, u64::from) - steps;
         steps += 1;
-        if !draw && !sample.moves_on_gpu() {
+        if !draw && left > sample.needs().into() {
             slots[slot] = Some(Slot::Rest(frame));
             continue;
         }
-        let pending = screen.show(frame, &mut *sample, smooth, slot, draw, false)?;
+        let hud = hud.as_mut().filter(|_| shown);
+        let pending = screen.show(
+            frame,
+            &mut *sample,
+            smooth,
+            slot,
+            draw,
+            false,
+            context,
+            meter.as_mut(),
+            hud,
+        )?;
         slots[slot] = Some(Slot::Busy(pending));
         frames += 1;
         if now.saturating_sub(report) >= REPORT_NS {
@@ -608,17 +879,46 @@ fn play(
             (report, reported) = (now, frames);
         }
     }
-    for slot in slots.into_iter().flatten() {
-        slot.rest()?;
+    // The oldest one first.
+    for at in frames as usize..frames as usize + SLOTS {
+        let slot = at % SLOTS;
+        if let Some(frame) = slots[slot].take() {
+            watch.at((at as u32 + 1).saturating_sub(SLOTS as u32), slot);
+            let frame = rest(watch, frame)?;
+            if let Some(meter) = &mut meter {
+                meter.finish(slot, &frame)?;
+            }
+        }
+    }
+    if let Some(meter) = meter.as_ref().filter(|_| settings.measure) {
+        meter.report(context, platform);
+    }
+    // An unfinished series would look like a short one.
+    let whole = normal == Some(steps);
+    if let (Some(meter), Some(document), true) = (&meter, document, whole) {
+        let creating = start.saturating_sub(created);
+        document.add(context, meter, creating, sample.mode(), sample.counters());
     }
     if screenshot && normal == Some(steps) {
         let vk::Extent2D { width, height } = screen.extent;
         let (width, height) = (width as usize, height as usize);
         let frame = Frame::new(device, width * height)?;
         let slot = frames as usize % SLOTS;
+        watch.at(frames + 1, slot);
         sample.step(&STILL, STEP);
         let frame = screen
-            .show(frame, &mut *sample, smooth, slot, true, true)?
+            .show(
+                frame,
+                &mut *sample,
+                smooth,
+                slot,
+                true,
+                true,
+                context,
+                // Only for the numbers: nobody reads this frame's times.
+                meter.as_mut().filter(|_| settings.overlay),
+                hud.as_mut(),
+            )?
             .wait(WAIT_NS)
             .map_err(Error::from)?;
         frames += 1;
@@ -630,11 +930,47 @@ fn play(
     }
     let seconds = platform.now().saturating_sub(start) as f64 / 1e9;
     device.wait_idle()?;
-    drop(sample);
+    drop((sample, hud));
     platform.log(format_args!(
         "sample {name}: ok, {frames} frames in {seconds:.1} s, {:.1} fps",
         frames as f64 / seconds.max(1e-9)
     ));
+    Ok(end)
+}
+
+/// Measure one sample, and save the results. Returns how the last run ended.
+fn benchmark(
+    context: &Context<'_>,
+    screen: &Screen,
+    entry: &samples::Entry,
+    settings: &Settings,
+    protocol: bench::Protocol,
+) -> Result<End> {
+    let settings = &Settings {
+        benchmark: Some(protocol),
+        ..settings.clone()
+    };
+    let (load, console) = (context.variant.get(), settings.console.as_ref());
+    let mut document = bench::Document::new(context, protocol, entry, load, console);
+    // After a crash, this is what is left.
+    document.fail(Some("it did not come to its end".into()));
+    document.save(context)?;
+    let mut end = Ok(End::Counted);
+    for _ in 0..protocol.repeats {
+        end = play(context, screen, entry, settings, Some(&mut document));
+        if !matches!(end, Ok(End::Counted)) {
+            break;
+        }
+    }
+    document.fail(match &end {
+        Ok(End::Counted) => None,
+        Ok(_) => Some("the user left".into()),
+        Err(error) => Some(error.to_string()),
+    });
+    // The first error says more than one about this file.
+    let saved = document.save(context);
+    let end = end?;
+    saved?;
     Ok(end)
 }
 
@@ -654,16 +990,45 @@ pub unsafe fn run(
     let (device, features, extras) = open_device(&instance)?;
     let list = samples::usable(&extras);
     // Nothing is the menu.
+    let measured = |entry: &samples::Entry, variant: &str| {
+        let path = bench::path(entry.name, variant, "json");
+        settings.resume && platform.stored(&path).is_some()
+    };
+    let scenarios = match settings.sample.as_deref() {
+        Some(scenarios::NAME) => scenarios::all(),
+        _ => Vec::new(),
+    };
+    // A benchmark also says what it could not run.
+    let left_out: Vec<_> = match scenarios.is_empty() {
+        true => (samples::ALL.iter())
+            .filter(|entry| settings.benchmark.is_some() && !(entry.needs)(&extras))
+            .filter(|entry| all || settings.sample.as_deref() == Some(entry.name))
+            .map(|entry| (entry, ""))
+            .collect(),
+        false => (scenarios.iter())
+            .filter(|s| !s.usable(&extras))
+            .map(|s| (s.entry, s.variant))
+            .collect(),
+    };
     let plan: Vec<_> = match settings.sample.as_deref() {
+        _ if !scenarios.is_empty() => (scenarios.iter())
+            .filter(|s| s.usable(&extras))
+            .map(|s| samples::find(&list, &samples::full_name(s.entry, s.variant)))
+            .collect::<Result<_>>()?,
+        Some(_) if !all && !left_out.is_empty() => Vec::new(),
         _ if all => samples::choices(&list).collect(),
         Some(name) if name != samples::menu::ENTRY.name => [samples::find(&list, name)?].into(),
         _ => Vec::new(),
     };
-    let mut plan = plan.into_iter();
+    let mut plan = (plan.into_iter()).filter(|&(at, variant)| !measured(list[at], variant));
     let mut now = plan.next();
     let gpu = device.properties();
     if let Ok(name) = gpu.device_name_as_c_str() {
         platform.log(format_args!("GPU {}", name.to_string_lossy()));
+    }
+    let missing = extras.missing();
+    if !missing.is_empty() {
+        platform.log(format_args!("this GPU has no {}", missing.join(", ")));
     }
     let screen = Screen::open(platform, &device, output, settings.large)?;
     let context = Context {
@@ -673,23 +1038,64 @@ pub unsafe fn run(
         color: FORMAT.format,
         depth: screen.depth.info().format,
         features,
+        extras,
+        screen: screen.mode,
+        modes: &screen.modes,
+        watch: Rc::new(Watch::new(
+            platform,
+            settings.patience().map(|s| u64::from(s) * 1_000_000_000),
+        )),
         reference: settings.reference,
         live: !settings.counted(),
         choices: &list,
         last: Cell::new(0),
+        group: Cell::new(samples::Group::Graphics),
         variant: Cell::new(""),
     };
     platform.log(format_args!(
         "L1 and R1 change the sample, Options opens the menu and leaves it"
     ));
-    loop {
+    for &(entry, variant) in &left_out {
+        if let Some(protocol) = settings.benchmark {
+            let console = settings.console.as_ref();
+            let mut document = bench::Document::new(&context, protocol, entry, variant, console);
+            document.omit("the GPU lacks what the sample needs");
+            document.save(&context)?;
+        }
+    }
+    if settings.check {
+        checks::run(&context)?;
+    }
+    // Checks and benchmarks do not end in the menu.
+    let menu = settings.benchmark.is_none() && !settings.check;
+    while menu || now.is_some() {
         let (entry, variant) = now.map_or((&samples::menu::ENTRY, ""), |(at, v)| (list[at], v));
         context
             .last
             .set(now.map_or(context.last.get(), |(at, _)| at));
         context.variant.set(variant);
-        now = match (play(&context, &screen, entry, settings)?, now) {
-            (End::Open(next), _) => Some((next, "")),
+        let end = match settings.benchmark {
+            Some(usual) => {
+                let own = |s: &&Scenario| s.entry.name == entry.name && s.variant == variant;
+                let protocol = scenarios
+                    .iter()
+                    .find(own)
+                    .map_or(usual, |s| s.protocol(usual));
+                benchmark(&context, &screen, entry, settings, protocol)
+            }
+            None => play(&context, &screen, entry, settings, None),
+        };
+        // What did the program do when a wait took too long?
+        let end = end.inspect_err(|error| {
+            if matches!(error, Error::Vulkan(ps5_vulkan::Error::Timeout(_))) {
+                context.watch.tell(platform);
+            }
+        })?;
+        now = match (end, now) {
+            (End::Open(group, next), _) => {
+                context.group.set(group);
+                Some((next, ""))
+            }
             (End::Move(places), Some((at, _))) => Some(((at + places) % list.len(), "")),
             (End::Counted, _) => match plan.next() {
                 None => break,

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Two rings of rocks around a planet: one mesh, drawn thousands of times by a
 //! single command.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
@@ -21,6 +21,7 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "instancing",
+    group: Group::Graphics,
     title: "Instancing",
     about: "Thousands of rocks in one draw, each with data of its own",
     needs: |_| true,

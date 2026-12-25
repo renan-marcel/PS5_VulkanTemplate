@@ -2,12 +2,14 @@
 //! What the samples draw with: pipelines, meshes and passes off the screen.
 use crate::{
     Context, Result, gpu,
+    metrics::Pass,
     model::{Model, Part, Picture, Vertex},
+    run::WAIT_NS,
 };
 use alloc::vec::Vec;
 use ps5_vulkan::{
-    Binding, Buffer, DescriptorLayout, DescriptorSet, Device, Image, ImageInfo, Pipeline,
-    PipelineLayout, Recording, Sampler, Stage, ash,
+    Binding, Buffer, Counters, DescriptorLayout, DescriptorSet, Device, Image, ImageInfo, Pipeline,
+    PipelineCache, PipelineLayout, Place, Recording, Sampler, Stage, ash,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stages},
 };
 
@@ -63,6 +65,8 @@ pub struct Look<'a> {
     pub records: Option<Records<'a>>,
     pub shape: vk::PrimitiveTopology,
     pub mode: vk::PolygonMode,
+    /// Corners of each patch, for tessellation.
+    pub points: u32,
     pub cull: vk::CullModeFlags,
     /// Whether what came before can hide it.
     pub hidden: bool,
@@ -77,6 +81,7 @@ pub struct Look<'a> {
     pub samples: vk::SampleCountFlags,
     /// Run the fragment shader for at least this part of the samples.
     pub per_sample: Option<f32>,
+    pub flags: vk::PipelineCreateFlags,
 }
 
 impl Look<'_> {
@@ -86,6 +91,7 @@ impl Look<'_> {
         records: None,
         shape: vk::PrimitiveTopology::TRIANGLE_LIST,
         mode: vk::PolygonMode::FILL,
+        points: 0,
         cull: vk::CullModeFlags::NONE,
         hidden: true,
         hides: true,
@@ -95,6 +101,7 @@ impl Look<'_> {
         depth: vk::Format::UNDEFINED,
         samples: vk::SampleCountFlags::TYPE_1,
         per_sample: None,
+        flags: vk::PipelineCreateFlags::empty(),
     };
 
     /// Compile it.
@@ -103,6 +110,18 @@ impl Look<'_> {
     /// The shaders must match each other, the layout, the fields and the
     /// formats.
     pub unsafe fn build(&self, layout: &PipelineLayout) -> Result<Pipeline> {
+        unsafe { self.build_with(layout, None) }
+    }
+
+    /// Compile it, or take it from a cache.
+    ///
+    /// # Safety
+    /// As for [`Look::build`].
+    pub unsafe fn build_with(
+        &self,
+        layout: &PipelineLayout,
+        cache: Option<&PipelineCache>,
+    ) -> Result<Pipeline> {
         let mut bindings = Vec::new();
         if !self.fields.is_empty() {
             let stride = size_of::<Vertex>() as u32;
@@ -144,6 +163,8 @@ impl Look<'_> {
             .vertex_binding_descriptions(&bindings)
             .vertex_attribute_descriptions(&attributes);
         let assembly = vk::PipelineInputAssemblyStateCreateInfo::default().topology(self.shape);
+        let patches =
+            vk::PipelineTessellationStateCreateInfo::default().patch_control_points(self.points);
         let viewport = vk::PipelineViewportStateCreateInfo::default()
             .viewport_count(1)
             .scissor_count(1);
@@ -185,7 +206,8 @@ impl Look<'_> {
         let mut rendering = vk::PipelineRenderingCreateInfo::default()
             .color_attachment_formats(self.colors)
             .depth_attachment_format(self.depth);
-        let info = vk::GraphicsPipelineCreateInfo::default()
+        let mut info = vk::GraphicsPipelineCreateInfo::default()
+            .flags(self.flags)
             .vertex_input_state(&input)
             .input_assembly_state(&assembly)
             .viewport_state(&viewport)
@@ -195,7 +217,12 @@ impl Look<'_> {
             .color_blend_state(&blend)
             .dynamic_state(&dynamic)
             .push_next(&mut rendering);
-        Ok(unsafe { Pipeline::graphics(layout, self.shaders, info) }?)
+        if self.points > 0 {
+            info = info.tessellation_state(&patches);
+        }
+        let pipeline = unsafe { Pipeline::cached(layout, self.shaders, info, cache) }?;
+        crate::watch::one_more();
+        Ok(pipeline)
     }
 }
 
@@ -394,9 +421,19 @@ pub struct Target {
     pub colors: Vec<Image>,
     pub depth: Option<Image>,
     pub extent: vk::Extent2D,
+    /// Later passes read the depth too.
+    keep_depth: bool,
 }
 
 impl Target {
+    /// How a pass over the whole target is measured.
+    pub fn pass(&self, name: &'static str) -> Pass {
+        Pass {
+            name,
+            extent: self.extent,
+        }
+    }
+
     /// Make a square target. Without colors, the depth can be read.
     pub fn new(
         context: &Context<'_>,
@@ -418,6 +455,27 @@ impl Target {
         colors: &[vk::Format],
         depth: Option<vk::Format>,
     ) -> Result<Self> {
+        Self::make(device, extent, colors, depth, colors.is_empty())
+    }
+
+    /// Make a target whose colors and depth can be read. The depth's format must
+    /// not have a stencil.
+    pub fn with_depth(
+        device: &Device,
+        extent: vk::Extent2D,
+        colors: &[vk::Format],
+        depth: vk::Format,
+    ) -> Result<Self> {
+        Self::make(device, extent, colors, Some(depth), true)
+    }
+
+    fn make(
+        device: &Device,
+        extent: vk::Extent2D,
+        colors: &[vk::Format],
+        depth: Option<vk::Format>,
+        keep_depth: bool,
+    ) -> Result<Self> {
         let image = |format, usage, aspect| {
             let info = ImageInfo {
                 format,
@@ -431,7 +489,7 @@ impl Target {
         };
         let sampled = vk::ImageUsageFlags::SAMPLED;
         let mut depth_usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
-        if colors.is_empty() {
+        if keep_depth {
             depth_usage |= sampled;
         }
         let color_usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | sampled;
@@ -444,6 +502,7 @@ impl Target {
                 None => None,
             },
             extent,
+            keep_depth,
         })
     }
 
@@ -481,6 +540,22 @@ impl Target {
     /// # Safety
     /// As for [`Target::begin`].
     pub unsafe fn begin_over(&self, frame: &mut Recording, background: [f32; 4]) {
+        unsafe {
+            self.open(frame, background, vk::RenderingFlags::empty());
+            view_all(frame, self.extent);
+        }
+    }
+
+    /// Open a pass that only takes the draws of [`Recording::play`].
+    ///
+    /// # Safety
+    /// As for [`Target::begin`].
+    pub unsafe fn begin_for_sheets(&self, frame: &mut Recording) {
+        let flags = vk::RenderingFlags::CONTENTS_SECONDARY_COMMAND_BUFFERS;
+        unsafe { self.open(frame, [0.0; 4], flags) };
+    }
+
+    unsafe fn open(&self, frame: &mut Recording, background: [f32; 4], flags: vk::RenderingFlags) {
         for image in self.colors.iter().chain(&self.depth) {
             frame.keep(image);
         }
@@ -519,6 +594,7 @@ impl Target {
             })
             .collect();
         let mut info = vk::RenderingInfo::default()
+            .flags(flags)
             .render_area(self.extent.into())
             .layer_count(1)
             .color_attachments(&colors);
@@ -535,10 +611,7 @@ impl Target {
             info = info.depth_attachment(depth);
         }
         let (api, commands) = frame.raw();
-        unsafe {
-            api.cmd_begin_rendering(commands, &info);
-            view_all(frame, self.extent);
-        }
+        unsafe { api.cmd_begin_rendering(commands, &info) };
     }
 
     /// Close the pass. Fragment shaders can read the images that were made
@@ -552,7 +625,7 @@ impl Target {
         let shown = vk::ImageMemoryBarrier::default()
             .new_layout(Layout::SHADER_READ_ONLY_OPTIMAL)
             .dst_access_mask(Access::SHADER_READ);
-        let depth = match self.colors.is_empty() {
+        let depth = match self.keep_depth {
             true => shown
                 .old_layout(Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL)
                 .src_access_mask(Access::DEPTH_STENCIL_ATTACHMENT_WRITE),
@@ -574,6 +647,115 @@ impl Target {
             ),
         );
     }
+}
+
+/// Draw into a color and a depth image, and give the colors back. `draw` records
+/// into an open pass, which the counters see. The color has four bytes per pixel.
+///
+/// # Safety
+/// `draw` must record valid commands for these formats and `flags`.
+pub unsafe fn read_back(
+    device: &Device,
+    extent: vk::Extent2D,
+    formats: (vk::Format, vk::Format),
+    flags: vk::RenderingFlags,
+    counters: Option<&Counters>,
+    draw: impl FnOnce(&ash::Device, vk::CommandBuffer),
+) -> Result<Vec<u8>> {
+    let info = |format, usage, aspect| ImageInfo {
+        format,
+        extent,
+        levels: 1,
+        samples: vk::SampleCountFlags::TYPE_1,
+        usage,
+        aspect,
+    };
+    let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC;
+    let color = Image::new(device, &info(formats.0, usage, vk::ImageAspectFlags::COLOR))?;
+    let usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
+    let depth = Image::new(device, &info(formats.1, usage, depth_aspect(formats.1)))?;
+    let size = (extent.width * extent.height * 4) as usize;
+    let usage = vk::BufferUsageFlags::TRANSFER_DST;
+    let copy = Buffer::new(device, size, usage, Place::Host)?;
+    let barrier = |image: &Image| {
+        vk::ImageMemoryBarrier::default()
+            .image(image.raw())
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .subresource_range(image.range())
+    };
+    let write = Access::COLOR_ATTACHMENT_WRITE;
+    let drawing = Layout::COLOR_ATTACHMENT_OPTIMAL;
+    let source = Layout::TRANSFER_SRC_OPTIMAL;
+    let far = Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    let begin = [
+        barrier(&color).dst_access_mask(write).new_layout(drawing),
+        barrier(&depth)
+            .dst_access_mask(
+                Access::DEPTH_STENCIL_ATTACHMENT_READ | Access::DEPTH_STENCIL_ATTACHMENT_WRITE,
+            )
+            .new_layout(far),
+    ];
+    let end = [barrier(&color)
+        .src_access_mask(write)
+        .dst_access_mask(Access::TRANSFER_READ)
+        .old_layout(drawing)
+        .new_layout(source)];
+    let attachment = |image: &Image, layout| {
+        vk::RenderingAttachmentInfo::default()
+            .image_view(image.view())
+            .image_layout(layout)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .store_op(vk::AttachmentStoreOp::STORE)
+    };
+    let colors = [attachment(&color, drawing)];
+    let one = vk::ClearDepthStencilValue {
+        depth: 1.0,
+        stencil: 0,
+    };
+    let depths = attachment(&depth, far).clear_value(vk::ClearValue { depth_stencil: one });
+    let pass = vk::RenderingInfo::default()
+        .flags(flags)
+        .render_area(extent.into())
+        .layer_count(1)
+        .color_attachments(&colors)
+        .depth_attachment(&depths);
+    let layers = vk::ImageSubresourceLayers {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        layer_count: 1,
+        ..Default::default()
+    };
+    let region = vk::BufferImageCopy::default()
+        .image_subresource(layers)
+        .image_extent(extent.into());
+    let shown = vk::MemoryBarrier::default()
+        .src_access_mask(Access::TRANSFER_WRITE)
+        .dst_access_mask(Access::HOST_READ);
+    let none = vk::DependencyFlags::empty();
+    unsafe {
+        device.run(WAIT_NS, |api, commands| {
+            type On = Stages;
+            let (first, draws) = (On::TOP_OF_PIPE, On::ALL_GRAPHICS);
+            api.cmd_pipeline_barrier(commands, first, draws, none, &[], &[], &begin);
+            if let Some(counters) = counters {
+                counters.begin(api, commands);
+            }
+            api.cmd_begin_rendering(commands, &pass);
+            draw(api, commands);
+            api.cmd_end_rendering(commands);
+            if let Some(counters) = counters {
+                counters.end(api, commands);
+            }
+            api.cmd_pipeline_barrier(commands, draws, On::TRANSFER, none, &[], &[], &end);
+            let (from, to) = (color.raw(), copy.raw());
+            api.cmd_copy_image_to_buffer(commands, from, source, to, &[region]);
+            let (copied, host) = (On::TRANSFER, On::HOST);
+            api.cmd_pipeline_barrier(commands, copied, host, none, &[shown], &[], &[]);
+        })
+    }?;
+    let mut bytes = alloc::vec![0; size];
+    unsafe { copy.read(0, &mut bytes) }?;
+    Ok(bytes)
 }
 
 /// Set the viewport and the scissor to the whole pass.

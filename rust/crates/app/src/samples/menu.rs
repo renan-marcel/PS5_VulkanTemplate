@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The list of samples.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Error, Result, Sample,
     draw::{self, Blend, Look, Records},
     gpu::{self, shader},
     input::{Input, button},
+    samples,
     text::{Color, Corner, Font, Page},
 };
-use alloc::{boxed::Box, string::String, vec::Vec};
+use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::ops::Range;
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Recording, Slot,
@@ -17,12 +18,14 @@ use ps5_vulkan::{
 
 pub const ENTRY: Entry = Entry {
     name: "menu",
+    group: Group::Graphics,
     title: "Menu",
     about: "The list of samples",
     needs: |_| true,
     whole_pad: false,
     frames: 1,
-    controls: "up and down choose, Cross opens a sample, Options leaves",
+    controls: "up and down choose, left and right change the page, Cross opens a sample, \
+               Options leaves",
     create,
 };
 
@@ -31,8 +34,11 @@ const PAGE: [f32; 2] = [1920.0, 1080.0];
 const LEFT: f32 = 110.0;
 const RIGHT: f32 = 930.0;
 const ROOM: f32 = 860.0;
-const TOP: f32 = 200.0;
+const TABS: f32 = 164.0;
+const TOP: f32 = 226.0;
 const ROW: f32 = 40.0;
+/// Rows that are shown at once.
+const ROWS: usize = 19;
 
 const WHITE: Color = [0.93, 0.95, 1.0];
 const SOFT: Color = [0.60, 0.67, 0.80];
@@ -82,16 +88,37 @@ impl Cursor {
     }
 }
 
+/// The first shown row, which moves only as far as the choice needs.
+fn first_row(first: usize, chosen: usize) -> usize {
+    first.clamp((chosen + 1).saturating_sub(ROWS), chosen)
+}
+
+/// One page of samples, as ranges of corners.
+struct Tab {
+    group: Group,
+    /// The samples' places in the whole list.
+    places: Vec<usize>,
+    /// The names of all pages, with this one marked.
+    names: Range<u32>,
+    /// Where each row starts, and the end of the last one.
+    rows: Vec<u32>,
+    /// What is beside each row.
+    words: Vec<Range<u32>>,
+    /// The first shown row.
+    first: usize,
+    cursor: Cursor,
+}
+
 struct Menu {
     corners: Buffer,
-    /// The mark, what is always there, and the words about each sample.
+    /// The mark and what is always there.
     mark: Range<u32>,
-    list: Range<u32>,
-    words: Vec<Range<u32>>,
+    title: Range<u32>,
+    tabs: Vec<Tab>,
+    tab: usize,
     set: DescriptorSet,
     layout: PipelineLayout,
     pipeline: Pipeline,
-    cursor: Cursor,
     opened: bool,
 }
 
@@ -132,6 +159,58 @@ fn describe(page: &mut Page<'_>, entry: &Entry) {
     write(34.0, SOFT, "Options comes back to this menu", 0.0);
 }
 
+/// Write a page: the names of all pages, its rows, and the words of each.
+fn write_tab(
+    page: &mut Page<'_>,
+    context: &Context<'_>,
+    pages: &[(Group, Vec<usize>)],
+    group: Group,
+    places: &[usize],
+) -> Tab {
+    let end = |page: &Page<'_>| page.corners.len() as u32;
+    let start = end(page);
+    let mut x = LEFT;
+    for &(other, _) in pages {
+        let color = if other == group { ACCENT } else { SOFT };
+        page.write([x, TABS], 32.0, color, other.title());
+        x += page.font.width(other.title(), 32.0) + 44.0;
+    }
+    let names = start..end(page);
+    let mut rows = Vec::with_capacity(places.len() + 1);
+    let mut y = TOP + 5.0;
+    for &at in places {
+        rows.push(end(page));
+        page.write([LEFT, y], ROW - 10.0, WHITE, context.choices[at].title);
+        y += ROW;
+    }
+    rows.push(end(page));
+    let words = (1..).zip(places).map(|(row, &at)| {
+        let start = end(page);
+        describe(page, context.choices[at]);
+        let bottom = TOP + ROWS as f32 * ROW + 10.0;
+        let count = format!("{row} of {}", places.len());
+        page.write([LEFT, bottom], 28.0, SOFT, &count);
+        start..end(page)
+    });
+    let words = words.collect();
+    let last = context.last.get();
+    let at = places.iter().position(|&at| at == last).unwrap_or(0);
+    Tab {
+        group,
+        places: places.into(),
+        names,
+        rows,
+        words,
+        first: first_row(0, at),
+        cursor: Cursor {
+            at,
+            count: places.len(),
+            shown: at as f32,
+            wait: None,
+        },
+    }
+}
+
 fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let device = context.device;
     let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
@@ -157,21 +236,25 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     page.fill([LEFT - 24.0, TOP], [6.0, ROW], ACCENT);
     let mark = 0..page.corners.len() as u32;
     page.write([LEFT, 70.0], 76.0, WHITE, "Vulkan Rust Samples");
-    page.write([RIGHT, 92.0], 40.0, SOFT, "Cross opens, Options leaves");
-    let choices = context.choices;
-    for (entry, row) in choices.iter().zip(0u16..) {
-        let y = TOP + f32::from(row) * ROW + 5.0;
-        page.write([LEFT, y], ROW - 10.0, WHITE, entry.title);
-    }
-    let mut end = page.corners.len() as u32;
-    let list = mark.end..end;
-    let mut words = Vec::with_capacity(choices.len());
-    for entry in choices {
-        let start = end;
-        describe(&mut page, entry);
-        end = page.corners.len() as u32;
-        words.push(start..end);
-    }
+    page.write(
+        [RIGHT, 98.0],
+        32.0,
+        SOFT,
+        "Left and right change the page, Cross opens, Options leaves",
+    );
+    let title = mark.end..page.corners.len() as u32;
+    let pages = samples::pages(context.choices);
+    let last = context.last.get();
+    // The page of the last choice, or the sample's own if L1 and R1 went on.
+    let shows = |group| {
+        let page = pages.iter().position(|&(own, _)| own == group)?;
+        pages[page].1.contains(&last).then_some(page)
+    };
+    let own = context.choices.get(last).map(|entry| entry.group);
+    let tab = shows(context.group.get()).or_else(|| own.and_then(shows));
+    let tabs = (pages.iter())
+        .map(|(group, places)| write_tab(&mut page, context, &pages, *group, places))
+        .collect();
 
     let look = Look {
         shaders: &[
@@ -195,35 +278,38 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         depth: context.depth,
         ..Look::DEFAULT
     };
-    let at = context.last.get();
     let usage = vk::BufferUsageFlags::VERTEX_BUFFER;
     Ok(Box::new(Menu {
         corners: gpu::buffer(context, gpu::bytes(&page.corners), usage)?,
         mark,
-        list,
-        words,
+        title,
+        tabs,
+        tab: tab.unwrap_or(0),
         set,
         // The shaders read these records, this set and these constants.
         pipeline: unsafe { look.build(&layout) }?,
         layout,
-        cursor: Cursor {
-            at,
-            count: choices.len(),
-            shown: at as f32,
-            wait: None,
-        },
         opened: false,
     }))
 }
 
 impl Sample for Menu {
     fn step(&mut self, input: &Input, seconds: f32) {
-        self.cursor.step(input, seconds);
+        let next = input.pressed(button::RIGHT | button::R1);
+        let previous = input.pressed(button::LEFT | button::L1);
+        if next != previous {
+            let step = if next { 1 } else { self.tabs.len() - 1 };
+            self.tab = (self.tab + step) % self.tabs.len();
+        }
+        let tab = &mut self.tabs[self.tab];
+        tab.cursor.step(input, seconds);
+        tab.first = first_row(tab.first, tab.cursor.at);
         self.opened = input.pressed(button::CROSS);
     }
 
-    fn opened(&self) -> Option<usize> {
-        self.opened.then_some(self.cursor.at)
+    fn opened(&self) -> Option<(Group, usize)> {
+        let tab = &self.tabs[self.tab];
+        self.opened.then(|| (tab.group, tab.places[tab.cursor.at]))
     }
 
     fn background(&self) -> [f32; 4] {
@@ -231,9 +317,18 @@ impl Sample for Menu {
     }
 
     unsafe fn draw(&mut self, frame: &mut Recording, _: usize) -> Result<()> {
-        let down = self.cursor.shown * ROW;
-        let words = self.words[self.cursor.at].clone();
-        let parts = [(&self.mark, down), (&self.list, 0.0), (&words, 0.0)];
+        let tab = &self.tabs[self.tab];
+        let up = -(tab.first as f32) * ROW;
+        let end = tab.places.len().min(tab.first + ROWS);
+        // The mark stays on the list while the list jumps under it.
+        let mark = (tab.cursor.shown * ROW + up).clamp(0.0, (ROWS - 1) as f32 * ROW);
+        let parts = [
+            (self.mark.clone(), mark),
+            (self.title.clone(), 0.0),
+            (tab.names.clone(), 0.0),
+            (tab.rows[tab.first]..tab.rows[end], up),
+            (tab.words[tab.cursor.at].clone(), 0.0),
+        ];
         // Everything matches the layout, and the ranges are inside the buffer.
         unsafe {
             frame.bind_pipeline(&self.pipeline, &[]);
@@ -302,6 +397,23 @@ mod tests {
     }
 
     #[test]
+    fn the_list_follows_the_choice() {
+        let mut first = 0;
+        for (chosen, expected) in [
+            (0, 0),
+            (18, 0),
+            (19, 1),
+            (30, 12),
+            (12, 12),
+            (11, 11),
+            (0, 0),
+        ] {
+            first = first_row(first, chosen);
+            assert_eq!(first, expected);
+        }
+    }
+
+    #[test]
     fn commas_in_parentheses_stay() {
         let found: Vec<_> = phrases("one, two (a, b), three").collect();
         assert_eq!(found, ["one", "two (a, b)", "three"]);
@@ -311,7 +423,9 @@ mod tests {
     #[test]
     fn words_fit_on_the_page() {
         let font = Font::parse(include_bytes!("../../fixtures/font.bin")).unwrap();
-        assert!(super::super::ALL.len() as f32 * ROW + TOP <= PAGE[1] * 0.95);
+        assert!(ROWS as f32 * ROW + TOP + 10.0 + 28.0 <= PAGE[1] * 0.95);
+        let tabs = Group::ALL.map(|group| font.width(group.title(), 32.0) + 44.0);
+        assert!(LEFT + tabs.iter().sum::<f32>() < PAGE[0] * 0.95);
         for entry in super::super::ALL {
             assert!(font.width(entry.title, ROW - 10.0) < 680.0);
             let mut page = Page {

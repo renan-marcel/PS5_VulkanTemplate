@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! One complete design of the interface kit: the home screen of a console.
-use super::Entry;
+use super::{Entry, Group};
 use crate::{
     Context, Platform, Result, Sample,
     input::Input,
@@ -19,6 +19,7 @@ use ps5_vulkan::Recording;
 
 pub const ENTRY: Entry = Entry {
     name: "uiscreen",
+    group: Group::Graphics,
     title: "UI screen",
     about: "One design of the interface kit, a console home screen",
     needs: |_| true,
