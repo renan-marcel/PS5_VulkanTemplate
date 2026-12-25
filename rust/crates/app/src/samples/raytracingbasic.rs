@@ -4,19 +4,15 @@ use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
-    draw::{self, Look},
     gpu::{self, shader},
     input::{Input, button},
     metrics::Pass,
     model::{Model, Vertex},
-    rays::{self, Copied, Shape, Tracer},
+    rays::{self, Canvases, Copied, Shape, Tracer, closest, size},
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3};
-use ps5_vulkan::{
-    AccelerationStructure, Binding, Buffer, DescriptorLayout, DescriptorSet, Hit, Image, Pipeline,
-    PipelineLayout, RayGroups, Recording, Role, Slot, Stage, vk,
-};
+use ps5_vulkan::{AccelerationStructure, Binding, RayGroups, Recording, Stage, vk};
 
 pub const ENTRY: Entry = Entry {
     name: "raytracingbasic",
@@ -46,22 +42,10 @@ const MODES: [[&str; 3]; 2] = [
     ["balls, 256", "balls, 540", "balls, 1080"],
 ];
 
-const fn size(width: u32, height: u32) -> vk::Extent2D {
-    vk::Extent2D { width, height }
-}
-
-struct Slotted {
-    uniform: Buffer,
-    /// One for each size, with its set for each scene.
-    images: Vec<(Image, [DescriptorSet; 2], DescriptorSet)>,
-}
-
 struct Basic {
     aspect: f32,
-    slots: Vec<Slotted>,
+    canvases: Canvases,
     tracer: Tracer,
-    layout: PipelineLayout,
-    show: Pipeline,
     camera: Camera,
     balls: bool,
     size: usize,
@@ -107,45 +91,11 @@ fn balls(context: &Context<'_>) -> Result<AccelerationStructure> {
 
 fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     type On = vk::ShaderStageFlags;
-    let device = context.device;
-    let slots = DescriptorLayout::new(
-        device,
-        &[
-            Slot::new(
-                0,
-                vk::DescriptorType::ACCELERATION_STRUCTURE_KHR,
-                On::RAYGEN_KHR,
-            ),
-            Slot::new(1, vk::DescriptorType::STORAGE_IMAGE, On::RAYGEN_KHR),
-            Slot::new(2, vk::DescriptorType::UNIFORM_BUFFER, On::RAYGEN_KHR),
-        ],
-    )?;
-    let kind = vk::DescriptorType::COMBINED_IMAGE_SAMPLER;
-    let show_slots = DescriptorLayout::new(device, &[Slot::new(0, kind, On::FRAGMENT)])?;
+    let slots = rays::slots(context, On::RAYGEN_KHR, 0)?;
     let scenes = [triangle(context)?, balls(context)?];
-    let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
-    let smooth = gpu::sampler(context, vk::Filter::LINEAR, edge, 1.0)?;
-
-    let slotted = gpu::uniforms(context, rays::CAMERA)?
-        .into_iter()
-        .map(|uniform| {
-            let images = SIZES.map(|extent| -> Result<_> {
-                let image = rays::canvas(context, vk::Format::R8G8B8A8_UNORM, extent)?;
-                let set = |scene| {
-                    let bindings = [
-                        Binding::Scene(scene),
-                        Binding::StorageImage(&image),
-                        Binding::Uniform(&uniform),
-                    ];
-                    DescriptorSet::new(&slots, &bindings)
-                };
-                let sets = [set(&scenes[0])?, set(&scenes[1])?];
-                let shown = DescriptorSet::new(&show_slots, &[Binding::Texture(&image, &smooth)])?;
-                Ok((image, sets, shown))
-            });
-            let images = images.into_iter().collect::<Result<_>>()?;
-            Ok(Slotted { uniform, images })
-        });
+    let scenes = scenes.each_ref().map(|scene| [Binding::Scene(scene)]);
+    let scenes = [&scenes[0][..], &scenes[1]];
+    let canvases = Canvases::new(context, &SIZES, &slots, rays::CAMERA, &scenes)?;
 
     let shaders = [
         Stage::new(
@@ -162,37 +112,18 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
             shader!("rust/raytracingbasic/ball.rchit.spv"),
         ),
     ];
-    let hit = |at| Hit {
-        closest: Some(at),
-        ..Hit::default()
-    };
     let groups = RayGroups {
         first: &[0],
         miss: &[1],
-        hit: &[hit(2), hit(3)],
+        hit: &[closest(2), closest(3)],
         call: &[],
-    };
-    let layout = PipelineLayout::new(device, &[&show_slots], &[])?;
-    let show = Look {
-        shaders: &[
-            Stage::new(On::VERTEX, shader!("rust/ssao/cover.vert.spv")),
-            Stage::new(
-                On::FRAGMENT,
-                shader!("rust/multithreadrecording/show.frag.spv"),
-            ),
-        ],
-        colors: &[context.color],
-        depth: context.depth,
-        ..Look::DEFAULT
     };
     let variant = context.variant.get();
     Ok(Box::new(Basic {
         aspect: context.aspect(),
-        slots: slotted.collect::<Result<_>>()?,
+        canvases,
         // The shaders read these slots.
         tracer: unsafe { Tracer::new(context, &slots, 0, &shaders, &groups) }?,
-        show: unsafe { show.build(&layout) }?,
-        layout,
         camera: CAMERA,
         balls: matches!(variant, "balls" | "ballmask"),
         size: match variant {
@@ -222,40 +153,19 @@ impl Sample for Basic {
     }
 
     fn passes(&self) -> Vec<Pass> {
-        Vec::from([Pass {
-            name: "rays",
-            extent: SIZES[self.size],
-        }])
+        Vec::from([self.canvases.pass(self.size)])
     }
 
     unsafe fn prepare(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
-        let slot = &self.slots[slot];
-        let (image, sets, _) = &slot.images[self.size];
         let flags = [self.mask.into(), 0, 0, 0];
         let camera = rays::camera(&self.camera, self.aspect, flags);
-        frame.keep(image);
-        let (api, commands) = frame.raw();
-        // The GPU finished the last frame of this slot.
-        unsafe {
-            slot.uniform.write(0, gpu::bytes(&camera))?;
-            image.change(api, commands, Role::NEW, Role::RAY_STORAGE);
-            let set = &sets[usize::from(self.balls)];
-            self.tracer.run(frame, set, &[], 0, SIZES[self.size])?;
-            let (api, commands) = frame.raw();
-            image.change(api, commands, Role::RAY_STORAGE, Role::FRAGMENT_TEXTURE);
-            frame.mark();
-        }
-        Ok(())
+        let what = [self.size, usize::from(self.balls)];
+        // The tracer has the slots of the canvases.
+        unsafe { (self.canvases).run(frame, slot, what, &self.tracer, &camera) }
     }
 
     unsafe fn draw(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
-        let (.., set) = &self.slots[slot].images[self.size];
-        // Everything matches the layout.
-        unsafe {
-            frame.bind_pipeline(&self.show, &[]);
-            draw::bind(frame, &self.layout, 0, set);
-            draw::cover(frame);
-        }
+        unsafe { self.canvases.draw(frame, slot, self.size) };
         Ok(())
     }
 }

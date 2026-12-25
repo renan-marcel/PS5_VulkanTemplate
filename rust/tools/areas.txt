@@ -22,3 +22,5 @@ texturecompression.hdr 190 245 12 20 235 255   # The sun, far above 1.
 texturecompression.small 290 560 60 60 90 255  # A level inside of one block, where BC1 loses the hue.
 raytracingbasic.mask 480 500 40 40 254 255     # Inside of the triangle.
 raytracingbasic.mask 20 20 200 900 0 1         # Beside it.
+raytracingmaterials.ids 20 20 900 100 0 0      # Nothing is numbered in the sky.
+raytracingmaterials.ids 100 850 700 100 51 51  # The floor.
