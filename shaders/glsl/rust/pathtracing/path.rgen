@@ -1,0 +1,92 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "../rays/room.glsl"
+#include "../rays/chance.glsl"
+#include "../rays/glass.glsl"
+layout (set = 1, binding = 0) uniform accelerationStructureEXT scene;
+#include "../rays/bounce.glsl"
+#include "found.glsl"
+
+layout (set = 2, binding = 0, rgba16f) writeonly uniform image2D result;
+// Every path since the last change, in amounts of light.
+layout (set = 2, binding = 1, rgba32f) uniform image2D sum;
+
+layout (push_constant) uniform Load {
+	uint bounces; // Surfaces after the first one.
+	uint kept;    // Paths in the sum of each pixel.
+};
+
+layout (location = 0) rayPayloadEXT Found found;
+
+// Two numbers for each choice of each path. The pixel and the number of the path
+// alone decide them.
+vec2 choice(uint path, uint at)
+{
+	return chance(gl_LaunchIDEXT.xy, 0, stir(path * 64 + at));
+}
+
+vec3 follow(uint path)
+{
+	vec2 at = (vec2(gl_LaunchIDEXT.xy) + choice(path, 0)) / vec2(gl_LaunchSizeEXT.xy);
+	vec3 place = room.back[3].xyz, way = to_world(normalize(place_of(at, 1.0, room.lens)));
+	vec3 light = vec3(0.0), left = vec3(1.0);
+	// Matte surfaces ask the lamp themselves, so a ray from one that meets it by
+	// chance would count it twice. Mirrors and glass cannot ask.
+	bool lamp_counts = true;
+	for (uint surface = 0; ; surface++) {
+		traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xff, 0, 0, 0, place, 0.0, way, 1000.0, 0);
+		if (found.far < 0.0) {
+			return light + left * outside(way);
+		}
+		if (found.kind == LAMP) {
+			return lamp_counts && !found.inside ? light + left * lamp_color() : light;
+		}
+		uint row = surface * 3 + 1;
+		vec3 normal = found.normal;
+		place += way * found.far;
+		if (found.kind == MATTE) {
+			left *= painted(found.color);
+			place += normal * 0.001;
+			light += left * from_lamp(place, normal, choice(path, row));
+			way = scattered(normal, choice(path, row + 1));
+			lamp_counts = false;
+		} else if (found.kind == METAL) {
+			left *= found.color;
+			place += normal * 0.001;
+			// Toward a point on a ball around the end of the way.
+			vec2 two = choice(path, row + 1);
+			float high = two.x * 2.0 - 1.0, angle = two.y * 2.0 * PI;
+			vec3 moved = vec3(sqrt(1.0 - high * high) * vec2(cos(angle), sin(angle)), high);
+			way = normalize(reflect(way, normal) + moved * found.number);
+			if (dot(way, normal) <= 0.0) {
+				return light;
+			}
+			lamp_counts = true;
+		} else {
+			if (found.inside) {
+				left *= exp(-(1.0 - found.color) * found.far);
+			}
+			Split parts = split(way, normal, found.inside ? found.number : 1.0 / found.number);
+			bool back = choice(path, row + 1).x < parts.mirrored;
+			// Its part of the light and its chance are the same number.
+			way = back ? reflect(way, normal) : parts.through;
+			place += normal * (back ? 0.0005 : -0.0005);
+			lamp_counts = true;
+		}
+		if (surface >= bounces) {
+			return light;
+		}
+	}
+}
+
+void main()
+{
+	ivec2 pixel = ivec2(gl_LaunchIDEXT.xy);
+	vec3 all_ = kept > 0 ? imageLoad(sum, pixel).rgb : vec3(0.0), light = follow(kept);
+	// One wrong number would stay in the sum.
+	all_ += any(isnan(light)) || any(isinf(light)) ? vec3(0.0) : light;
+	imageStore(sum, pixel, vec4(all_, 1.0));
+	imageStore(result, pixel, vec4(all_ / float(kept + 1), 1.0));
+}

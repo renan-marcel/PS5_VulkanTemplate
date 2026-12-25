@@ -49,3 +49,4 @@ raytracingdenoiser.mirrors raytracingdenoiser.cleanmirrors 0.8 51 51 48 48
 raytracingdenoiser.bilateral raytracingdenoiser.clean 0.8 51 1 48 48
 raytracinggi raytracinggi.sum 1.3
 raytracinggi.one raytracinggi.sumone 1.3
+pathtracing.again pathtracing.sixteen 0

@@ -28,6 +28,7 @@ mod multisampling;
 pub mod multithreadrecording;
 mod orbitalstation;
 mod parallaxmapping;
+mod pathtracing;
 mod pbrtexture;
 pub mod pipelinecache;
 mod planarreflections;
@@ -36,7 +37,7 @@ mod raytracingao;
 mod raytracingbasic;
 mod raytracingdenoiser;
 mod raytracingdynamic;
-mod raytracinggi;
+pub mod raytracinggi;
 mod raytracingmaterials;
 pub mod raytracingprocedural;
 mod raytracingreflections;
@@ -154,6 +155,7 @@ pub const ALL: &[Entry] = &[
     raytracingprocedural::ENTRY,
     raytracingdenoiser::ENTRY,
     raytracinggi::ENTRY,
+    pathtracing::ENTRY,
     foundation::ENTRY,
     memorystress::ENTRY,
     texturecompression::ENTRY,
@@ -205,6 +207,7 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
         "raytracingprocedural" => raytracingprocedural::VARIANTS,
         "raytracingdenoiser" => raytracingdenoiser::VARIANTS,
         "raytracinggi" => raytracinggi::VARIANTS,
+        "pathtracing" => pathtracing::VARIANTS,
         "descriptorbenchmark" => descriptorbenchmark::VARIANTS,
         "memorystress" => memorystress::VARIANTS,
         "texturecompression" => texturecompression::VARIANTS,
@@ -289,7 +292,7 @@ mod tests {
     #[test]
     fn other_samples_run_without_extras() {
         let plain = usable(&Extras::default());
-        assert_eq!(plain.len(), ALL.len() - 14);
+        assert_eq!(plain.len(), ALL.len() - 15);
         assert_eq!(find(&plain, "starter"), Ok((0, "")));
         let last = plain.len() - 1;
         assert_eq!(find(&plain, "uikit.neon"), Ok((last, "neon")));
