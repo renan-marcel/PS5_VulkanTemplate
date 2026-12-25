@@ -67,6 +67,10 @@ pub mod effect {
     pub const AIR: u32 = 4;
     pub const GLOW: u32 = 8;
     pub const SPARKS: u32 = 16;
+    /// Rays for the sun's shadows, for reflections, and for light that bounces.
+    pub const RAY_SUN: u32 = 32;
+    pub const RAY_MIRRORS: u32 = 64;
+    pub const BOUNCES: u32 = 128;
 }
 
 /// The station at one time.
@@ -473,10 +477,9 @@ const LAMP: [(Vec4, Vec3); LAMPS] = {
     ]
 };
 
-impl Station {
-    pub fn new(context: &Context<'_>) -> Result<Self> {
-        let device = context.device;
-        let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
+impl Works {
+    /// Everything but the robot and the rocks.
+    fn new(context: &Context<'_>) -> Result<Self> {
         let mut works = Works {
             model: Model::empty(),
             walls: Vec::new(),
@@ -503,7 +506,64 @@ impl Station {
             works.model.join(one, place);
             works.mark(from, Kind::Planet, 0, 0.0);
         }
-        let Works { model, walls } = works;
+        Ok(works)
+    }
+}
+
+/// What moves each door's halves, in the order of their numbers.
+pub fn halves(doors: [f32; 2]) -> impl Iterator<Item = Mat4> {
+    let half = |open: f32| [-1.0, 1.0].map(|side| Vec3::X * side * open * 0.98);
+    let out = doors.into_iter().flat_map(half);
+    out.map(Mat4::from_translation)
+}
+
+/// The triangles for which `like` says yes to one of their vertices.
+fn pick(model: &Model, like: impl Fn(usize) -> bool) -> Model {
+    let mut out = Model::empty();
+    let mut new = vec![u32::MAX; model.vertices.len()];
+    let triangles = model.indices.chunks_exact(3);
+    for &old in triangles.filter(|t| like(t[0] as usize)).flatten() {
+        let old = old as usize;
+        if new[old] == u32::MAX {
+            new[old] = out.vertices.len() as u32;
+            out.vertices.push(model.vertices[old]);
+        }
+        out.indices.push(new[old]);
+    }
+    out
+}
+
+/// What moves as one piece: things, the four halves of the doors, and the robot
+/// by joints, each with the number of its joint. Its few soft places are bent
+/// like the joint that has most of them.
+pub fn pieces(context: &Context<'_>) -> Result<(Vec<Model>, Vec<usize>)> {
+    let model = Works::new(context)?.model;
+    let moves = |at: usize| model.vertices[at][12] as usize;
+    let mut pieces: Vec<_> = (0..=MOVERS)
+        .map(|mover| pick(&model, |at| moves(at) == mover))
+        .collect();
+    let (robot, _) = robot(context)?;
+    let joint = |at: usize| {
+        let bones = &robot.bones[at];
+        let heavy = (0..4).max_by(|&a, &b| bones.weights[a].total_cmp(&bones.weights[b]));
+        bones.joints[heavy.unwrap_or(0)] as usize
+    };
+    let mut joints = Vec::new();
+    for number in 0..JOINTS {
+        let piece = pick(&robot, |at| joint(at) == number);
+        if !piece.indices.is_empty() {
+            pieces.push(piece);
+            joints.push(number);
+        }
+    }
+    Ok((pieces, joints))
+}
+
+impl Station {
+    pub fn new(context: &Context<'_>) -> Result<Self> {
+        let device = context.device;
+        let (vertex, fragment) = (vk::ShaderStageFlags::VERTEX, vk::ShaderStageFlags::FRAGMENT);
+        let Works { model, walls } = Works::new(context)?;
 
         let (robot, rig) = robot(context)?;
         if rig.clips.is_empty() {
@@ -537,12 +597,14 @@ impl Station {
         let edge = gpu::sampler(context, linear, edge, 1.0)?;
         let compare = Maps::sampler(context)?;
         let picture = vk::DescriptorType::COMBINED_IMAGE_SAMPLER;
+        // Rays start in compute shaders, and also see the surfaces.
+        let surfaces = fragment | vk::ShaderStageFlags::COMPUTE;
         let slots = [
-            Slot::new(0, vk::DescriptorType::UNIFORM_BUFFER, vertex | fragment),
+            Slot::new(0, vk::DescriptorType::UNIFORM_BUFFER, vertex | surfaces),
             Maps::slot(1, false, fragment),
-            Slot::new(2, picture, fragment),
-            Slot::new(3, picture, fragment),
-            Slot::new(4, picture, fragment),
+            Slot::new(2, picture, surfaces),
+            Slot::new(3, picture, surfaces),
+            Slot::new(4, picture, surfaces),
             Slot::new(5, vk::DescriptorType::STORAGE_BUFFER, vertex),
         ];
         let slots = DescriptorLayout::new(device, &slots)?;
@@ -719,12 +781,7 @@ impl Station {
         }));
         matrices.clear();
         for moment in [now, before] {
-            for open in moment.doors {
-                for side in [-1.0, 1.0] {
-                    let out = Vec3::X * side * open * 0.98;
-                    matrices.push(Mat4::from_translation(out));
-                }
-            }
+            matrices.extend(halves(moment.doors));
         }
         for moment in [now, before] {
             let missing = JOINTS.saturating_sub(moment.joints.len());

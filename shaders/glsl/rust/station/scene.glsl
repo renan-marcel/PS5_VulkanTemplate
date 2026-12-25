@@ -1,5 +1,9 @@
 // The station as it is now and as it was in the last frame. Lengths are meters,
 // and Y points up.
+#ifndef SCENE
+#define SCENE 0
+#endif
+
 #define JOINTS 64
 #define MOVERS 4
 #define LAMPS 12
@@ -9,7 +13,7 @@ struct Rock {
 	vec4 half_box;
 };
 
-layout (set = 0, binding = 0) uniform Scene {
+layout (set = SCENE, binding = 0) uniform Scene {
 	mat4 projection;  // Moved by less than a pixel.
 	mat4 view;
 	mat4 all;         // From the world to the picture, not moved.
@@ -36,13 +40,15 @@ layout (set = 0, binding = 0) uniform Scene {
 	mat4 joints[JOINTS];
 	mat4 joints_before[JOINTS];
 } scene;
-layout (set = 0, binding = 1) uniform sampler2DArrayShadow map;
-layout (set = 0, binding = 2) uniform sampler2D plate;
-layout (set = 0, binding = 3) uniform sampler2D planet;
-layout (set = 0, binding = 4) uniform samplerCube stars;
-layout (set = 0, binding = 5) readonly buffer Rocks { Rock rocks[]; };
+layout (set = SCENE, binding = 1) uniform sampler2DArrayShadow map;
+layout (set = SCENE, binding = 2) uniform sampler2D plate;
+layout (set = SCENE, binding = 3) uniform sampler2D planet;
+layout (set = SCENE, binding = 4) uniform samplerCube stars;
+layout (set = SCENE, binding = 5) readonly buffer Rocks { Rock rocks[]; };
 
 const uint OCCLUSION = 1, REFLECTIONS = 2, AIR = 4, GLOW = 8, SPARKS = 16;
+// Rays give the sun's shadows, what floors mirror, and light that bounces.
+const uint RAY_SUN = 32, RAY_MIRRORS = 64, BOUNCES = 128;
 
 // What a surface is, in the first number of a vertex's tangent.
 const int PAINT = 0, METAL = 1, LAMP = 2, SCREEN = 3, CELLS = 4, FLOOR = 5, PLANET = 6, ROBOT = 7, STONE = 8;

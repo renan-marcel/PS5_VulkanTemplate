@@ -5,7 +5,7 @@ use crate::{
     Context, Result,
     gpu::{self, shader},
     history::{Key, Order, Turn},
-    hybrid::{Hybrid, LIGHT, Painter, READ, Sheet},
+    hybrid::{LIGHT, Painter, READ, Sheet},
     metrics::Pass,
 };
 use alloc::vec::Vec;
@@ -60,10 +60,12 @@ pub struct Denoiser {
 impl Denoiser {
     /// The signal must stay in [`READ`] outside of the pass that fills it.
     /// `mirrored` signals have a distance in the last number, others are light on
-    /// surfaces.
+    /// surfaces. The first two sets are those of [`crate::hybrid::layouts`], and
+    /// `surfaces` has the amount of shine in its last number.
     pub fn new(
         context: &Context<'_>,
-        hybrid: &Hybrid,
+        [room, seen]: [&DescriptorLayout; 2],
+        surfaces: &Image,
         signal: &Image,
         extent: vk::Extent2D,
         mirrored: bool,
@@ -86,7 +88,6 @@ impl Denoiser {
         let guides = [guide()?, guide()?];
         let reasons = Sheet::of(context, REASON, extent)?;
         let spaces = [light()?, light()?, light()?];
-        let surfaces = hybrid.geometry.colors();
 
         let time_slots = slots(3, 7)?;
         let time_set = |now: usize| {
@@ -121,7 +122,7 @@ impl Denoiser {
             sets.collect::<Result<Vec<_>>>()
         });
         let space_sets = space_sets.collect::<Result<_>>()?;
-        let all = |own| [&hybrid.room, &hybrid.seen, own];
+        let all = |own| [room, seen, own];
         // The shaders read these sets and this many words.
         let (over_time, over_space) = unsafe {
             (
@@ -204,13 +205,11 @@ impl Denoiser {
     /// pass. `map` goes from the world to this picture.
     ///
     /// # Safety
-    /// No pass may be open, and [`Hybrid::run`] and the signal's pass ran in this
-    /// frame.
+    /// No pass may be open, and what the sets have and the signal are of this frame.
     pub unsafe fn over_time(
         &mut self,
         frame: &mut Recording,
-        hybrid: &Hybrid,
-        slot: usize,
+        [room, seen]: [&DescriptorSet; 2],
         map: Mat4,
         most: u32,
     ) {
@@ -228,7 +227,6 @@ impl Denoiser {
         ]);
         self.last = map;
         let now = self.turn.write;
-        let [room, seen] = hybrid.sets(slot);
         let written = [&self.times[now], &self.guides[now], &self.reasons];
         // The sets match, and the images change hands in this order.
         unsafe {
@@ -251,12 +249,10 @@ impl Denoiser {
     pub unsafe fn over_space(
         &self,
         frame: &mut Recording,
-        hybrid: &Hybrid,
-        slot: usize,
+        [room, seen]: [&DescriptorSet; 2],
         path: Path,
         kernel: Kernel,
     ) {
-        let [room, seen] = hybrid.sets(slot);
         let (kind, spacing, times) = match kernel {
             Kernel::Gauss => (0, 2, 1),
             Kernel::Bilateral => (1, 2, 1),

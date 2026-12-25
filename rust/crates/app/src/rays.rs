@@ -408,7 +408,16 @@ impl World {
 
     /// What `rays/world.glsl` reads, after the scene itself.
     pub fn bindings<'a>(&'a self, placed: &'a Placed) -> [Binding<'a>; 5] {
-        self.bindings_with(&placed.scene, &self.vertices, &placed.things)
+        self.bindings_in(&placed.scene, &placed.things)
+    }
+
+    /// The same with another scene and other objects.
+    pub fn bindings_in<'a>(
+        &'a self,
+        scene: &'a AccelerationStructure,
+        things: &'a Buffer,
+    ) -> [Binding<'a>; 5] {
+        self.bindings_with(scene, &self.vertices, things)
     }
 }
 

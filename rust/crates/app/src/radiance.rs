@@ -68,6 +68,7 @@ impl Radiance {
         let kind = vk::DescriptorType::STORAGE_IMAGE;
         let slots = [0, 1].map(|at| Slot::new(at, kind, On::RAYGEN_KHR));
         let slots = DescriptorLayout::new(context.device, &slots)?;
+        let (layouts, surfaces) = ([&hybrid.room, &hybrid.seen], hybrid.geometry.colors());
         let half = |extent, names| -> Result<_> {
             let sheet = Sheet::new(context, extent)?;
             let sum = Sheet::of(context, vk::Format::R32G32B32A32_SFLOAT, extent)?;
@@ -75,7 +76,7 @@ impl Radiance {
             Ok(Half {
                 names,
                 set: DescriptorSet::new(&slots, &images)?,
-                denoiser: Denoiser::new(context, hybrid, &sheet.image, extent, false)?,
+                denoiser: Denoiser::new(context, layouts, surfaces, &sheet.image, extent, false)?,
                 sheet,
                 sum,
             })
@@ -185,9 +186,9 @@ impl Radiance {
                 half.sum.change(frame, Role::RAY_STORAGE, READ);
                 frame.mark();
                 if settings.way == Way::Filter {
-                    (half.denoiser).over_time(frame, hybrid, slot, map, FRAMES);
+                    (half.denoiser).over_time(frame, [room, seen], map, FRAMES);
                     let kernel = Kernel::Holes(3);
-                    (half.denoiser).over_space(frame, hybrid, slot, Path::Frames, kernel);
+                    (half.denoiser).over_space(frame, [room, seen], Path::Frames, kernel);
                 }
             }
         }

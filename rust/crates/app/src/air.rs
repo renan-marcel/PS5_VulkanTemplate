@@ -143,7 +143,10 @@ impl Air {
     }
 
     pub fn passes(&self) -> [Pass; 2] {
-        [self.rays.pass("rays"), self.soft.pass("soften")]
+        [
+            self.rays.pass("dusty air"),
+            self.soft.pass("soften the air"),
+        ]
     }
 
     /// Fill the image in two measured passes.

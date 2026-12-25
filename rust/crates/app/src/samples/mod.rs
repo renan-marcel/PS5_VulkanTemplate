@@ -86,7 +86,11 @@ impl Group {
 }
 
 /// Samples that a second page of the menu also shows, by name.
-const SHORTCUTS: &[(Group, &str)] = &[(Group::Tests, "foundation"), (Group::Rays, "rayquery")];
+const SHORTCUTS: &[(Group, &str)] = &[
+    (Group::Tests, "foundation"),
+    (Group::Rays, "rayquery"),
+    (Group::Rays, "orbitalstation"),
+];
 
 /// A sample that can be created.
 pub struct Entry {
@@ -182,7 +186,12 @@ pub fn pages(list: &[&'static Entry]) -> Vec<(Group, Vec<usize>)> {
     let pages = Group::ALL.map(|group| {
         let own = (0..list.len()).filter(|&at| list[at].group == group);
         let others = (0..list.len()).filter(|&at| SHORTCUTS.contains(&(group, list[at].name)));
-        (group, own.chain(others).collect::<Vec<_>>())
+        let own: Vec<_> = own.collect();
+        // A page with nothing but shortcuts helps nobody.
+        match own.is_empty() {
+            true => (group, own),
+            false => (group, own.into_iter().chain(others).collect()),
+        }
     });
     pages.into_iter().filter(|(_, at)| !at.is_empty()).collect()
 }

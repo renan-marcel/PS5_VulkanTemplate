@@ -55,6 +55,7 @@ mod temporal;
 #[cfg(test)]
 mod tests;
 mod text;
+mod traced;
 mod ui;
 mod watch;
 

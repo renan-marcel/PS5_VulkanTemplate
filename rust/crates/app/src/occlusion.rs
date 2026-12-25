@@ -100,7 +100,10 @@ impl Occlusion {
     }
 
     pub fn passes(&self) -> [Pass; 2] {
-        [self.raw.pass("occlusion"), self.soft.pass("soften")]
+        [
+            self.raw.pass("occlusion"),
+            self.soft.pass("soften the corners"),
+        ]
     }
 
     /// Fill the image, in two measured passes.

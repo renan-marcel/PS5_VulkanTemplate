@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "images.glsl"
+#include "lit.glsl"
 
 // The whole picture's light, brighter than one where it must be.
 layout (location = 0) out vec4 outColor;
@@ -43,32 +44,15 @@ void main()
 	vec4 folded = texelFetch(normals, pixel, 0), color = texelFetch(colors, pixel, 0);
 	vec3 side = to_world(unfold(folded.xy)), normal = to_world(unfold(folded.zw));
 	vec3 back = normalize(scene.eye.xyz - place);
-	int part = part_of(place + side * 0.05);
 	float open = (scene.effects & OCCLUSION) != 0 ? textureLod(occlusion, inAt, 0.0).r : 1.0;
 
 	float sun = max(dot(normal, scene.light.xyz), 0.0);
-	if (sun > 0.0) {
+	if ((scene.effects & RAY_SUN) != 0) {
+		bool whole = textureSize(ray_sun, 0) == textureSize(depths, 0);
+		sun *= whole ? texelFetch(ray_sun, pixel, 0).r : air_at(ray_sun, depths, inAt, away, scene.lens).r;
+	} else if (sun > 0.0) {
 		sun *= sun_at(place, side, away);
 	}
-	vec3 middle = normalize(scene.light.xyz + back);
-	vec3 light = scene.sun.rgb * sun;
-	vec3 gloss = scene.sun.rgb * sun * pow(max(dot(normal, middle), 0.0), 80.0) * color.a * 2.0;
-
-	vec3 lamps = vec3(0.0);
-	for (uint i = 0; i < scene.lamps_used; i++) {
-		if (int(scene.lamps[i].w) != part) {
-			continue;
-		}
-		vec3 way = scene.lamps[i].xyz - place;
-		float square = dot(way, way);
-		way *= inversesqrt(square);
-		vec3 strong = scene.lamp_colors[i].rgb / (1.0 + square);
-		lamps += strong;
-		light += strong * max(dot(normal, way), 0.0) * mix(1.0, open, 0.5);
-		gloss += strong * pow(max(dot(normal, normalize(way + back)), 0.0), 60.0) * color.a * 2.0;
-	}
-	// What walls send back inside, and next to nothing outside.
-	vec3 around = part == 2 ? vec3(0.030, 0.035, 0.045) : vec3(0.05, 0.055, 0.065) + lamps * 0.22;
-	light += around * (0.75 + 0.25 * normal.y) * open;
-	outColor = vec4(color.rgb * light + gloss + glow, 1.0);
+	vec3 bounced = (scene.effects & BOUNCES) != 0 ? air_at(ray_bounces, depths, inAt, away, scene.lens).rgb : vec3(-1.0);
+	outColor = vec4(lit(place, side, normal, back, color, sun, open, bounced) + glow, 1.0);
 }

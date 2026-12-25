@@ -284,6 +284,8 @@ fn reference_runs_save_every_sample() {
                 _,
             ) => entry.frames,
             ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,
+            ("orbitalstation", "balanced" | "quality") => 48,
+            ("orbitalstation", "extreme") => 24,
             ("temporalupscale" | "orbitalstation", _) => 96,
             ("raytracingdenoiser", "clean" | "cleanopen" | "cleanmirrors") => 1,
             ("raytracingdenoiser", _) => 61,

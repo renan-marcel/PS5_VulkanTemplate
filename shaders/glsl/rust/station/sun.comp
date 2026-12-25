@@ -1,0 +1,20 @@
+#version 460
+#extension GL_EXT_ray_query : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "rays.glsl"
+
+// How much of the sun each place sees. `how` makes its edge soft.
+vec4 answer(ivec2 pixel, Start from)
+{
+	vec3 way = scene.light.xyz;
+	if (dot(way, from.normal) <= 0.0) {
+		return vec4(0.0, 0.0, 0.0, 1.0);
+	}
+	if (how != 0) {
+		// As wide as the sky shows it.
+		vec2 two = chance(uvec2(pixel), 0, turn);
+		way = normalize(way + 0.02 * (scattered(way, two) - way * sqrt(1.0 - two.x)));
+	}
+	return vec4(vec3(open_way(leaving(from), way, 200.0) ? 1.0 : 0.0), 1.0);
+}

@@ -68,7 +68,10 @@ impl Hud {
         let list = &self.list;
         list.clear();
         let rows = meter.summaries(0);
-        let height = PAD * 2.0 + ROW * (rows.len() + 4) as f32 + GRAPH;
+        // Many passes come closer together, so that all stay on the screen.
+        let lines = (rows.len() + 4) as f32;
+        let row = ROW.min((1000.0 - PAD * 2.0 - GRAPH) / lines);
+        let height = PAD * 2.0 + row * lines + GRAPH;
         let plate = Rect::new(1920.0 - WIDTH - 40.0, 40.0, WIDTH, height);
         list.rounded_rect(plate, 16.0, Color::rgb(0x05_08_10, 0.82));
         let (left, right) = (plate.x + PAD, plate.x + WIDTH - PAD);
@@ -87,7 +90,7 @@ impl Hud {
             number(name, x, y, theme.text_muted);
         }
         for (at, (name, summary)) in rows.iter().enumerate() {
-            y += ROW;
+            y += row;
             let color = if at < 5 { theme.text } else { theme.text_muted };
             word(name, y, color);
             let Some(summary) = summary else {
@@ -102,7 +105,7 @@ impl Hud {
             }
         }
         // The last frames against the time of one at 60 Hz.
-        y += ROW * 0.6;
+        y += row * 0.6;
         let graph = Rect::new(left, y, WIDTH - 2.0 * PAD, GRAPH);
         list.rounded_rect(graph, 6.0, Color::rgb(0xff_ff_ff, 0.06));
         let frames = meter.series.iter().count().max(1);
@@ -121,7 +124,7 @@ impl Hud {
         }
         let goal = Rect::new(graph.x, graph.y + GRAPH * 0.5, graph.w, 1.0);
         list.rounded_rect(goal, 0.0, theme.warning.with_alpha(0.6));
-        y += GRAPH + ROW;
+        y += GRAPH + row;
         let vk::Extent2D { width, height } = self.extent;
         word("Screen", y, theme.text_muted);
         number(&format!("{width}x{height}"), right, y, theme.text_muted);
@@ -137,7 +140,7 @@ impl Hud {
                 x += wide;
             }
         }
-        y += ROW;
+        y += row;
         let memory = context.device.memory();
         word("Memory", y, theme.text_muted);
         let used = format!(
