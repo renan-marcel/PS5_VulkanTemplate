@@ -7,3 +7,6 @@ ssao.alone 810 100 180 200 255 255   # Nothing at all.
 ssr.hits 280 620 80 100 253 255          # The box in the floor, which the picture shows.
 ssr.hits 480 900 60 60 0 60              # The sky in the floor, which it does not.
 ssr.missed 250 100 500 800 0 60          # The box in the floor, but the picture has no box.
+volumetriclighting.alone 190 450 40 100 0 10   # In front of the column, where no sun comes.
+volumetriclighting.alone 965 350 20 100 0 12   # The wall beside the window, without a halo.
+volumetriclighting.alone 750 540 20 20 40 110  # The light of the window.

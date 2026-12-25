@@ -33,7 +33,9 @@ void main()
 {
 	outColor = vec4(0.0);
 	ivec2 size = textureSize(depths, 0);
-	ivec2 pixel = min(ivec2(inAt * vec2(size)), size - 1);
+	// Rounding must be that of the passes that read this image.
+	ivec2 small = ivec2(round(gl_FragCoord.xy / inAt));
+	ivec2 pixel = stands_for(ivec2(gl_FragCoord.xy), small, size);
 	float depth = texelFetch(depths, pixel, 0).r;
 	if (depth >= 1.0 || texelFetch(surfaces, pixel, 0).a <= 0.0) {
 		return;
