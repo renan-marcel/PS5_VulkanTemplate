@@ -25,9 +25,9 @@ samples in the rest of this repository stay under the MIT License.
 
 `assets/NOTICES.txt` lists the models, textures, fonts and sounds by file.
 
-## Source of version 1.0.0
+## Source of version 1.5.0
 
-The title's own source is this repository at the tag `rust-v1.0.0`. It links:
+The title's own source is this repository at the tag `rust-v1.5.0`. It links:
 
 | Part | Revision |
 | --- | --- |

@@ -4,7 +4,7 @@ Versão em Rust do demo deste repositório: 55 amostras, com gráficos 3D e inte
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
-**Versão atual: [1.0.0](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.0.0)**
+**Versão atual: [1.5.0](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.5.0)**
 
 O título é **PPSA99230**, então convive com o demo em C++ (PPSA99130).
 
@@ -13,8 +13,8 @@ amostra no [catálogo](../docs/04-catalogo-de-amostras.md).
 
 ## Instalar
 
-1. Baixe `PPSA99230-rust-v1.0.0.zip` na
-   [página da versão](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.0.0).
+1. Baixe `PPSA99230-rust-v1.5.0.zip` na
+   [página da versão](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.5.0).
 2. Extraia e copie a pasta `PPSA99230` para `/data/homebrew` no console, por FTP em modo
    binário.
 3. Abra **Vulkan Rust Samples**. Se o título não aparecer, registre a pasta com o
