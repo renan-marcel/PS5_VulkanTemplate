@@ -54,6 +54,7 @@ const ALL: &[(&str, Check)] = &[
     ("descriptors", descriptorbenchmark::check),
     ("geometry", geometrybenchmark::check),
     ("rays", rays::check),
+    ("glass", glass),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
@@ -1332,4 +1333,74 @@ fn motion(context: &Context<'_>) -> Result<()> {
         "motion: {all} pixels came from where they were, and {lost} were new"
     ));
     Ok(())
+}
+
+/// How glass splits light, against the laws of Snell and Fresnel in the form with
+/// angles, which the shader does not use.
+fn glass(context: &Context<'_>) -> Result<()> {
+    const ANGLES: u32 = 4096;
+    const INDICES: [f32; 4] = [1.0, 1.33, 1.5, 2.42];
+    let ratios: Vec<f32> = INDICES.iter().flat_map(|&n| [1.0 / n, n]).collect();
+    let extent = vk::Extent2D {
+        width: ANGLES,
+        height: ratios.len() as u32,
+    };
+    let usage = vk::BufferUsageFlags::STORAGE_BUFFER;
+    let given = gpu::buffer(context, gpu::bytes(&ratios), usage)?;
+    let four = vk::Extent2D {
+        width: ANGLES * 4,
+        ..extent
+    };
+    let found = paper(context, four)?;
+    let storage = vk::DescriptorType::STORAGE_BUFFER;
+    let resources = [
+        (storage, Binding::Storage(&given)),
+        (storage, Binding::Storage(&found)),
+    ];
+    let work = Work::new(context, shader!("rust/checks/glass.comp.spv"), &resources)?;
+    // Everything lives until the end, and `run` waits for it.
+    unsafe {
+        context.device.run(WAIT_NS, |api, commands| {
+            work.record(api, commands, ANGLES, extent);
+            show(api, commands);
+        })
+    }?;
+    let (mut through, mut kept) = (0, 0);
+    for (at, got) in (0..).zip(words(&found)?.as_chunks::<4>().0) {
+        let got = got.map(f32::from_bits);
+        let ratio = f64::from(ratios[(at / ANGLES) as usize]);
+        let near =
+            (f64::from(at % ANGLES) + 0.5) / f64::from(ANGLES) * core::f64::consts::FRAC_PI_2;
+        let sine = libm::sin(near) * ratio;
+        if (sine - 1.0).abs() < 1e-5 && ratio != 1.0 {
+            // The last bit decides.
+            continue;
+        }
+        let wanted = if sine >= 1.0 {
+            kept += 1;
+            [1.0, 0.0, 0.0, 0.0]
+        } else {
+            through += 1;
+            let far = libm::asin(sine);
+            let across = libm::sin(near - far) / libm::sin(near + far);
+            let along = libm::tan(near - far) / libm::tan(near + far);
+            let mirrored = (across * across + along * along) / 2.0;
+            [mirrored, sine, -libm::cos(far), 0.0]
+        };
+        // Not a number is never near.
+        let near_it = |(got, wanted): (f32, f64)| (f64::from(got) - wanted).abs() < 2e-3;
+        if !got.into_iter().zip(wanted).all(near_it) {
+            context.platform.log(format_args!(
+                "glass, ratio {ratio}, angle {near}: {got:?} instead of {wanted:?}"
+            ));
+            return Err(Error::Data("what the GPU wrote"));
+        }
+    }
+    context.platform.log(format_args!(
+        "glass: {through} rays went through and {kept} stayed inside, as expected"
+    ));
+    match kept {
+        0 => Err(Error::Data("glass that keeps no light")),
+        _ => Ok(()),
+    }
 }

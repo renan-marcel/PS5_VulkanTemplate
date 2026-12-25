@@ -33,3 +33,5 @@ raytracingsoftshadows.mask 540 600 60 30 250 255 # Open floor.
 raytracingreflections 515 665 8 8 40 52          # The sign behind the camera, in the gold ball.
 raytracingreflections.gaps 515 665 8 8 40 52     # The same.
 raytracingreflections.picture 515 665 8 8 55 70  # The picture does not know it.
+raytracingrefractions.count 370 509 10 18 9 13  # Three surfaces at the middle of the ball, and no cut.
+raytracingrefractions.count 640 270 10 18 0 0   # No glass here.

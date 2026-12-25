@@ -48,3 +48,13 @@ Corner corner(Thing thing, uint triangle, vec2 inside)
 	}
 	return result;
 }
+
+// Out of a closed surface, from its corners alone. Its length says nothing.
+vec3 out_of(Thing thing, uint triangle)
+{
+	vec3 at[3];
+	for (int i = 0; i < 3; i++) {
+		at[i] = numbers((thing.vertex + indices.corners[thing.index + triangle * 3 + i]) * 14);
+	}
+	return cross(at[1] - at[0], at[2] - at[0]);
+}

@@ -1,0 +1,104 @@
+#version 460
+#extension GL_EXT_ray_tracing : require
+#extension GL_GOOGLE_include_directive : require
+
+#include "../rays/camera.glsl"
+#include "../rays/sky.glsl"
+#include "../rays/glass.glsl"
+#include "found.glsl"
+
+layout (set = 0, binding = 0) uniform accelerationStructureEXT scene;
+layout (set = 0, binding = 1, rgba8) writeonly uniform image2D picture;
+
+layout (location = 0) rayPayloadEXT Found found;
+layout (location = 1) rayPayloadEXT float open;
+
+const uint MATTE = 1;
+const int ROOM = 6;
+
+struct Ray {
+	vec3 from;
+	vec3 way;
+	vec3 left; // How much of its light reaches the camera.
+};
+Ray waiting[ROOM];
+int count = 0;
+vec3 color = vec3(0.0);
+
+// Follow this one later. If that is not worth it, it sees the sky.
+void later(vec3 from, vec3 way, vec3 left)
+{
+	if (count == ROOM || max(left.r, max(left.g, left.b)) < 0.004) {
+		color += left * sky(way);
+		return;
+	}
+	waiting[count++] = Ray(from, way, left);
+}
+
+vec3 matte(vec3 place)
+{
+	// Glass casts no shadow: nobody follows the light that it bends.
+	open = 0.0;
+	uint flags = gl_RayFlagsOpaqueEXT | gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT;
+	vec3 surface = found.color, normal = found.normal;
+	traceRayEXT(scene, flags, MATTE, 0, 0, 1, place + normal * 0.001, 0.0, SUN, 1000.0, 1);
+	return surface * (around(normal) + sun(normal) * open);
+}
+
+// Flags: the index of the glass, how many rays a pixel may follow, how strong the
+// glass takes light away, and whether to show the work instead.
+void main()
+{
+	float index = uintBitsToFloat(camera.flags.x), taken = uintBitsToFloat(camera.flags.z);
+	uint limit = camera.flags.y, rays = 0, surfaces = 0;
+	vec3 origin, way;
+	look(gl_LaunchIDEXT.xy, gl_LaunchSizeEXT.xy, origin, way);
+	waiting[count++] = Ray(origin, way, vec3(1.0));
+	for (; rays < limit && count > 0; rays++) {
+		Ray ray = waiting[--count];
+		traceRayEXT(scene, gl_RayFlagsOpaqueEXT, 0xff, 0, 0, 0, ray.from, 0.0, ray.way, 1000.0, 0);
+		if (found.far < 0.0) {
+			color += ray.left * sky(ray.way);
+			continue;
+		}
+		vec3 place = ray.from + ray.way * found.far;
+		if (found.side == 0.0) {
+			color += ray.left * matte(place);
+			continue;
+		}
+		surfaces++;
+		if (found.side < 0.0) {
+			// It came through the glass.
+			ray.left *= exp(-found.color * taken * found.far);
+		}
+		vec3 normal = found.normal, step = normal * 0.0005;
+		Split parts = split(ray.way, normal, found.side > 0.0 ? 1.0 / index : index);
+		vec3 back = reflect(ray.way, normal);
+		// The stronger one goes last, which is the next that is followed.
+		if (parts.mirrored > 0.5) {
+			if (parts.mirrored < 1.0) {
+				later(place - step, parts.through, ray.left * (1.0 - parts.mirrored));
+			}
+			later(place + step, back, ray.left * parts.mirrored);
+		} else {
+			if (parts.mirrored > 0.0) {
+				later(place + step, back, ray.left * parts.mirrored);
+			}
+			later(place - step, parts.through, ray.left * (1.0 - parts.mirrored));
+		}
+	}
+	// Those that are left see the sky.
+	bool cut = count > 0;
+	while (count > 0) {
+		Ray ray = waiting[--count];
+		color += ray.left * sky(ray.way);
+	}
+	if (camera.flags.w != 0) {
+		// Blue for each surface of glass, red where the limit ended it.
+		color = vec3(cut ? 0.8 : 0.0, 0.0, min(float(surfaces) / 8.0, 1.0));
+	}
+	if (any(isnan(color)) || any(isinf(color))) {
+		color = vec3(1.0, 0.0, 1.0);
+	}
+	imageStore(picture, ivec2(gl_LaunchIDEXT.xy), vec4(color, 1.0));
+}

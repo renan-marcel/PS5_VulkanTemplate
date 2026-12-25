@@ -33,3 +33,6 @@ raytracingreflections.query raytracingreflections 0.02
 raytracingreflections.flat raytracingreflections.glass 1 34 77 12 20
 raytracingreflections.gaps raytracingreflections 1
 raytracingreflections.most raytracingreflections.full 1.5
+raytracingrefractions.air raytracingrefractions.none 0.05
+raytracingrefractions.many raytracingrefractions 0.5
+raytracingrefractions.two raytracingrefractions.ball 0.5
