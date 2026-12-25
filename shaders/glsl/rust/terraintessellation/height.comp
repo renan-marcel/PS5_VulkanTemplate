@@ -1,0 +1,42 @@
+#version 450
+#extension GL_GOOGLE_include_directive : require
+#include "../common/noise.glsl"
+
+// The heights of the land, two of 16 bits in each word. terrain.rs does the same.
+layout (local_size_x = 64) in;
+
+layout (set = 0, binding = 0) writeonly buffer Words { uint words[]; };
+
+layout (push_constant) uniform Settings {
+	uint side;
+} settings;
+
+float height(vec2 place)
+{
+	float sum = 0.0, size = 0.5, part = 1.0;
+	vec2 at = place * 5.0 + 17.0;
+	for (int i = 0; i < 8; i++) {
+		// Ridges, which are rough only where they are high.
+		float ridge = 1.0 - abs(2.0 * noise(at) - 1.0);
+		ridge *= ridge * part;
+		sum += ridge * size;
+		part = clamp(ridge * 1.7, 0.0, 1.0);
+		size *= 0.5;
+		at = at * 2.0 + 31.0;
+	}
+	// A valley goes through the middle.
+	float middle = 0.5 + (noise(vec2(3.0, place.y * 5.0 + 9.0)) - 0.5) * 0.22;
+	float away = clamp((abs(place.x - middle) - 0.015) / 0.24, 0.0, 1.0);
+	away = away * away * (3.0 - 2.0 * away);
+	return clamp(sum * (0.10 + 0.90 * away) + 0.02, 0.0, 1.0);
+}
+
+void main()
+{
+	uint word = gl_WorkGroupID.y * gl_NumWorkGroups.x * 64u + gl_GlobalInvocationID.x;
+	uint first = word * 2u;
+	vec2 place = vec2(first % settings.side, first / settings.side);
+	uint low = uint(height(place / float(settings.side)) * 65535.0 + 0.5);
+	uint high = uint(height((place + vec2(1.0, 0.0)) / float(settings.side)) * 65535.0 + 0.5);
+	words[word] = low | high << 16;
+}

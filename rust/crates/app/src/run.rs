@@ -222,6 +222,7 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
         draw_indirect_first_instance: found.draw_indirect_first_instance,
         sample_rate_shading: found.sample_rate_shading,
         large_points: found.large_points,
+        tessellation_shader: found.tessellation_shader,
         ..Default::default()
     };
     let mut newest = vk::PhysicalDeviceVulkan13Features::default().dynamic_rendering(true);

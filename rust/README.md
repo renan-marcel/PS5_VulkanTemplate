@@ -1,6 +1,6 @@
 # Amostras Vulkan em Rust para PS5
 
-Versão em Rust do demo deste repositório: 28 amostras, com gráficos 3D e interfaces
+Versão em Rust do demo deste repositório: 29 amostras, com gráficos 3D e interfaces
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
@@ -31,6 +31,7 @@ Tudo abaixo roda no PS5.
 | Reflexos | `planarreflections`, `water` |
 | Modelos e materiais | `gltfloading`, `pbrtexture`, `texturemipmapgen`, `parallaxmapping` |
 | Luz e sombra | `shadowmapping`, `deferred`, `bloom`, `rayquery`, `ssao`, `shadowmappingcascade` |
+| Terreno | `terraintessellation` |
 | Muitos objetos | `instancing`, `indirectdraw`, `computeparticles`, `computecloth`, `computecullandlod` |
 | Recursos do Vulkan | `multisampling`, `dynamicrendering`, `descriptorindexing`, `meshshader` |
 | Janelas | `imgui`: ajustes sobre uma cena 3D |
@@ -94,6 +95,7 @@ esquerdo anda e o direito olha em volta.
 | `ssao` | Efeito | Qualidade | Só o efeito |
 | `shadowmappingcascade` | Sombras | Quantos mapas | Cor de cada mapa |
 | `planarreflections` | Espelho | Resolução do espelho | Mostra o espelho |
+| `terraintessellation` | Tesselação ou malhas fixas | Detalhe | Densidade e arestas |
 | `water` | Lança uma bola | Ondas | Mostra as imagens que a água usa; esquerda e direita mudam a resolução |
 | `parallaxmapping` | Método | Sombras das pedras | Compara os métodos |
 | `rayquery` | Para a luz | | |

@@ -250,6 +250,19 @@ pub fn upload(
     pixels: &[u8],
     reduce: bool,
 ) -> Result<Image> {
+    let usage = vk::BufferUsageFlags::TRANSFER_SRC;
+    let staging = Buffer::with(context.device, pixels, usage)?;
+    paint(context, format, extent, &staging, reduce)
+}
+
+/// The same from a buffer, which nothing else may use now.
+pub fn paint(
+    context: &Context<'_>,
+    format: vk::Format,
+    extent: vk::Extent2D,
+    pixels: &Buffer,
+    reduce: bool,
+) -> Result<Image> {
     let device = context.device;
     let wanted = vk::FormatFeatureFlags::SAMPLED_IMAGE_FILTER_LINEAR
         | vk::FormatFeatureFlags::BLIT_SRC
@@ -272,11 +285,10 @@ pub fn upload(
         aspect: vk::ImageAspectFlags::COLOR,
     };
     let image = Image::new(device, &info)?;
-    let staging = Buffer::with(device, pixels, vk::BufferUsageFlags::TRANSFER_SRC)?;
     // The caller gives every pixel, and nothing else uses the objects.
     unsafe {
         device.run(WAIT_NS, |api, commands| {
-            fill(api, commands, &staging, &image);
+            fill(api, commands, pixels, &image);
         })
     }?;
     Ok(image)

@@ -6,6 +6,7 @@ use crate::{
     camera::Camera,
     cloth::{Cloth, STEP, at_rest, stretch},
     culling::{Culling, LODS, View},
+    draw::{self, Look},
     gpu::{self, shader},
     model::moved,
     run::WAIT_NS,
@@ -13,11 +14,12 @@ use crate::{
         computecloth::forces,
         computecullandlod::scatter,
         gltfskinning::{self, BEFORE_JOINTS, UNIFORM},
+        terraintessellation::{TEXELS, height, heights},
     },
 };
 use alloc::{format, vec, vec::Vec};
 use core::f32::consts::FRAC_PI_2;
-use glam::{Quat, Vec3, Vec4};
+use glam::{Quat, Vec2, Vec3, Vec4};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, ImagePart, Pipeline,
     PipelineLayout, Place, Role, Slot, Stage, ash, levels, vk,
@@ -31,6 +33,8 @@ const ALL: &[(&str, Check)] = &[
     ("skins", skins),
     ("culling", culling),
     ("cloth", cloth),
+    ("land", land),
+    ("patches", patches),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails
@@ -638,5 +642,193 @@ fn cloth(context: &Context<'_>) -> Result<()> {
             return Err(Error::Data("what the GPU wrote"));
         }
     }
+    Ok(())
+}
+
+/// The heights that the GPU found against those of the CPU, at many places.
+fn land(context: &Context<'_>) -> Result<()> {
+    let found = heights(context, vk::BufferUsageFlags::empty())?;
+    let size = vk::Extent2D {
+        width: TEXELS / 2,
+        height: TEXELS,
+    };
+    let seen = paper(context, size)?;
+    let all = [vk::BufferCopy::default().size(seen.size() as u64)];
+    // The run ends before the next one starts.
+    unsafe {
+        context.device.run(WAIT_NS, |api, commands| {
+            api.cmd_copy_buffer(commands, found.raw(), seen.raw(), &all);
+            show(api, commands);
+        })
+    }?;
+    let words = words(&seen)?;
+    let mut most = 0;
+    for at in (0..TEXELS * TEXELS).step_by(977) {
+        let word = words[at as usize / 2];
+        let gpu = word >> (16 * (at % 2)) & 0xffff;
+        let place = Vec2::new((at % TEXELS) as f32, (at / TEXELS) as f32) / TEXELS as f32;
+        let cpu = libm::roundf(height(place) * 65535.0) as u32;
+        most = most.max(gpu.abs_diff(cpu));
+    }
+    // Two of 65535 are less than a centimeter.
+    if most > 2 {
+        context.platform.log(format_args!(
+            "land: heights differ by up to {most} of 65535"
+        ));
+        return Err(Error::Data("what the GPU wrote"));
+    }
+    Ok(())
+}
+
+/// Cut a patch into parts and count them, and look for gaps between two patches
+/// of different numbers of parts.
+fn patches(context: &Context<'_>) -> Result<()> {
+    const SIDE: u32 = 256;
+    if context.features.tessellation_shader != vk::TRUE {
+        context
+            .platform
+            .log(format_args!("patches: not run, the GPU cannot tessellate"));
+        return Ok(());
+    }
+    let device = context.device;
+    let extent = vk::Extent2D {
+        width: SIDE,
+        height: SIDE,
+    };
+    let info = ImageInfo {
+        format: CANVAS,
+        extent,
+        levels: 1,
+        samples: vk::SampleCountFlags::TYPE_1,
+        usage: vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED,
+        aspect: vk::ImageAspectFlags::COLOR,
+    };
+    let image = Image::new(device, &info)?;
+    let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
+    let exact = gpu::sampler(context, vk::Filter::NEAREST, edge, 1.0)?;
+    let seen = paper(context, extent)?;
+    let resources = [
+        (
+            vk::DescriptorType::COMBINED_IMAGE_SAMPLER,
+            Binding::Texture(&image, &exact),
+        ),
+        (vk::DescriptorType::STORAGE_BUFFER, Binding::Storage(&seen)),
+    ];
+    let look = Work::new(context, shader!("rust/checks/look.comp.spv"), &resources)?;
+    let [vertex, control, evaluation] = [
+        vk::ShaderStageFlags::VERTEX,
+        vk::ShaderStageFlags::TESSELLATION_CONTROL,
+        vk::ShaderStageFlags::TESSELLATION_EVALUATION,
+    ];
+    let stages = vertex | control | evaluation;
+    let words_ = vk::PushConstantRange::default()
+        .stage_flags(stages)
+        .size(32);
+    let layout = PipelineLayout::new(device, &[], &[words_])?;
+    let fragment = vk::ShaderStageFlags::FRAGMENT;
+    let pipeline = Look {
+        shaders: &[
+            Stage::new(vertex, shader!("rust/checks/patch.vert.spv")),
+            Stage::new(control, shader!("rust/checks/patch.tesc.spv")),
+            Stage::new(evaluation, shader!("rust/checks/patch.tese.spv")),
+            Stage::new(fragment, shader!("rust/checks/patch.frag.spv")),
+        ],
+        shape: vk::PrimitiveTopology::PATCH_LIST,
+        points: 4,
+        colors: &[CANVAS],
+        ..Look::DEFAULT
+    };
+    // The shaders have these constants and no resources.
+    let pipeline = unsafe { pipeline.build(&layout) }?;
+    let target = Role {
+        layout: vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL,
+        stages: vk::PipelineStageFlags::COLOR_ATTACHMENT_OUTPUT,
+        access: vk::AccessFlags::COLOR_ATTACHMENT_WRITE,
+    };
+    let picture = |parts: [f32; 4], pair: bool| -> Result<Vec<u32>> {
+        let [a, b, c, d] = parts.map(f32::to_bits);
+        let settings = [a, b, c, d, pair.into(), 0, 0, 0];
+        let color = vk::RenderingAttachmentInfo::default()
+            .image_view(image.view())
+            .image_layout(target.layout)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .store_op(vk::AttachmentStoreOp::STORE);
+        let colors = [color];
+        let pass = vk::RenderingInfo::default()
+            .render_area(extent.into())
+            .layer_count(1)
+            .color_attachments(&colors);
+        // Each run ends before the next one starts.
+        unsafe {
+            device.run(WAIT_NS, |api, commands| {
+                image.change(api, commands, Role::NEW, target);
+                api.cmd_begin_rendering(commands, &pass);
+                draw::view(api, commands, extent);
+                let point = vk::PipelineBindPoint::GRAPHICS;
+                api.cmd_bind_pipeline(commands, point, pipeline.raw());
+                let bytes = gpu::bytes(&settings);
+                api.cmd_push_constants(commands, layout.raw(), stages, 0, bytes);
+                api.cmd_draw(commands, if pair { 8 } else { 4 }, 1, 0, 0);
+                api.cmd_end_rendering(commands);
+                image.change(api, commands, target, Role::COMPUTE_TEXTURE);
+                look.record(api, commands, 0, extent);
+                show(api, commands);
+            })
+        }?;
+        words(&seen)
+    };
+    let fail = |what: &str, parts: &[f32], count: usize| {
+        context
+            .platform
+            .log(format_args!("patches {parts:?}: {count} pixels {what}"));
+        Err(Error::Data("what the GPU drew"))
+    };
+    // Vertices are black and bright in turn, so colors go up and down once for
+    // every two parts.
+    for parts in [1, 2, 4, 8] {
+        let wave = |at: u32| {
+            let at = (at as f32 + 0.5) / SIDE as f32 * parts as f32;
+            let part = at - libm::floorf(at);
+            255.0
+                * if (at as u32).is_multiple_of(2) {
+                    part
+                } else {
+                    1.0 - part
+                }
+        };
+        let wrong = |(at, word): (u32, &u32)| {
+            let (x, y) = (at % SIDE, at / SIDE);
+            let near = |found: u32, at: u32| ((found & 255) as f32 - wave(at)).abs() < 2.0;
+            !near(*word, x) || !near(word >> 8, y)
+        };
+        let words = picture([parts as f32; 4], false)?;
+        let wrong = (0..).zip(&words).filter(|&pair| wrong(pair)).count();
+        if wrong > 0 {
+            return fail("are wrong", &[parts as f32], wrong);
+        }
+    }
+    // Whatever each of two patches has, their common edge must be the same.
+    let holes = |words: &[u32]| words.iter().filter(|&&word| word >> 16 & 255 == 0).count();
+    let mut tried = 0;
+    for own in [1.0, 5.0, 24.0] {
+        for other in [1.0, 2.0, 11.5, 64.0] {
+            for common in [1.0, 2.0, 2.7, 3.0, 8.0, 13.2, 64.0] {
+                let parts = [own, common, common, other];
+                let holes = holes(&picture(parts, true)?);
+                if holes > 0 {
+                    return fail("between two patches are empty", &parts, holes);
+                }
+                tried += 1;
+            }
+        }
+    }
+    // This check must be able to see a gap.
+    let gaps = holes(&picture([4.0, 3.0, 8.0, 4.0], true)?);
+    if gaps == 0 {
+        return fail("are empty where some must be", &[3.0, 8.0], gaps);
+    }
+    context.platform.log(format_args!(
+        "patches: {tried} pairs without a gap, and {gaps} empty pixels with a wrong edge"
+    ));
     Ok(())
 }
