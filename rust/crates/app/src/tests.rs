@@ -284,6 +284,8 @@ fn reference_runs_save_every_sample() {
             ) => entry.frames,
             ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,
             ("temporalupscale" | "orbitalstation", _) => 96,
+            ("raytracingdenoiser", "clean" | "cleanopen" | "cleanmirrors") => 1,
+            ("raytracingdenoiser", _) => 61,
             _ => 1,
         };
         let drawn = |step: &u32| step.is_multiple_of(10) || entry.frames - step <= needs;

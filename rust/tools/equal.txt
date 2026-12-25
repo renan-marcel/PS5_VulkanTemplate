@@ -43,3 +43,7 @@ raytracingprocedural.triangles raytracingprocedural 0.4
 raytracingprocedural.trianglesnormals raytracingprocedural.normals 0.3
 raytracingprocedural.trianglesmany raytracingprocedural.many 0.6
 raytracingprocedural.1080 raytracingprocedural 2
+raytracingdenoiser raytracingdenoiser.clean 0.5 51 51 48 48
+raytracingdenoiser.open raytracingdenoiser.cleanopen 0.3 51 51 48 48
+raytracingdenoiser.mirrors raytracingdenoiser.cleanmirrors 0.8 51 51 48 48
+raytracingdenoiser.bilateral raytracingdenoiser.clean 0.8 51 1 48 48

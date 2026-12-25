@@ -1,0 +1,106 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+
+// Mixes each pixel with those around it.
+
+#define NO_RAYS
+#include "../rays/room.glsl"
+#include "../rays/seen.glsl"
+#include "../rays/rough.glsl"
+
+layout (local_size_x = 8, local_size_y = 8) in;
+
+layout (set = 2, binding = 0, rgba16f) writeonly uniform image2D result;
+layout (set = 2, binding = 1) uniform sampler2D noisy;
+layout (set = 2, binding = 2) uniform sampler2D signal;
+layout (set = 2, binding = 3) uniform sampler2D surfaces;
+
+layout (push_constant) uniform Settings {
+	uint kind;     // 0: only by distance. 1: also by surface. 2: one of many steps.
+	int spacing;   // Pixels between those that count.
+	uint mirrored; // The signal is what surfaces mirror.
+};
+
+float bright(vec3 color)
+{
+	return dot(color, vec3(0.25, 0.5, 0.25));
+}
+
+void main()
+{
+	ivec2 pixel = ivec2(gl_GlobalInvocationID.xy), size = imageSize(result);
+	if (any(greaterThanEqual(pixel, size))) {
+		return;
+	}
+	vec4 own = texelFetch(noisy, pixel, 0);
+	Start from;
+	if (!start(pixel, size, from) || own.a <= 0.0) {
+		imageStore(result, pixel, vec4(own.rgb, 0.0));
+		return;
+	}
+	// Light from things close to a mirror comes from a smaller part of it.
+	float wide = 1e3;
+	if (mirrored != 0 && kind != 0) {
+		float shine = texelFetch(surfaces, stands_for(pixel, size, textureSize(surfaces, 0)), 0).a;
+		float near = 0.0, count = 0.0;
+		for (int i = 0; i < 9; i++) {
+			float far = texelFetch(signal, clamp(pixel + ivec2(i % 3, i / 3) - 1, ivec2(0), size - 1), 0).a;
+			near += far > 0.0 ? 1.0 / far : 0.0;
+			count += far > 0.0 ? 1.0 : 0.0;
+		}
+		float far = count / max(near, 1e-3);
+		wide = rough_of(shine) * far / (far + from.far) * abs(room.lens.y) * 0.5 * float(size.y);
+		if (wide < 0.5) {
+			imageStore(result, pixel, vec4(own.rgb, 1.0));
+			return;
+		}
+	}
+	// How noisy it is here. Real edges are larger than that.
+	float slack = 1e3;
+	if (kind == 2) {
+		float sum = 0.0, squares = 0.0, count = 0.0;
+		for (int i = 0; i < 9; i++) {
+			vec4 value = texelFetch(noisy, clamp(pixel + ivec2(i % 3, i / 3) - 1, ivec2(0), size - 1), 0);
+			if (value.a > 0.0) {
+				float b = bright(value.rgb);
+				sum += b;
+				squares += b * b;
+				count += 1.0;
+			}
+		}
+		sum /= count;
+		slack = 3.0 * sqrt(max(squares / count - sum * sum, 0.0)) + 0.03;
+	}
+	int reach = kind == 2 ? 2 : 3;
+	float narrow = kind == 2 ? 1.2 : 1.5;
+	vec3 all_ = own.rgb;
+	float weights = 1.0;
+	for (int y = -reach; y <= reach; y++) {
+		for (int x = -reach; x <= reach; x++) {
+			ivec2 step_ = ivec2(x, y), other = pixel + step_ * spacing;
+			if (step_ == ivec2(0) || any(lessThan(other, ivec2(0))) || any(greaterThanEqual(other, size))) {
+				continue;
+			}
+			vec4 value = texelFetch(noisy, other, 0);
+			float square = float(x * x + y * y);
+			float weight = exp(-square / (2.0 * narrow * narrow));
+			if (value.a <= 0.0) {
+				continue;
+			}
+			if (kind != 0) {
+				Start there;
+				if (!start(other, size, there)) {
+					continue;
+				}
+				float off = abs(dot(from.fine, there.place - from.place));
+				weight *= exp(-off / (0.004 + 0.002 * from.far));
+				weight *= pow(max(dot(from.fine, there.fine), 0.0), 32.0);
+				weight *= exp(-square * float(spacing * spacing) / (2.0 * wide * wide));
+				weight *= exp(-abs(bright(value.rgb) - bright(own.rgb)) / slack);
+			}
+			all_ += value.rgb * weight;
+			weights += weight;
+		}
+	}
+	imageStore(result, pixel, vec4(all_ / weights, 1.0));
+}
