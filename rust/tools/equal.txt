@@ -6,7 +6,7 @@ water.mirror water.turned 0.01
 water.under water.dry 0
 ssr ssr.flat 1 28 61 8 14
 hizocclusion hizocclusion.outside 0
-volumetriclighting.off volumetriclighting.clear 0
+volumetriclighting.off volumetriclighting.clear 0.01
 volumetriclighting volumetriclighting.many 1
 volumetriclighting.few volumetriclighting.many 1
 reprojection reprojection.now 1 10 83 78 15

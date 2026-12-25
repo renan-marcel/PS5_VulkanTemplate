@@ -673,7 +673,8 @@ fn cloth(context: &Context<'_>) -> Result<()> {
                 }
             }
         }
-        // Rounding errors must not decide what the picture shows after 60 steps.
+        // Rounding errors must not decide what the picture shows after 60 steps. A
+        // pixel of the references is 23 mm there, and a PS5 has 4.5.
         let place = |words: &[u32]| Vec3::from([words[0], words[1], words[2]].map(f32::from_bits));
         let pairs = runs[0][19].chunks_exact(4).zip(runs[2][19].chunks_exact(4));
         let mut drift: Vec<f32> = pairs.map(|(a, b)| place(a).distance(place(b))).collect();
@@ -699,7 +700,7 @@ fn cloth(context: &Context<'_>) -> Result<()> {
              touched the ball, an error grows to {:.3} mm",
             drift * 1000.0
         ));
-        if wrong > 0 || !same || touched == 0 || longest > 1.25 || drift > 3e-3 {
+        if wrong > 0 || !same || touched == 0 || longest > 1.25 || drift > 6e-3 {
             context.platform.log(format_args!(
                 "cloth {side}x{side}: {wrong} points wrong, the same again: {same}"
             ));

@@ -16,10 +16,7 @@ float line(float at, float width)
 	return clamp((width - away) / pixel + 0.5, 0.0, 1.0) * min(width * 2.0 / pixel + 0.2, 1.0);
 }
 
-float random(vec2 at)
-{
-	return fract(sin(dot(at, vec2(12.9898, 78.233))) * 43758.5453);
-}
+#include "random.glsl"
 
 // A display with graphs and rows, which change a few times each second.
 vec3 display(vec2 at, float own)

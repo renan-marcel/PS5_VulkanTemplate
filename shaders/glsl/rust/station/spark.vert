@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #include "scene.glsl"
+#include "random.glsl"
 
 layout (location = 0) out vec2 outCorner; // From -1 to 1, across and along the way.
 layout (location = 1) out vec3 outColor;
@@ -8,7 +9,7 @@ layout (location = 2) out float outAway;
 
 float random(float at)
 {
-	return fract(sin(at * 91.7) * 47453.5453);
+	return random(vec2(at, 0.0));
 }
 
 vec3 place_at(vec3 way, float age)

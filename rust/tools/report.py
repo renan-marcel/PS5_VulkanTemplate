@@ -2,11 +2,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Compare the results of `sample scenarios` from several computers.
 
-    report.py FOLDER... > report.md
+    report.py [MODEL=]FOLDER... > report.md
 
 Each folder holds the files of one run, as in `benchmarks`. bench.py checks every
 file first. Fat, Slim and Pro always have a column, and what nobody measured is
 written as such. Several folders may be of one console: the last one wins.
+`fat=FOLDER` names the console of a run that did not have its `console` line.
 """
 import contextlib
 import io
@@ -108,6 +109,9 @@ def leaks(document):
 
 def load(folder):
     found = {}
+    model, _, rest = folder.partition("=")
+    known = CONSOLES.get(model) if rest else None
+    folder = rest if known else folder
     paths = sorted(Path(folder).glob("*.json"))
     if not paths:
         sys.exit(f"{folder}: no results")
@@ -118,7 +122,9 @@ def load(folder):
         if problem:
             sys.exit(problem)
         document = json.loads(path.read_text(encoding="utf-8"))
-        found.setdefault(column(document), {})[path.stem] = document
+        name = column(document)
+        name = known if known and name == UNKNOWN else name
+        found.setdefault(name, {})[path.stem] = document
     return found
 
 
