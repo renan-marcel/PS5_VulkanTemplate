@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! The whole program against a simulated driver.
 use crate::{
-    Error, Fill, Platform, Settings, input::PadSample, input::button, run, samples, settings, tests,
+    Error, Extras, Fill, Platform, Settings, input::PadSample, input::button, run, samples,
+    samples::Group, settings, tests,
 };
 use alloc::{string::String, vec::Vec};
 use core::{cell::Cell, cell::RefCell, fmt};
@@ -717,4 +718,60 @@ fn broken_surroundings_are_reported() {
     let expected = ps5_vulkan::Error::Timeout("vkWaitForFences");
     assert_eq!(result, Err(Error::Vulkan(expected)));
     assert!(vec!["Instance"] != report().live && report().problems.is_empty());
+}
+
+/// Each way of tracing rays can be missing alone. The rest stays, and the log
+/// says what is missing.
+#[test]
+fn rays_may_be_missing() {
+    use ps5_vulkan::ash::khr;
+    let (query, pipeline) = ("ray queries", "ray tracing pipelines");
+    for (without, lacks) in [
+        (None, [].as_slice()),
+        (Some(khr::ray_query::NAME), &[query]),
+        (Some(khr::ray_tracing_pipeline::NAME), &[pipeline]),
+        (Some(khr::acceleration_structure::NAME), &[query, pipeline]),
+    ] {
+        let plan = || Plan {
+            without,
+            ..Plan::default()
+        };
+        let desk = Desk::default();
+        let result = go(
+            plan(),
+            &desk,
+            Output::Display,
+            &counted("starter", 2, false),
+        );
+        assert_eq!(result, Ok(()), "{without:?}");
+        clean("starter without rays");
+        let lines = desk.lines.borrow();
+        let line = lines.iter().find(|l| l.starts_with("this GPU has no "));
+        for name in [query, pipeline] {
+            let said = line.is_some_and(|line| line.contains(name));
+            assert_eq!(said, lacks.contains(&name), "{without:?} {line:?}");
+        }
+        for entry in samples::ALL
+            .iter()
+            .filter(|e| e.group == Group::Rays || e.name == "rayquery")
+        {
+            let extras = Extras {
+                rays: !lacks.contains(&query),
+                tracing: !lacks.contains(&pipeline),
+                ..Extras::default()
+            };
+            let result = go(
+                plan(),
+                &Desk::default(),
+                Output::Display,
+                &counted(entry.name, 2, false),
+            );
+            let wanted = match (entry.needs)(&extras) {
+                true => Ok(()),
+                false => Err(Error::Sample(entry.name.into())),
+            };
+            assert_eq!(result, wanted, "{} {without:?}", entry.name);
+            clean("rays");
+        }
+    }
 }

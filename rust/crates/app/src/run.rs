@@ -12,7 +12,7 @@ use alloc::{format, rc::Rc, vec::Vec};
 use core::cell::Cell;
 use ps5_vulkan::{
     Device, DisplayMode, Frame, Image, ImageInfo, ImageUse, ImageView, Instance, Output, Pending,
-    Recording, Surface, Swapchain, SwapchainInfo, ash, vk,
+    RayLimits, RayTable, Recording, Surface, Swapchain, SwapchainInfo, ash, vk,
 };
 
 const FORMAT: vk::SurfaceFormatKHR = vk::SurfaceFormatKHR {
@@ -221,12 +221,32 @@ pub struct Extras {
     pub mesh: bool,
     /// Trace rays from any shader.
     pub rays: bool,
+    /// Trace rays with shaders of their own, over a whole 4K picture.
+    pub tracing: bool,
     /// Read buffers by their address.
     pub address: bool,
     /// Put descriptors into the commands.
     pub pushed: bool,
     /// Put descriptors into buffers.
     pub tables: bool,
+}
+
+impl Extras {
+    /// What this GPU lacks, for the log.
+    pub fn missing(&self) -> Vec<&'static str> {
+        [
+            (self.indexing, "descriptor indexing"),
+            (self.mesh, "mesh shaders"),
+            (self.rays, "ray queries"),
+            (self.tracing, "ray tracing pipelines"),
+            (self.address, "buffer addresses"),
+            (self.pushed, "push descriptors"),
+            (self.tables, "descriptor buffers"),
+        ]
+        .into_iter()
+        .filter_map(|(has, name)| (!has).then_some(name))
+        .collect()
+    }
 }
 
 fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeatures, Extras)> {
@@ -237,6 +257,7 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
     let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
     let mut structures = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
     let mut rays = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
+    let mut tracing = vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default();
     let mut tables = vk::PhysicalDeviceDescriptorBufferFeaturesEXT::default();
     let mut found = vk::PhysicalDeviceFeatures2::default()
         .push_next(&mut newest)
@@ -244,6 +265,7 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
         .push_next(&mut mesh)
         .push_next(&mut structures)
         .push_next(&mut rays)
+        .push_next(&mut tracing)
         .push_next(&mut tables);
     gpu.features(&mut found);
     // This extension has no feature. Without it the limit stays zero.
@@ -254,17 +276,26 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
         return Err(ps5_vulkan::Error::Unsupported("dynamic rendering").into());
     }
     let all = |list: &[vk::Bool32]| list.iter().all(|&f| f == vk::TRUE);
+    // Both ways of tracing need these.
+    let scenes = all(&[
+        newer.buffer_device_address,
+        structures.acceleration_structure,
+    ]);
+    let limits = RayLimits::of(&gpu);
+    let canvas = gpu.format_features(vk::Format::R16G16B16A16_SFLOAT);
     let extras = Extras {
         indexing: all(&[
             newer.runtime_descriptor_array,
             newer.shader_sampled_image_array_non_uniform_indexing,
         ]),
         mesh: all(&[mesh.mesh_shader, mesh.task_shader]),
-        rays: all(&[
-            newer.buffer_device_address,
-            structures.acceleration_structure,
-            rays.ray_query,
-        ]),
+        rays: scenes && rays.ray_query == vk::TRUE,
+        tracing: scenes
+            && tracing.ray_tracing_pipeline == vk::TRUE
+            && limits.depth > 0
+            && limits.allows([3840, 2160, 1])
+            && RayTable::new(&limits, [1; 4]).is_ok()
+            && canvas.contains(vk::FormatFeatureFlags::STORAGE_IMAGE),
         address: newer.buffer_device_address == vk::TRUE,
         pushed: pushed.max_push_descriptors > 0,
         tables: all(&[newer.buffer_device_address, tables.descriptor_buffer]),
@@ -302,13 +333,22 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
         names.push(ash::ext::mesh_shader::NAME);
         wanted = wanted.push_next(&mut mesh);
     }
-    if extras.rays {
+    let mut tracing =
+        vk::PhysicalDeviceRayTracingPipelineFeaturesKHR::default().ray_tracing_pipeline(true);
+    if extras.rays || extras.tracing {
         names.extend([
             ash::khr::deferred_host_operations::NAME,
             ash::khr::acceleration_structure::NAME,
-            ash::khr::ray_query::NAME,
         ]);
-        wanted = wanted.push_next(&mut structures).push_next(&mut rays);
+        wanted = wanted.push_next(&mut structures);
+    }
+    if extras.rays {
+        names.push(ash::khr::ray_query::NAME);
+        wanted = wanted.push_next(&mut rays);
+    }
+    if extras.tracing {
+        names.push(ash::khr::ray_tracing_pipeline::NAME);
+        wanted = wanted.push_next(&mut tracing);
     }
     let mut tables =
         vk::PhysicalDeviceDescriptorBufferFeaturesEXT::default().descriptor_buffer(true);
@@ -940,6 +980,10 @@ pub unsafe fn run(
     let gpu = device.properties();
     if let Ok(name) = gpu.device_name_as_c_str() {
         platform.log(format_args!("GPU {}", name.to_string_lossy()));
+    }
+    let missing = extras.missing();
+    if !missing.is_empty() {
+        platform.log(format_args!("this GPU has no {}", missing.join(", ")));
     }
     let screen = Screen::open(platform, &device, output, settings.large)?;
     let context = Context {
