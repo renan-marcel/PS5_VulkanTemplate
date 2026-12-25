@@ -14,6 +14,7 @@ use crate::{
     motion::{Film, Moment, Moving, mark, mover},
     occlusion::lens,
     random::Random,
+    rays,
     run::WAIT_NS,
     samples::{
         computecloth::forces,
@@ -52,6 +53,7 @@ const ALL: &[(&str, Check)] = &[
     ("recording", multithreadrecording::check),
     ("descriptors", descriptorbenchmark::check),
     ("geometry", geometrybenchmark::check),
+    ("rays", rays::check),
 ];
 
 /// Run every check. The log has one line for each, and the first one that fails

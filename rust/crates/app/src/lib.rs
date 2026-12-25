@@ -37,6 +37,7 @@ mod occlusion;
 mod pace;
 mod picture;
 mod random;
+mod rays;
 mod reflections;
 mod run;
 pub mod samples;
