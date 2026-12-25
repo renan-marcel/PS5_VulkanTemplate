@@ -276,7 +276,8 @@ fn reference_runs_save_every_sample() {
                 | "memorystress"
                 | "pipelinecache"
                 | "multithreadrecording"
-                | "freezediagnostic",
+                | "freezediagnostic"
+                | "descriptorbenchmark",
                 _,
             ) => entry.frames,
             ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,

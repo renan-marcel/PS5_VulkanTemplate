@@ -4,11 +4,12 @@ use crate::{
     Context, Result, gpu,
     metrics::Pass,
     model::{Model, Part, Picture, Vertex},
+    run::WAIT_NS,
 };
 use alloc::vec::Vec;
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Device, Image, ImageInfo, Pipeline,
-    PipelineCache, PipelineLayout, Recording, Sampler, Stage, ash,
+    PipelineCache, PipelineLayout, Place, Recording, Sampler, Stage, ash,
     vk::{self, AccessFlags as Access, ImageLayout as Layout, PipelineStageFlags as Stages},
 };
 
@@ -80,6 +81,7 @@ pub struct Look<'a> {
     pub samples: vk::SampleCountFlags,
     /// Run the fragment shader for at least this part of the samples.
     pub per_sample: Option<f32>,
+    pub flags: vk::PipelineCreateFlags,
 }
 
 impl Look<'_> {
@@ -99,6 +101,7 @@ impl Look<'_> {
         depth: vk::Format::UNDEFINED,
         samples: vk::SampleCountFlags::TYPE_1,
         per_sample: None,
+        flags: vk::PipelineCreateFlags::empty(),
     };
 
     /// Compile it.
@@ -204,6 +207,7 @@ impl Look<'_> {
             .color_attachment_formats(self.colors)
             .depth_attachment_format(self.depth);
         let mut info = vk::GraphicsPipelineCreateInfo::default()
+            .flags(self.flags)
             .vertex_input_state(&input)
             .input_assembly_state(&assembly)
             .viewport_state(&viewport)
@@ -643,6 +647,108 @@ impl Target {
             ),
         );
     }
+}
+
+/// Draw into a color and a depth image, and give the colors back. `draw` records
+/// into an open pass. The color has four bytes per pixel.
+///
+/// # Safety
+/// `draw` must record valid commands for these formats and `flags`.
+pub unsafe fn read_back(
+    device: &Device,
+    extent: vk::Extent2D,
+    formats: (vk::Format, vk::Format),
+    flags: vk::RenderingFlags,
+    draw: impl FnOnce(&ash::Device, vk::CommandBuffer),
+) -> Result<Vec<u8>> {
+    let info = |format, usage, aspect| ImageInfo {
+        format,
+        extent,
+        levels: 1,
+        samples: vk::SampleCountFlags::TYPE_1,
+        usage,
+        aspect,
+    };
+    let usage = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC;
+    let color = Image::new(device, &info(formats.0, usage, vk::ImageAspectFlags::COLOR))?;
+    let usage = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
+    let depth = Image::new(device, &info(formats.1, usage, depth_aspect(formats.1)))?;
+    let size = (extent.width * extent.height * 4) as usize;
+    let usage = vk::BufferUsageFlags::TRANSFER_DST;
+    let copy = Buffer::new(device, size, usage, Place::Host)?;
+    let barrier = |image: &Image| {
+        vk::ImageMemoryBarrier::default()
+            .image(image.raw())
+            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+            .subresource_range(image.range())
+    };
+    let write = Access::COLOR_ATTACHMENT_WRITE;
+    let drawing = Layout::COLOR_ATTACHMENT_OPTIMAL;
+    let source = Layout::TRANSFER_SRC_OPTIMAL;
+    let far = Layout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    let begin = [
+        barrier(&color).dst_access_mask(write).new_layout(drawing),
+        barrier(&depth)
+            .dst_access_mask(
+                Access::DEPTH_STENCIL_ATTACHMENT_READ | Access::DEPTH_STENCIL_ATTACHMENT_WRITE,
+            )
+            .new_layout(far),
+    ];
+    let end = [barrier(&color)
+        .src_access_mask(write)
+        .dst_access_mask(Access::TRANSFER_READ)
+        .old_layout(drawing)
+        .new_layout(source)];
+    let attachment = |image: &Image, layout| {
+        vk::RenderingAttachmentInfo::default()
+            .image_view(image.view())
+            .image_layout(layout)
+            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .store_op(vk::AttachmentStoreOp::STORE)
+    };
+    let colors = [attachment(&color, drawing)];
+    let one = vk::ClearDepthStencilValue {
+        depth: 1.0,
+        stencil: 0,
+    };
+    let depths = attachment(&depth, far).clear_value(vk::ClearValue { depth_stencil: one });
+    let pass = vk::RenderingInfo::default()
+        .flags(flags)
+        .render_area(extent.into())
+        .layer_count(1)
+        .color_attachments(&colors)
+        .depth_attachment(&depths);
+    let layers = vk::ImageSubresourceLayers {
+        aspect_mask: vk::ImageAspectFlags::COLOR,
+        layer_count: 1,
+        ..Default::default()
+    };
+    let region = vk::BufferImageCopy::default()
+        .image_subresource(layers)
+        .image_extent(extent.into());
+    let shown = vk::MemoryBarrier::default()
+        .src_access_mask(Access::TRANSFER_WRITE)
+        .dst_access_mask(Access::HOST_READ);
+    let none = vk::DependencyFlags::empty();
+    unsafe {
+        device.run(WAIT_NS, |api, commands| {
+            type On = Stages;
+            let (first, draws) = (On::TOP_OF_PIPE, On::ALL_GRAPHICS);
+            api.cmd_pipeline_barrier(commands, first, draws, none, &[], &[], &begin);
+            api.cmd_begin_rendering(commands, &pass);
+            draw(api, commands);
+            api.cmd_end_rendering(commands);
+            api.cmd_pipeline_barrier(commands, draws, On::TRANSFER, none, &[], &[], &end);
+            let (from, to) = (color.raw(), copy.raw());
+            api.cmd_copy_image_to_buffer(commands, from, source, to, &[region]);
+            let (copied, host) = (On::TRANSFER, On::HOST);
+            api.cmd_pipeline_barrier(commands, copied, host, none, &[shown], &[], &[]);
+        })
+    }?;
+    let mut bytes = alloc::vec![0; size];
+    unsafe { copy.read(0, &mut bytes) }?;
+    Ok(bytes)
 }
 
 /// Set the viewport and the scissor to the whole pass.
