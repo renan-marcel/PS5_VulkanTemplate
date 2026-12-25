@@ -8,6 +8,7 @@ pub mod computecloth;
 pub mod computecullandlod;
 mod computeparticles;
 mod deferred;
+pub mod descriptorbenchmark;
 mod descriptorindexing;
 mod dynamicrendering;
 mod foundation;
@@ -137,6 +138,7 @@ pub const ALL: &[Entry] = &[
     multithreadrecording::ENTRY,
     freezediagnostic::ENTRY,
     framepacing::ENTRY,
+    descriptorbenchmark::ENTRY,
     uiscreen::ENTRY,
     uioverlay::ENTRY,
     imgui::ENTRY,
@@ -167,6 +169,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "descriptorbenchmark" => descriptorbenchmark::VARIANTS,
         "memorystress" => memorystress::VARIANTS,
         "texturecompression" => texturecompression::VARIANTS,
         "multithreadrecording" => multithreadrecording::VARIANTS,

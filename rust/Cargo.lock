@@ -67,7 +67,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "mock-driver"
 version = "0.1.0"
-source = "git+https://github.com/renan-marcel/PS5_Vulkan?rev=472b5d1139994e5984b0700e9ac1e7d7d4099f9d#472b5d1139994e5984b0700e9ac1e7d7d4099f9d"
+source = "git+https://github.com/renan-marcel/PS5_Vulkan?rev=8552fe0ed4f8bdbfa44e65c82568b1306685815d#8552fe0ed4f8bdbfa44e65c82568b1306685815d"
 dependencies = [
  "ash",
 ]
@@ -84,7 +84,7 @@ dependencies = [
 [[package]]
 name = "ps5-vulkan"
 version = "0.1.0"
-source = "git+https://github.com/renan-marcel/PS5_Vulkan?rev=472b5d1139994e5984b0700e9ac1e7d7d4099f9d#472b5d1139994e5984b0700e9ac1e7d7d4099f9d"
+source = "git+https://github.com/renan-marcel/PS5_Vulkan?rev=8552fe0ed4f8bdbfa44e65c82568b1306685815d#8552fe0ed4f8bdbfa44e65c82568b1306685815d"
 dependencies = [
  "ash",
 ]

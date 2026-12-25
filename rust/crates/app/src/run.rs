@@ -72,6 +72,8 @@ pub struct Context<'a> {
     pub depth: vk::Format,
     /// Enabled optional features.
     pub features: vk::PhysicalDeviceFeatures,
+    /// Enabled extensions.
+    pub extras: Extras,
     /// The display's mode, if there is a display.
     pub screen: Option<Mode>,
     /// All modes that the display offers.
@@ -219,6 +221,12 @@ pub struct Extras {
     pub mesh: bool,
     /// Trace rays from any shader.
     pub rays: bool,
+    /// Read buffers by their address.
+    pub address: bool,
+    /// Put descriptors into the commands.
+    pub pushed: bool,
+    /// Put descriptors into buffers.
+    pub tables: bool,
 }
 
 fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeatures, Extras)> {
@@ -229,13 +237,18 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
     let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default();
     let mut structures = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default();
     let mut rays = vk::PhysicalDeviceRayQueryFeaturesKHR::default();
+    let mut tables = vk::PhysicalDeviceDescriptorBufferFeaturesEXT::default();
     let mut found = vk::PhysicalDeviceFeatures2::default()
         .push_next(&mut newest)
         .push_next(&mut newer)
         .push_next(&mut mesh)
         .push_next(&mut structures)
-        .push_next(&mut rays);
+        .push_next(&mut rays)
+        .push_next(&mut tables);
     gpu.features(&mut found);
+    // This extension has no feature. Without it the limit stays zero.
+    let mut pushed = vk::PhysicalDevicePushDescriptorPropertiesKHR::default();
+    gpu.more_properties(&mut vk::PhysicalDeviceProperties2::default().push_next(&mut pushed));
     let found = found.features;
     if newest.dynamic_rendering == vk::FALSE {
         return Err(ps5_vulkan::Error::Unsupported("dynamic rendering").into());
@@ -252,6 +265,9 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
             structures.acceleration_structure,
             rays.ray_query,
         ]),
+        address: newer.buffer_device_address == vk::TRUE,
+        pushed: pushed.max_push_descriptors > 0,
+        tables: all(&[newer.buffer_device_address, tables.descriptor_buffer]),
     };
     let features = vk::PhysicalDeviceFeatures {
         sampler_anisotropy: found.sampler_anisotropy,
@@ -268,7 +284,7 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
     let mut newer = vk::PhysicalDeviceVulkan12Features::default()
         .runtime_descriptor_array(extras.indexing)
         .shader_sampled_image_array_non_uniform_indexing(extras.indexing)
-        .buffer_device_address(extras.rays);
+        .buffer_device_address(extras.address);
     let mut mesh = vk::PhysicalDeviceMeshShaderFeaturesEXT::default()
         .mesh_shader(true)
         .task_shader(true);
@@ -291,6 +307,15 @@ fn open_device(instance: &Instance) -> Result<(Device, vk::PhysicalDeviceFeature
             ash::khr::ray_query::NAME,
         ]);
         wanted = wanted.push_next(&mut structures).push_next(&mut rays);
+    }
+    let mut tables =
+        vk::PhysicalDeviceDescriptorBufferFeaturesEXT::default().descriptor_buffer(true);
+    if extras.pushed {
+        names.push(ash::khr::push_descriptor::NAME);
+    }
+    if extras.tables {
+        names.push(ash::ext::descriptor_buffer::NAME);
+        wanted = wanted.push_next(&mut tables);
     }
     let device = Device::with_features(&gpu, &names, &mut wanted)?;
     Ok((device, features, extras))
@@ -922,6 +947,7 @@ pub unsafe fn run(
         color: FORMAT.format,
         depth: screen.depth.info().format,
         features,
+        extras,
         screen: screen.mode,
         modes: &screen.modes,
         watch: Rc::new(Watch::new(

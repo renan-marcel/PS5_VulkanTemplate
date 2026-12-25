@@ -11,10 +11,9 @@ use crate::{
     draw::{self, Look, Target},
     gpu::{self, shader},
     input::Input,
-    lab::{Ask, Buttons, LEFT, Page, RIGHT},
+    lab::{Ask, Buttons, LEFT, Page, Preview, RIGHT},
     metrics::{Pass, Summary, Timing, milliseconds},
     random::Random,
-    run::WAIT_NS,
 };
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::{
@@ -23,10 +22,7 @@ use core::{
     sync::atomic::{AtomicBool, Ordering},
 };
 use glam::{Mat4, Vec3};
-use ps5_vulkan::{
-    Binding, Buffer, DescriptorLayout, DescriptorSet, Image, ImageInfo, Pen, Pipeline,
-    PipelineLayout, Place, Recording, Sheet, Slot, Stage, ash, vk,
-};
+use ps5_vulkan::{Pen, Pipeline, PipelineLayout, Recording, Sheet, Stage, ash, vk};
 
 pub const ENTRY: Entry = Entry {
     name: "multithreadrecording",
@@ -302,11 +298,10 @@ impl Scene {
 }
 
 struct Lab {
-    extent: vk::Extent2D,
     page: Page,
     scene: Scene,
     target: Target,
-    show: (PipelineLayout, Pipeline, DescriptorSet),
+    show: Preview,
     boxes: Vec<[f32; 8]>,
     sheets: [Vec<Sheet>; SLOTS],
     crew: Option<Box<dyn Crew>>,
@@ -326,33 +321,8 @@ impl Lab {
     fn new(context: &Context<'_>, threads: bool) -> Result<Self> {
         let device = context.device;
         let threads = threads && context.variant.get() != "alone";
-        let kind = vk::DescriptorType::COMBINED_IMAGE_SAMPLER;
-        let slot = Slot::new(0, kind, vk::ShaderStageFlags::FRAGMENT);
-        let slots = DescriptorLayout::new(device, &[slot])?;
         let target = Target::sized(device, SIZE, &[COLOR], Some(DEPTH))?;
-        let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
-        let sampler = gpu::sampler(context, vk::Filter::LINEAR, edge, 1.0)?;
-        let set = DescriptorSet::new(&slots, &[Binding::Texture(&target.colors[0], &sampler)])?;
-        let area = vk::PushConstantRange::default()
-            .stage_flags(STAGES)
-            .size(16);
-        let layout = PipelineLayout::new(device, &[&slots], &[area])?;
-        let look = Look {
-            shaders: &[
-                Stage::new(STAGES, shader!("rust/multithreadrecording/show.vert.spv")),
-                Stage::new(
-                    vk::ShaderStageFlags::FRAGMENT,
-                    shader!("rust/multithreadrecording/show.frag.spv"),
-                ),
-            ],
-            hidden: false,
-            hides: false,
-            colors: &[context.color],
-            depth: context.depth,
-            ..Look::DEFAULT
-        };
-        // The shaders read this set and the area.
-        let pipeline = unsafe { look.build(&layout) }?;
+        let show = Preview::new(context, &target.colors[0])?;
         let mut sheets: [Vec<Sheet>; SLOTS] = Default::default();
         for list in &mut sheets {
             for _ in 0..MOST {
@@ -367,11 +337,10 @@ impl Lab {
                 .log(format_args!("recording: {size} threads"));
         }
         Ok(Self {
-            extent: context.extent,
             page: Page::new(context)?,
             scene: Scene::new(context)?,
             target,
-            show: (layout, pipeline, set),
+            show,
             boxes: boxes(LOADS[0]),
             sheets,
             crew,
@@ -587,23 +556,11 @@ impl Sample for Lab {
     }
 
     unsafe fn draw(&mut self, frame: &mut Recording, slot: usize) -> Result<()> {
-        let (layout, pipeline, set) = &self.show;
-        let (left, top, wide) = (1120.0, 210.0, RIGHT - 1120.0);
+        let wide = RIGHT - 1120.0;
         let high = wide * SIZE.height as f32 / SIZE.width as f32;
-        let area = [
-            left / 960.0 - 1.0,
-            top / 540.0 - 1.0,
-            (left + wide) / 960.0 - 1.0,
-            (top + high) / 540.0 - 1.0,
-        ];
         unsafe {
             self.page.draw(frame, slot);
-            draw::view_all(frame, self.extent);
-            frame.bind_pipeline(pipeline, &[]);
-            draw::bind(frame, layout, 0, set);
-            draw::push(frame, layout, STAGES, &area.map(f32::to_bits));
-            let (api, commands) = frame.raw();
-            api.cmd_draw(commands, 6, 1, 0, 0);
+            self.show.draw(frame, [1120.0, 210.0, wide, high]);
         }
         Ok(())
     }
@@ -635,22 +592,6 @@ fn picture(
     crew: Option<&dyn Crew>,
     sheets: &mut [Sheet],
 ) -> Result<Vec<u8>> {
-    let device = context.device;
-    let info = |format, usage, aspect| ImageInfo {
-        format,
-        extent: SIZE,
-        levels: 1,
-        samples: vk::SampleCountFlags::TYPE_1,
-        usage,
-        aspect,
-    };
-    let color = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::TRANSFER_SRC;
-    let color = Image::new(device, &info(COLOR, color, vk::ImageAspectFlags::COLOR))?;
-    let depth = vk::ImageUsageFlags::DEPTH_STENCIL_ATTACHMENT;
-    let depth = Image::new(device, &info(DEPTH, depth, vk::ImageAspectFlags::DEPTH))?;
-    let size = (SIZE.width * SIZE.height * 4) as usize;
-    let usage = vk::BufferUsageFlags::TRANSFER_DST;
-    let copy = Buffer::new(device, size, usage, Place::Host)?;
     let job = scene.job(boxes);
     if !sheets.is_empty() {
         let pens = sheets.iter_mut().map(Sheet::pen);
@@ -659,86 +600,25 @@ fn picture(
         unsafe { share(&job, &pens, crew, || 0) }?;
     }
     let handles: Vec<_> = sheets.iter().map(Sheet::raw).collect();
-    let barrier = |image: &Image| {
-        vk::ImageMemoryBarrier::default()
-            .image(image.raw())
-            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
-            .subresource_range(image.range())
+    let flags = match handles.is_empty() {
+        true => vk::RenderingFlags::empty(),
+        false => vk::RenderingFlags::CONTENTS_SECONDARY_COMMAND_BUFFERS,
     };
-    let write = vk::AccessFlags::COLOR_ATTACHMENT_WRITE;
-    let drawing = vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL;
-    let source = vk::ImageLayout::TRANSFER_SRC_OPTIMAL;
-    let far = vk::ImageLayout::DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    let begin = [
-        barrier(&color).dst_access_mask(write).new_layout(drawing),
-        barrier(&depth)
-            .dst_access_mask(
-                vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_READ
-                    | vk::AccessFlags::DEPTH_STENCIL_ATTACHMENT_WRITE,
-            )
-            .new_layout(far),
-    ];
-    let end = [barrier(&color)
-        .src_access_mask(write)
-        .dst_access_mask(vk::AccessFlags::TRANSFER_READ)
-        .old_layout(drawing)
-        .new_layout(source)];
-    let attachment = |image: &Image, layout| {
-        vk::RenderingAttachmentInfo::default()
-            .image_view(image.view())
-            .image_layout(layout)
-            .load_op(vk::AttachmentLoadOp::CLEAR)
-            .store_op(vk::AttachmentStoreOp::STORE)
-    };
-    let colors = [attachment(&color, drawing)];
-    let one = vk::ClearDepthStencilValue {
-        depth: 1.0,
-        stencil: 0,
-    };
-    let depths = attachment(&depth, far).clear_value(vk::ClearValue { depth_stencil: one });
-    let mut pass = vk::RenderingInfo::default()
-        .render_area(SIZE.into())
-        .layer_count(1)
-        .color_attachments(&colors)
-        .depth_attachment(&depths);
-    if !handles.is_empty() {
-        pass = pass.flags(vk::RenderingFlags::CONTENTS_SECONDARY_COMMAND_BUFFERS);
-    }
-    let layers = vk::ImageSubresourceLayers {
-        aspect_mask: vk::ImageAspectFlags::COLOR,
-        layer_count: 1,
-        ..Default::default()
-    };
-    let region = vk::BufferImageCopy::default()
-        .image_subresource(layers)
-        .image_extent(SIZE.into());
-    let shown = vk::MemoryBarrier::default()
-        .src_access_mask(vk::AccessFlags::TRANSFER_WRITE)
-        .dst_access_mask(vk::AccessFlags::HOST_READ);
-    let none = vk::DependencyFlags::empty();
     unsafe {
-        device.run(WAIT_NS, |api, commands| {
-            type On = vk::PipelineStageFlags;
-            let (first, draws) = (On::TOP_OF_PIPE, On::ALL_GRAPHICS);
-            api.cmd_pipeline_barrier(commands, first, draws, none, &[], &[], &begin);
-            api.cmd_begin_rendering(commands, &pass);
-            if handles.is_empty() {
-                job.record(api, commands, 0..boxes.len());
-            } else {
-                api.cmd_execute_commands(commands, &handles);
-            }
-            api.cmd_end_rendering(commands);
-            api.cmd_pipeline_barrier(commands, draws, On::TRANSFER, none, &[], &[], &end);
-            let (from, to) = (color.raw(), copy.raw());
-            api.cmd_copy_image_to_buffer(commands, from, source, to, &[region]);
-            let (copied, host) = (On::TRANSFER, On::HOST);
-            api.cmd_pipeline_barrier(commands, copied, host, none, &[shown], &[], &[]);
-        })
-    }?;
-    let mut bytes = alloc::vec![0; size];
-    unsafe { copy.read(0, &mut bytes) }?;
-    Ok(bytes)
+        draw::read_back(
+            context.device,
+            SIZE,
+            (COLOR, DEPTH),
+            flags,
+            |api, commands| {
+                if handles.is_empty() {
+                    job.record(api, commands, 0..boxes.len());
+                } else {
+                    api.cmd_execute_commands(commands, &handles);
+                }
+            },
+        )
+    }
 }
 
 /// Every way must draw the same picture, to the last bit.
