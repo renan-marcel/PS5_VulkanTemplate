@@ -101,13 +101,13 @@ case $part in
         done
         failed=0
         for job in "${jobs[@]}"; do wait "$job" || failed=1; done
-        # Two ways to the same picture.
-        while read -r one other tolerance; do
+        # Two ways to the same picture, or to a part of it in percent.
+        while read -r one other tolerance box; do
             # Fine details depend on the size.
             for name in "$one" "$other"; do head -n 2 "$out/screenshots/$name.ppm" | tail -n 1; done |
                 uniq | wc -l | grep -qx 1 || { echo "$one and $other have two sizes" >&2; failed=1; }
             python3 tools/compare.py "$out/screenshots/$one.ppm" "$out/screenshots/$other.ppm" \
-                --tolerance "$tolerance" || { echo "$one and $other differ" >&2; failed=1; }
+                --tolerance "$tolerance" ${box:+--box $box} || { echo "$one and $other differ" >&2; failed=1; }
         done <tools/equal.txt
         python3 tools/areas.py tools/areas.txt "$out/screenshots" || failed=1
         exit $failed

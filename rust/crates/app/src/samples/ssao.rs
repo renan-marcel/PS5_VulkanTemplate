@@ -5,18 +5,19 @@ use super::{Entry, Group};
 use crate::{
     Context, Result, Sample,
     camera::Camera,
-    draw::{self, Field, Look, Mesh, Target},
+    draw::{self, Look},
+    geometry::{Geometry, Thing},
     gpu::{self, Shape, shader},
     input::{Input, button},
     metrics::Pass,
-    model::{Model, Picture, floats},
+    model::{Model, floats},
     occlusion::{Occlusion, Settings, lens},
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3, Vec4};
 use ps5_vulkan::{
-    Binding, Buffer, DescriptorLayout, DescriptorSet, Image, Pipeline, PipelineLayout, Recording,
-    Slot, Stage, vk,
+    Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Recording, Slot,
+    Stage, vk,
 };
 
 pub const ENTRY: Entry = Entry {
@@ -44,9 +45,6 @@ const CAMERA: Camera = Camera {
     ..Camera::ORBIT
 };
 const BACKGROUND: [f32; 4] = [0.60, 0.66, 0.72, 1.0];
-const COLOR: vk::Format = vk::Format::R8G8B8A8_UNORM;
-const NORMALS: vk::Format = vk::Format::R16G16B16A16_SFLOAT;
-const DEPTH: vk::Format = vk::Format::D32_SFLOAT;
 const COUNTS: [u32; 3] = [16, 32, 64];
 const RADIUS: f32 = 0.45;
 /// Parts of the screen's height: 1080 and 540 lines on a 4K one.
@@ -87,6 +85,7 @@ fn room() -> Model {
         let middle = Vec3::new(-2.1, half.y, -1.35 + step as f32 * 0.3);
         model.cuboid(middle, half, stone * 0.9);
     }
+    model.close();
     model
 }
 
@@ -97,16 +96,11 @@ struct Quality {
 
 struct Ssao {
     aspect: f32,
-    room: Mesh,
-    knight: Mesh,
-    room_set: DescriptorSet,
-    knight_set: DescriptorSet,
-    images: Target,
+    things: [Thing; 2],
+    geometry: Geometry,
     qualities: Vec<Quality>,
     slots: Vec<(Buffer, DescriptorSet)>,
-    fill_layout: PipelineLayout,
     compose_layout: PipelineLayout,
-    fill: Pipeline,
     compose: Pipeline,
     camera: Camera,
     radius: f32,
@@ -128,8 +122,8 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     };
     let uniform = vk::DescriptorType::UNIFORM_BUFFER;
     let scene_slots = DescriptorLayout::new(device, &[Slot::new(0, uniform, vertex | fragment)])?;
-    let (skin_slots, image_slots) = (pictures(2)?, pictures(4)?);
-    let fill_layout = PipelineLayout::new(device, &[&scene_slots, &skin_slots], &[])?;
+    let image_slots = pictures(4)?;
+    let geometry = Geometry::new(context, &scene_slots, &[0])?;
     let compose_layout = PipelineLayout::new(device, &[&scene_slots, &image_slots], &[])?;
 
     let mut model = Model::read(context.platform, "assets/models/armor/armor.gltf")?;
@@ -138,31 +132,16 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let mut knight = Model::empty();
     knight.join(model, Mat4::from_translation(Vec3::Y * 1.2));
 
-    let repeat = vk::SamplerAddressMode::REPEAT;
-    let smooth = gpu::sampler(context, vk::Filter::LINEAR, repeat, 16.0)?;
     let texture = |path| gpu::read(context, path, Shape::Flat);
-    let skin = |color: &Image, bumps: &Image| {
-        let bindings = [
-            Binding::Texture(color, &smooth),
-            Binding::Texture(bumps, &smooth),
-        ];
-        DescriptorSet::new(&skin_slots, &bindings)
-    };
-    let flat = Picture {
-        pixels: [128, 128, 255, 255].into(),
-        ..Picture::white()
-    };
-    let room_set = skin(
-        &gpu::texture(context, &Picture::white(), false)?,
-        &gpu::texture(context, &flat, false)?,
-    )?;
-    let knight_set = skin(
+    let maps = (
         &texture("assets/models/armor/colormap_rgba.ktx")?,
         &texture("assets/models/armor/normalmap_rgba.ktx")?,
-    )?;
+    );
+    let things = [
+        geometry.thing(context, &room(), None, 0)?,
+        geometry.thing(context, &knight, Some(maps), 0)?,
+    ];
 
-    let images = Target::with_depth(device, context.extent, &[COLOR, NORMALS], DEPTH)?;
-    let depth = images.depth.as_ref().expect("made with a depth");
     let edge = vk::SamplerAddressMode::CLAMP_TO_EDGE;
     let exact = gpu::sampler(context, vk::Filter::NEAREST, edge, 1.0)?;
     let qualities = PARTS.map(|part| -> Result<_> {
@@ -170,11 +149,11 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
             width: (context.extent.width / part).max(1),
             height: (context.extent.height / part).max(1),
         };
-        let occlusion = Occlusion::new(context, extent, depth, &images.colors[1])?;
+        let occlusion = Occlusion::new(context, extent, geometry.depth(), geometry.normals())?;
         let all = [
-            &images.colors[0],
-            &images.colors[1],
-            depth,
+            geometry.colors(),
+            geometry.normals(),
+            geometry.depth(),
             occlusion.image(),
         ];
         let bindings = all.map(|image| Binding::Texture(image, &exact));
@@ -182,16 +161,6 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         Ok(Quality { occlusion, set })
     });
 
-    let fill = Look {
-        shaders: &[
-            Stage::new(vertex, shader!("rust/ssao/fill.vert.spv")),
-            Stage::new(fragment, shader!("rust/ssao/fill.frag.spv")),
-        ],
-        fields: &[Field::Position, Field::Normal, Field::Texture, Field::Color],
-        colors: &[COLOR, NORMALS],
-        depth: DEPTH,
-        ..Look::DEFAULT
-    };
     let compose = Look {
         shaders: &[
             Stage::new(vertex, shader!("rust/ssao/cover.vert.spv")),
@@ -204,17 +173,12 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let variant = context.variant.get();
     Ok(Box::new(Ssao {
         aspect: context.aspect(),
-        room: Mesh::new(context, &room())?,
-        knight: Mesh::new(context, &knight)?,
-        room_set,
-        knight_set,
+        things,
+        geometry,
         qualities: qualities.into_iter().collect::<Result<_>>()?,
-        images,
         slots: draw::uniform_sets(context, UNIFORM, &scene_slots, &[])?,
-        // The shaders read these fields and these sets.
-        fill: unsafe { fill.build(&fill_layout) }?,
+        // The shaders read these sets.
         compose: unsafe { compose.build(&compose_layout) }?,
-        fill_layout,
         compose_layout,
         camera: CAMERA,
         radius: RADIUS,
@@ -261,7 +225,7 @@ impl Sample for Ssao {
     }
 
     fn passes(&self) -> Vec<Pass> {
-        let mut passes = Vec::from([self.images.pass("geometry")]);
+        let mut passes = Vec::from([self.geometry.pass()]);
         if self.on {
             passes.extend(self.quality().occlusion.passes());
         }
@@ -292,18 +256,7 @@ impl Sample for Ssao {
         // the layouts.
         unsafe {
             uniform.write(0, gpu::bytes(&values))?;
-            self.images.begin(frame);
-            frame.bind_pipeline(&self.fill, &[]);
-            draw::bind(frame, &self.fill_layout, 0, set);
-            for (mesh, skin) in [
-                (&self.room, &self.room_set),
-                (&self.knight, &self.knight_set),
-            ] {
-                draw::bind(frame, &self.fill_layout, 1, skin);
-                mesh.draw(frame, 1);
-            }
-            self.images.end(frame);
-            frame.mark();
+            self.geometry.run(frame, set, &self.things);
             if self.on {
                 self.quality().occlusion.run(frame, &settings);
             }

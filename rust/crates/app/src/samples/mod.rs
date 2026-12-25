@@ -26,6 +26,7 @@ mod rayquery;
 mod shadowmapping;
 mod shadowmappingcascade;
 mod ssao;
+mod ssr;
 mod starter;
 pub mod terraintessellation;
 mod texturemipmapgen;
@@ -103,6 +104,7 @@ pub const ALL: &[Entry] = &[
     planarreflections::ENTRY,
     water::ENTRY,
     terraintessellation::ENTRY,
+    ssr::ENTRY,
     gltfskinning::ENTRY,
     ssao::ENTRY,
     shadowmappingcascade::ENTRY,
@@ -143,6 +145,7 @@ pub type Choice = (usize, &'static str);
 fn variants(entry: &Entry) -> &'static [&'static str] {
     match entry.name {
         "uikit" => uikit::VARIANTS,
+        "ssr" => ssr::VARIANTS,
         "terraintessellation" => terraintessellation::VARIANTS,
         "water" => water::VARIANTS,
         "computecloth" => computecloth::VARIANTS,
