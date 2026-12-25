@@ -36,3 +36,6 @@ raytracingreflections.most raytracingreflections.full 1.5
 raytracingrefractions.air raytracingrefractions.none 0.05
 raytracingrefractions.many raytracingrefractions 0.5
 raytracingrefractions.two raytracingrefractions.ball 0.5
+raytracingdynamic.update raytracingdynamic 0
+raytracingdynamic.twoupdate raytracingdynamic.two 0
+raytracingdynamic.manyupdate raytracingdynamic.many 0

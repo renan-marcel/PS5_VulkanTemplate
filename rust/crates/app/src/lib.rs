@@ -19,6 +19,7 @@ mod checks;
 mod clock;
 mod cloth;
 pub mod crew;
+mod crowd;
 mod culling;
 mod draw;
 mod geometry;
