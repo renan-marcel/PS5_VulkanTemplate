@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! What samples that trace rays share: shapes, and scenes made of them.
-use crate::{Context, Error, Result, gpu, gpu::shader, run::WAIT_NS};
+use crate::{
+    Context, Error, Result, camera::Camera, gpu, gpu::shader, model::floats, run::WAIT_NS,
+};
 use alloc::{format, vec::Vec};
 use glam::{Mat4, Vec3};
 use ps5_vulkan::{
-    AccelerationStructure, Binding, Buffer, DescriptorLayout, DescriptorSet, Hit, PipelineLayout,
-    Place, RayGroups, RayPipeline, Slot, Stage, vk,
+    AccelerationStructure, Binding, Buffer, DescriptorLayout, DescriptorSet, Hit, Image, ImageInfo,
+    PipelineLayout, Place, RayGroups, RayPipeline, Recording, Slot, Stage, vk,
 };
 
 /// Triangles for rays. The points are the first three floats of each vertex.
@@ -128,6 +130,90 @@ pub fn scene(context: &Context<'_>, copies: &[Copied<'_>]) -> Result<Acceleratio
     // Every copy refers to one of the shapes, which are kept.
     Ok(unsafe { AccelerationStructure::build(context.device, WAIT_NS, geometry, count, &used) }?)
 }
+
+/// A pipeline that traces rays, with its layout.
+pub struct Tracer {
+    layout: PipelineLayout,
+    pipeline: RayPipeline,
+}
+
+impl Tracer {
+    /// `words` are small values for the shaders that start rays. No shader
+    /// starts more rays from what a ray found.
+    ///
+    /// # Safety
+    /// The shaders must match the slots and the words.
+    pub unsafe fn new(
+        context: &Context<'_>,
+        slots: &DescriptorLayout,
+        words: u32,
+        shaders: &[Stage<'_>],
+        groups: &RayGroups<'_>,
+    ) -> Result<Self> {
+        let range = vk::PushConstantRange::default()
+            .stage_flags(vk::ShaderStageFlags::RAYGEN_KHR)
+            .size(words * 4);
+        let ranges = [range];
+        let ranges = if words > 0 { &ranges[..] } else { &[] };
+        let layout = PipelineLayout::new(context.device, &[slots], ranges)?;
+        // The caller promises the rest.
+        let pipeline = unsafe { RayPipeline::new(&layout, shaders, groups, 1, None) }?;
+        Ok(Self { layout, pipeline })
+    }
+
+    /// Start one ray for every pixel, with the start shader at `first`.
+    ///
+    /// # Safety
+    /// The set and the words must match, and its images must be ready.
+    pub unsafe fn run(
+        &self,
+        frame: &mut Recording,
+        set: &DescriptorSet,
+        words: &[u32],
+        first: u32,
+        extent: vk::Extent2D,
+    ) -> Result<()> {
+        frame.keep(set);
+        frame.keep(&self.pipeline);
+        let (api, commands) = frame.raw();
+        let point = vk::PipelineBindPoint::RAY_TRACING_KHR;
+        let layout = self.layout.raw();
+        unsafe {
+            api.cmd_bind_pipeline(commands, point, self.pipeline.pipeline().raw());
+            api.cmd_bind_descriptor_sets(commands, point, layout, 0, &[set.raw()], &[]);
+            if !words.is_empty() {
+                let stage = vk::ShaderStageFlags::RAYGEN_KHR;
+                api.cmd_push_constants(commands, layout, stage, 0, gpu::bytes(words));
+            }
+            let size = [extent.width, extent.height, 1];
+            Ok(self.pipeline.trace(commands, first, size)?)
+        }
+    }
+}
+
+/// An image that rays or compute shaders fill.
+pub fn canvas(context: &Context<'_>, format: vk::Format, extent: vk::Extent2D) -> Result<Image> {
+    let info = ImageInfo {
+        format,
+        extent,
+        levels: 1,
+        samples: vk::SampleCountFlags::TYPE_1,
+        usage: vk::ImageUsageFlags::STORAGE | vk::ImageUsageFlags::SAMPLED,
+        aspect: vk::ImageAspectFlags::COLOR,
+    };
+    Ok(Image::new(context.device, &info)?)
+}
+
+/// What `rays/camera.glsl` reads.
+pub fn camera(camera: &Camera, aspect: f32, flags: [u32; 4]) -> Vec<f32> {
+    let back = [camera.view().inverse(), camera.projection(aspect).inverse()];
+    let mut out = floats(&back, &[]);
+    out.extend(flags.map(f32::from_bits));
+    out
+}
+
+/// Bytes of [`camera`].
+pub const CAMERA: usize = (2 * 16 + 4) * 4;
 
 /// Trace rays with every part of a table, and compare each of them with the CPU.
 pub fn check(context: &Context<'_>) -> Result<()> {

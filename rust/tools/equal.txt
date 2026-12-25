@@ -16,3 +16,5 @@ temporalupscale.1440 temporalupscale.native 1.1
 orbitalstation.high orbitalstation.room 1
 multithreadrecording.alone multithreadrecording 0.05 58 19 37 36
 descriptorbenchmark.each descriptorbenchmark 0 60 19 36 36
+raytracingbasic.540 raytracingbasic 0.3
+raytracingbasic.small raytracingbasic 1
