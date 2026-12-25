@@ -136,7 +136,10 @@ impl Platform for Desk {
     }
 
     fn write(&self, path: &str, bytes: &[u8]) -> bool {
-        self.files.borrow_mut().push((path.into(), bytes.len()));
+        // This storage forgets them.
+        if !path.starts_with("cache/") {
+            self.files.borrow_mut().push((path.into(), bytes.len()));
+        }
         !self.full
     }
 
@@ -267,7 +270,9 @@ fn reference_runs_save_every_sample() {
         // One frame of ten, and those that the picture is made of. What the GPU moves
         // needs all.
         let needs = match (entry.name, variant) {
-            ("computeparticles" | "computecloth" | "memorystress", _) => entry.frames,
+            ("computeparticles" | "computecloth" | "memorystress" | "pipelinecache", _) => {
+                entry.frames
+            }
             ("temporalupscale", "native" | "bilinear" | "cut") | ("reprojection", _) => 3,
             ("temporalupscale" | "orbitalstation", _) => 96,
             _ => 1,

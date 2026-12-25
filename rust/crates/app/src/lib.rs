@@ -40,6 +40,7 @@ mod run;
 pub mod samples;
 mod settings;
 mod shapes;
+mod shelf;
 mod station;
 mod temporal;
 #[cfg(test)]
@@ -71,6 +72,10 @@ pub trait Platform {
     fn read(&self, path: &str) -> Option<Vec<u8>>;
     /// Replace a file of the program's folder.
     fn write(&self, path: &str, bytes: &[u8]) -> bool;
+    /// Read a file that [`Platform::write`] made, now or in an earlier run.
+    fn stored(&self, path: &str) -> Option<Vec<u8>> {
+        self.read(path)
+    }
     /// Fill in the controller's samples since the last call, oldest first, and
     /// return how many there are.
     fn pad(&self, samples: &mut [input::PadSample]) -> usize;
