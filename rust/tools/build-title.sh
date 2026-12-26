@@ -20,9 +20,9 @@ root=$(dirname "$rust")
 owner=https://github.com/renan-marcel
 
 # NOTICE.md names these for the people who receive the title.
-vulkan_revision=cb669a2b682895bac7cf967c71ea1f2ca52da416
+vulkan_revision=c7c9f500ccef8c1cfb9511827efe41e118b98fa6
 mesa_revision=1ba9874f478657ccf6da72ce55f0260164cc0bd0
-sdk_revision=6283b8bdb73b3c3ba10a923955ea14b83b93235e
+sdk_revision=fc91ce9d47caa3c80de6a2d09633ea865b774138
 crate_revision=$(sed -n 's/^ps5-vulkan = .*rev = "\([0-9a-f]*\)".*/\1/p' "$rust/Cargo.toml")
 version=$(sed -n '/^\[workspace.package\]/,/^$/s/^version = "\(.*\)"/\1/p' "$rust/Cargo.toml")
 
