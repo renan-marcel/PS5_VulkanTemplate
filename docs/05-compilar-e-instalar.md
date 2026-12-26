@@ -11,7 +11,9 @@ O console precisa já aceitar homebrew. Este repositório não ensina a preparar
 
 ## Navegar
 
-<img src="../rust/screenshots/menu.jpg" width="640" alt="O menu do título em Rust no console">
+<img src="../rust/screenshots/menu.jpg" width="640" alt="A tela inicial do título em Rust no console, com o tema Candy">
+
+<img src="../rust/screenshots/window.jpg" width="640" alt="A estação orbital no console, com a janela de ajustes e os quadros por segundo">
 
 | Botão | No menu | Em uma amostra |
 | --- | --- | --- |
