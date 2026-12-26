@@ -175,16 +175,18 @@ for (const [id, name, text] of screens) {
   $('screens').append(item);
 }
 
-// Written by the workflow. Without it the buttons still open the latest release.
-fetch('release.json').then(r => r.ok ? r.json() : Promise.reject(r.status)).then(release => {
-  $('version').textContent = `Baixar a versão ${release.tag.replace('rust-v', '')}`;
+// GitHub says which release is the latest, so that a new one needs no new page.
+// Without the answer the buttons still open the latest release.
+fetch('https://api.github.com/repos/renan-marcel/PS5_VulkanTemplate/releases/latest')
+  .then(r => r.ok ? r.json() : Promise.reject(r.status)).then(release => {
+  $('version').textContent = `Baixar a versão ${release.tag_name.replace('rust-v', '')}`;
   for (const link of document.querySelectorAll('.get')) {
-    const file = release.files.find(f => f.name.includes(`-${link.dataset.kind}-v`));
+    const file = release.assets.find(f => f.name.includes(`-${link.dataset.kind}-v`));
     if (!file) continue;
-    link.href = file.url;
+    link.href = file.browser_download_url;
     link.textContent += ` (${Math.round(file.size / 1e6)} MB)`;
   }
-}).catch(e => console.warn('release.json', e));
+}).catch(e => console.warn('latest release', e));
 }
 </script>
 </body>

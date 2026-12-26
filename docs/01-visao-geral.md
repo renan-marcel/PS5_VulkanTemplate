@@ -45,7 +45,7 @@ As revisões usadas ficam presas: em `rust/Cargo.toml` as das crates, em
 | --- | --- |
 | `rust.yml` | Em cada pull request: `lint`, `test`, `host` (imagens) e `release` do título em Rust |
 | `rust-release.yml` | Em uma tag `rust-v*`: compila os dois títulos e prepara a versão como rascunho |
-| `pages.yml` | Atualiza a página do projeto a partir da `main` e das versões |
+| `pages.yml` | Atualiza a página do projeto a partir da `main`. A própria página pergunta ao GitHub qual é a última versão |
 | `build.yml` | A compilação para PC dos exemplos originais. Só roda na branch `master`, que este fork não usa |
 
 ## Licenças
