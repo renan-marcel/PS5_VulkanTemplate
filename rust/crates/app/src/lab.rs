@@ -6,8 +6,9 @@ use crate::{
     gpu::{self, shader},
     input::{Input, button},
     ui::{Layer, Paint, face, theme},
+    window::Rows,
 };
-use alloc::rc::Rc;
+use alloc::{rc::Rc, string::String};
 use kit::{
     gfx::{
         draw_list::{Color, DrawList},
@@ -58,6 +59,17 @@ impl Buttons {
             return Some(Ask::Load);
         }
         None
+    }
+
+    /// The same in the window, with names for the loads.
+    pub fn settings(&mut self, rows: &mut Rows, running: bool, loads: &[String]) -> Option<Ask> {
+        rows.switch("Show times", &mut self.times);
+        if running {
+            return rows.action("Cancel").then_some(Ask::Cancel);
+        }
+        let start = rows.action("Start").then_some(Ask::Start);
+        let load = rows.choice("Load", &mut self.load, loads);
+        start.or(load.then_some(Ask::Load))
     }
 }
 

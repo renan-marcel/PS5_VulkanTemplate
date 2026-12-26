@@ -13,6 +13,7 @@ use crate::{
     lab::{Ask, Buttons, LEFT, Page, RIGHT},
     metrics::milliseconds,
     random::Random,
+    window::{Corner, Rows},
 };
 use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
 use kit::gfx::draw_list::{Color, Rect};
@@ -729,6 +730,16 @@ const BUFFERS: Color = Color::rgb(0x4c_9a_ff, 0.95);
 const IMAGES: Color = Color::rgb(0xff_b0_3a, 0.95);
 
 impl Sample for MemoryStress {
+    fn settings(&mut self, rows: &mut Rows) {
+        let loads = LOADS.map(|bytes| format!("limit of {} MB", bytes / MB));
+        let ask = self.buttons.settings(rows, self.run.is_some(), &loads);
+        self.asked = ask.or(self.asked.take());
+    }
+
+    fn corner(&self) -> Corner {
+        Corner::BottomRight
+    }
+
     fn step(&mut self, input: &Input, _: f32) {
         if let Some(ask) = self.buttons.step(input, self.run.is_some()) {
             self.asked = Some(ask);

@@ -48,8 +48,6 @@ spec = importlib.util.spec_from_file_location("builder", ROOT / "ps5" / "tools" 
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
 manifest = builder.load_manifest()
-sys.path.insert(0, str(HERE))
-import font  # noqa: E402
 
 
 def lantern_files():
@@ -108,9 +106,6 @@ for sha256, name in sounds:
 names = "".join(f"{name}\n" for _, name in sounds)
 (ASSETS / "hui" / "audio" / "index.txt").write_text(names, encoding="utf-8", newline="\n")
 wanted += [asset for asset in manifest["assets"] if asset["path"].startswith("hui/audio/")]
-letters = next(asset for asset in manifest["assets"] if asset["path"] == "Roboto-Medium.ttf")
-font.bake(builder.source_path(letters, manifest), ASSETS / "menu")
-wanted.append(dict(letters, path="menu/font.ktx", changes="its letters drawn into a picture"))
 # Made by tools/textures.py, and kept in the repository.
 for file in sorted((ROOT / "rust" / "textures").glob("*.ktx")):
     builder.copy_asset(file, ASSETS / "textures" / "blocks" / file.name)

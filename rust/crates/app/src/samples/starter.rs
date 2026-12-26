@@ -8,6 +8,7 @@ use crate::{
     gpu::{self, shader},
     input::{Input, button},
     model::{Model, floats},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3};
@@ -184,6 +185,12 @@ impl Scene {
 }
 
 impl Sample for Starter {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Spin the model", &mut self.spin);
+        rows.switch("Move the light", &mut self.move_light);
+        rows.switch("Wireframe", &mut self.show_lines);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.spin ^= input.pressed(button::CROSS);
         self.move_light ^= input.pressed(button::SQUARE);

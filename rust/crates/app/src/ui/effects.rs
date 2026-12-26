@@ -40,7 +40,7 @@ fn song(platform: &dyn Platform, name: &str) -> Option<Vec<u8>> {
 
 impl Sound {
     /// Loads the sounds and starts them, if the system can play any.
-    fn new(platform: &dyn Platform) -> Option<Self> {
+    fn new(platform: &dyn Platform, music: bool) -> Option<Self> {
         let mut bank = SoundBank::default();
         let mut songs = Vec::new();
         // A folder cannot be listed everywhere, so a file has the names.
@@ -48,7 +48,9 @@ impl Sound {
         let index = String::from_utf8(index.unwrap_or_default()).unwrap_or_default();
         for path in index.lines() {
             if path.starts_with("music/") {
-                songs.push(path.into());
+                if music {
+                    songs.push(path.into());
+                }
                 continue;
             }
             let named = |set: &SoundSet| {
@@ -143,10 +145,11 @@ pub struct Effects {
 }
 
 impl Effects {
-    pub fn new(context: &Context<'_>) -> Self {
+    pub fn new(context: &Context<'_>, music: bool) -> Self {
+        let sound = context.live.then(|| Sound::new(context.platform, music));
         Self {
             live: context.live,
-            sound: context.live.then(|| Sound::new(context.platform)).flatten(),
+            sound: sound.flatten(),
             ..Self::default()
         }
     }

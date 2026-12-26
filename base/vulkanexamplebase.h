@@ -336,6 +336,8 @@ public:
 	} ps5;
 	/** @brief Reads the pad: the sticks move the camera, the buttons drive the UI overlay, OPTIONS ends the sample */
 	void ps5HandleInput();
+	/** @brief PS5: the frame rate in the top right corner, in a window that takes no input */
+	void ps5DrawFps();
 #endif
 
 	/** @brief Default base class constructor */

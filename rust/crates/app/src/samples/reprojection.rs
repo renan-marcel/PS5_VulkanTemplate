@@ -13,6 +13,7 @@ use crate::{
     motion::{Film, Moment, Yard},
     occlusion::lens,
     run::WAIT_NS,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Vec2, Vec3};
@@ -161,6 +162,20 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Reprojection {
+    fn settings(&mut self, rows: &mut Rows) {
+        let whats = [
+            (What::Moved, "last frame, moved"),
+            (What::Still, "last frame"),
+            (What::Now, "this frame"),
+        ];
+        rows.pick("Show", &mut self.what, &whats);
+        rows.switch("Stop the time", &mut self.stopped);
+        rows.switch("Show the ways", &mut self.ways);
+        if rows.action("Forget the last frame") {
+            self.order.cut();
+        }
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             self.what = match self.what {

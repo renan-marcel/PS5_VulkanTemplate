@@ -11,16 +11,25 @@ O console precisa já aceitar homebrew. Este repositório não ensina a preparar
 
 ## Navegar
 
-<img src="../rust/screenshots/menu.jpg" width="640" alt="O menu do título em Rust no console">
+<img src="../rust/screenshots/menu.jpg" width="640" alt="A tela inicial do título em Rust no console, com o tema Candy">
+
+<img src="../rust/screenshots/window.jpg" width="640" alt="A estação orbital no console, com a janela de ajustes e os quadros por segundo">
 
 | Botão | No menu | Em uma amostra |
 | --- | --- | --- |
-| Para cima e para baixo, ou analógico esquerdo | Escolhe | O analógico esquerdo gira a câmera, na maioria delas |
-| Esquerda e direita | Troca de página: gráficos, testes e ray tracing | Depende da amostra |
-| Cross | Abre | Depende da amostra |
+| Para cima e para baixo | Escolhe | Escolhe um ajuste na janela da amostra |
+| Esquerda e direita | Outro cartão, ou outra página da lista | Muda o ajuste escolhido; sem nenhum, depende da amostra |
+| Cross | Abre | Liga ou executa o ajuste escolhido; sem nenhum, depende da amostra |
+| Circle | Volta | Devolve os botões à amostra; sem ajuste escolhido, volta a câmera |
+| Touchpad | | Esconde ou mostra a janela |
+| Analógicos | O esquerdo escolhe | Câmera, na maioria delas |
 | L1 e R1 | Troca de página | Amostra anterior e seguinte |
 | R3 | | Mostra ou esconde as medições |
-| Options | Sai do título | Volta ao menu |
+| Options | Volta; na tela inicial, sai do título | Volta ao menu |
+
+Para ver os quadros por segundo o tempo todo, ligue **Show FPS** em Settings, na tela inicial, ou na
+janela de qualquer amostra. No título em C++, a opção fica na janela de cada amostra e vale para
+todas elas.
 
 Esses são os controles do título em Rust. Nas telas do kit, segure Options para voltar.
 

@@ -16,6 +16,7 @@ use crate::{
     lab::{Ask, Buttons, LEFT, Page, Preview, RIGHT},
     metrics::{Pass, Summary, Timing, milliseconds},
     run::WAIT_NS,
+    window::{Corner, Rows},
 };
 use alloc::{boxed::Box, format, vec::Vec};
 use glam::Vec3;
@@ -745,6 +746,16 @@ fn counters(context: &Context<'_>) -> Result<Vec<Counters>> {
 }
 
 impl Sample for Lab {
+    fn settings(&mut self, rows: &mut Rows) {
+        let loads = LOADS.map(|count| format!("{count} domes"));
+        let ask = self.buttons.settings(rows, self.run.is_some(), &loads);
+        self.asked = ask.or(self.asked.take());
+    }
+
+    fn corner(&self) -> Corner {
+        Corner::BottomRight
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if let Some(ask) = self.buttons.step(input, self.run.is_some()) {
             self.asked = Some(ask);

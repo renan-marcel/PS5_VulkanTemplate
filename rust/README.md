@@ -4,7 +4,7 @@ Versão em Rust do demo deste repositório: 55 amostras, com gráficos 3D e inte
 completas. Ela roda no console com RADV, usa a camada segura
 [`ps5-vulkan`](https://github.com/renan-marcel/PS5_Vulkan) e fica toda nesta pasta.
 
-**Versão atual: [1.5.0](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.5.0)**
+**Versão atual: [1.5.1](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.5.1)**
 
 O título é **PPSA99230**, então convive com o demo em C++ (PPSA99130).
 
@@ -13,8 +13,8 @@ amostra no [catálogo](../docs/04-catalogo-de-amostras.md).
 
 ## Instalar
 
-1. Baixe `PPSA99230-rust-v1.5.0.zip` na
-   [página da versão](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.5.0).
+1. Baixe `PPSA99230-rust-v1.5.1.zip` na
+   [página da versão](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/tag/rust-v1.5.1).
 2. Extraia e copie a pasta `PPSA99230` para `/data/homebrew` no console, por FTP em modo
    binário.
 3. Abra **Vulkan Rust Samples**. Se o título não aparecer, registre a pasta com o
@@ -75,11 +75,24 @@ Decisões:
 
 ## Controles
 
-O título abre em um menu com páginas: gráficos, testes do hardware e do driver, e
-laboratório de ray tracing. Os botões direcionais ou o analógico esquerdo escolhem, L1, R1,
-esquerda e direita trocam de página, Cross abre a amostra e Options sai. Uma amostra pode
-aparecer em duas páginas, mas é a mesma, com o mesmo nome nos testes. Uma página sem nenhuma
+O título abre em uma tela inicial como a do título em C++: Samples (a lista), Designs (as telas
+do kit), Themes (o visual do título, entre trinta) e os botões Settings e Quit. Os botões
+direcionais ou o analógico esquerdo escolhem, Cross abre, Circle volta, e Options volta também
+ou, na tela inicial, sai. O tema escolhido veste o menu e as janelas das amostras. Em Settings,
+**Show FPS** mostra os quadros por segundo no canto de todas as telas, e **Settings window** diz
+se as amostras já abrem com a janela. O título guarda essas escolhas em `title-settings.txt`.
+
+A lista tem três páginas: gráficos, testes do hardware e do driver, e laboratório de ray
+tracing. L1, R1, esquerda e direita trocam de página. Uma amostra pode aparecer em duas páginas, mas é a mesma, com o mesmo nome nos testes. Uma página sem nenhuma
 amostra que a GPU consiga rodar não aparece.
+
+Cada amostra tem uma janela, como no título em C++, com o nome dela, a GPU, a resolução, o tempo
+por quadro e os ajustes. Para cima e para baixo escolhem um ajuste; depois, esquerda e direita mudam
+o valor, Cross liga, desliga ou executa, e Circle devolve os botões à amostra. O touchpad esconde
+ou mostra a janela. Enquanto nenhum ajuste está escolhido, os botões agem direto na amostra, como
+na tabela abaixo; para cima e para baixo só agem direto com a janela escondida. A janela fica no
+canto de baixo nos testes que enchem a tela de texto, e na `framepacing` e na `texturecompression`
+ela começa escondida. As interfaces completas, que usam o controle inteiro, não têm janela.
 
 Nas amostras, L1 e R1 trocam de amostra, Circle volta a câmera ao início
 e Options volta ao menu. Apertar o analógico direito (R3) mostra ou esconde as medições: tempo
@@ -261,6 +274,11 @@ teste, envie o arquivo outra vez.
 p99 e o maior valor do quadro inteiro, da CPU, das esperas, da GPU e de cada passe, além da
 memória que as amostras alocaram. `overlay` também mostra isso sobre a imagem, que então
 não serve para comparação.
+
+`window` mostra a janela da amostra e os quadros por segundo, em uma execução com número de quadros,
+e `window TEMA` faz isso com outro tema do kit, como `window candy`. Também não serve para
+comparação. As outras telas do menu têm nome para os testes: `menu.samples`, `menu.tests`,
+`menu.rays`, `menu.themes` e `menu.settings`.
 
 `watch SEGUNDOS` avisa no registro quando nada avança por esse tempo, com os últimos passos
 de cada quadro: gravado, enviado e concluído pela GPU. Com um usuário isso está sempre

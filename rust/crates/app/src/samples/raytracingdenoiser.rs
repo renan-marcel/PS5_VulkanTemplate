@@ -14,6 +14,7 @@ use crate::{
     openness::{self, Openness},
     rays::size,
     signals::Signal,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::Vec3;
@@ -193,6 +194,35 @@ impl Clean {
 }
 
 impl Sample for Clean {
+    fn settings(&mut self, rows: &mut Rows) {
+        let mut cut = rows.choice("Signal", &mut self.signal, &NAMES);
+        let mut kernel = match self.kernel {
+            Kernel::Gauss => 0,
+            Kernel::Bilateral => 1,
+            Kernel::Holes(_) => 2,
+        };
+        let names = ["distance alone", "edges stay", "growing holes"];
+        if rows.choice("Filter", &mut kernel, &names) {
+            self.kernel = [Kernel::Gauss, Kernel::Bilateral, HOLES][kernel];
+        }
+        if let Kernel::Holes(times) = &mut self.kernel {
+            let steps = [(1, "1"), (2, "2"), (3, "3"), (4, "4"), (5, "5")];
+            rows.pick("Steps", times, &steps);
+        }
+        let pictures = [
+            (4, "all four"),
+            (0, "one frame"),
+            (1, "many frames"),
+            (2, "filtered"),
+            (3, "difference"),
+        ];
+        cut |= rows.pick("Show", &mut self.shown, &pictures);
+        rows.switch("Where old frames were no help", &mut self.why);
+        if cut {
+            self.cut();
+        }
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             self.signal = (self.signal + 1) % NAMES.len();

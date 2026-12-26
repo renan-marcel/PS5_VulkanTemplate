@@ -12,6 +12,7 @@ use crate::{
     ktx::Ktx,
     lab::{LEFT, Page},
     metrics::{Pass, milliseconds},
+    window::{Corner, Rows},
 };
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use glam::{Vec2, Vec3};
@@ -466,6 +467,27 @@ impl Compression {
 }
 
 impl Sample for Compression {
+    fn settings(&mut self, rows: &mut Rows) {
+        let names = PATTERNS.each_ref().map(|pattern| pattern.title);
+        if rows.choice("Picture", &mut self.pattern, &names) {
+            self.reset();
+        }
+        let levels = self.shown[self.pattern].levels;
+        let names: Vec<_> = (0..levels).map(|level| format!("{level}")).collect();
+        let mut level = self.level.min(levels - 1) as usize;
+        rows.choice("Level", &mut level, &names);
+        self.level = level as u32;
+        let mut exposure = self.exposure as f32;
+        rows.number("Exposure", &mut exposure, [-8.0, 6.0], 1.0);
+        self.exposure = exposure as i32;
+        rows.switch("Measure the GPU's time", &mut self.load);
+        rows.switch("Show times", &mut self.times);
+    }
+
+    fn corner(&self) -> Corner {
+        Corner::Hidden
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::SQUARE) {
             self.pattern = (self.pattern + 1) % PATTERNS.len();

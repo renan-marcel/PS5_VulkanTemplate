@@ -15,8 +15,9 @@ use crate::{
     motion::{Film, Moment, Yard},
     occlusion::lens,
     temporal::Upscaler,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use ps5_vulkan::{
     Binding, DescriptorLayout, DescriptorSet, Device, Pipeline, PipelineLayout, Recording, Sampler,
     Slot, Stage, vk,
@@ -190,6 +191,22 @@ impl Upscaling {
 }
 
 impl Sample for Upscaling {
+    fn settings(&mut self, rows: &mut Rows) {
+        let ways = [
+            (Way::Temporal, "many frames"),
+            (Way::Bilinear, "one stretched frame"),
+            (Way::Native, "real size"),
+        ];
+        rows.pick("Picture", &mut self.way, &ways);
+        let names = LINES.map(|lines| format!("{lines} lines"));
+        rows.choice("Frames", &mut self.size, &names);
+        let mut sharp = self.sharp as usize;
+        let levels = ["no", "1", "2", "3", "4"];
+        rows.choice("Sharpen", &mut sharp, &levels);
+        self.sharp = sharp as u32;
+        rows.switch("Show the ways", &mut self.ways);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             self.way = match self.way {

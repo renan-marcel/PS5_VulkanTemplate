@@ -62,6 +62,19 @@ __attribute__((weak)) bool ps5OverlayFont(std::string &, float &)
 	return false;
 }
 
+/* The choice in the settings windows' "Show FPS". The UI module also stores it. */
+static bool showFps = false;
+
+__attribute__((weak)) bool ps5ShowFps()
+{
+	return showFps;
+}
+
+__attribute__((weak)) void ps5SetShowFps(bool show)
+{
+	showFps = show;
+}
+
 /* One pad state for the whole title, so a button held while one sample ends
  * and the next starts is not seen as a new press by the next. */
 struct pad &ps5_pad()

@@ -18,7 +18,7 @@ overridable by an environment variable. All of them are on GitHub under
      |                           heap, exec memory, shm arenas, libc gaps, klog,
      |                           FP state, machine context
      v
-  payload SDK (v0.42 + fork) .... prospero-clang wrapper, lld, crt, libc/libc++
+  payload SDK (v0.45 + fork) .... prospero-clang wrapper, lld, crt, libc/libc++
      |                           stubs, the console's link stubs (.so per module)
      v
   the console ................... libkernel, libc, AGC, VideoOut, AudioOut, Pad,
@@ -27,7 +27,7 @@ overridable by an environment variable. All of them are on GitHub under
 
 ## The projects
 
-**PS5_PayloadSDK** - my fork of ps5-payload-dev/sdk at v0.42. The release's
+**PS5_PayloadSDK** - a fork of ps5-payload-dev/sdk at v0.45. The release's
 binaries are kept as released (they are what the console has accepted); the fork
 adds `platform/` and fixes the machine context in `sys/_ucontext.h`. A project pins
 one revision and installs it with `platform/tools/setup-sdk.sh` through its own

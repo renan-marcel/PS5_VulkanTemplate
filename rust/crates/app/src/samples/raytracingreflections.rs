@@ -17,8 +17,9 @@ use crate::{
     rays::{Tracer, closest, size},
     reflections::{Reflections, Settings},
     run::WAIT_NS,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::Vec3;
 use ps5_vulkan::{
     Binding, DescriptorLayout, DescriptorSet, Image, Pipeline, PipelineLayout, RayGroups,
@@ -321,6 +322,18 @@ impl Mirrors {
 }
 
 impl Sample for Mirrors {
+    fn settings(&mut self, rows: &mut Rows) {
+        let known = |way: &(Way, &str)| way.0 != Way::Query || self.query.is_some();
+        let ways: Vec<_> = WAYS.into_iter().filter(known).collect();
+        rows.pick("Reflections", &mut self.way, &ways);
+        let names = SIZES.map(|size| format!("{} lines", size.height));
+        rows.choice("Resolution", &mut self.size, &names);
+        let counts = RAYS.map(|count| format!("{count}"));
+        rows.choice("Rays", &mut self.rays, &counts);
+        rows.pick("Turns", &mut self.turns, &[(1, "1"), (2, "2"), (3, "3")]);
+        rows.switch("Show them alone", &mut self.alone);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             let at = WAYS.iter().position(|&(way, _)| way == self.way);

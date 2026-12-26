@@ -1,12 +1,10 @@
-# Publish site/ with the links of the latest release.
+# Publish site/. The page itself asks GitHub for the latest release.
 name: Pages
 
 on:
   push:
     branches: [main]
     paths: [site/**, .github/workflows/pages.yml]
-  release:
-    types: [published, edited, deleted]
   workflow_dispatch:
 
 permissions:
@@ -21,18 +19,9 @@ jobs:
     if: github.repository == 'renan-marcel/PS5_VulkanTemplate'
     runs-on: ubuntu-24.04
     steps:
-      # A release runs on its tag, which may have an older page.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
           persist-credentials: false
-      - name: Name the latest release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq \
-            '{tag: .tag_name, files: [.assets[] | {name, size, url: .browser_download_url}]}' > site/release.json
-          jq -e '.files | length > 0' site/release.json
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site

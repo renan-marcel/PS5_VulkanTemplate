@@ -8,6 +8,7 @@ use crate::{
     gpu::{self, shader},
     input::{Input, button},
     model::{Model, floats},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Vec3, Vec4};
@@ -115,6 +116,10 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Multisampling {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Sample rate shading", &mut self.smooth_all);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.smooth_all ^= input.pressed(button::CROSS);
         if input.pressed(button::CIRCLE) {

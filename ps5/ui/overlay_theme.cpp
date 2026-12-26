@@ -116,3 +116,40 @@ bool ps5OverlayFont(std::string &path, float &size)
 	}
 	return true;
 }
+
+#if !defined(PS5_APP_ROOT)
+#define PS5_APP_ROOT "/app0"
+#endif
+
+namespace {
+
+const char *const fpsPath = PS5_APP_ROOT "/hui/fps.txt";
+int showFps = -1; // -1: not read yet
+
+} // namespace
+
+bool ps5ShowFps()
+{
+	if (ps5TestRun) {
+		return false; // test runs compare their pictures
+	}
+	if (showFps < 0) {
+		std::string choice;
+		hui::save::read_file(fpsPath, &choice, 8);
+		showFps = choice.compare(0, 2, "on") == 0 ? 1 : 0;
+	}
+	return showFps == 1;
+}
+
+void ps5SetShowFps(bool show)
+{
+	showFps = show ? 1 : 0;
+	if (ps5TestRun) {
+		return;
+	}
+	hui::save::ensure_directory(PS5_APP_ROOT "/hui");
+	chmod(PS5_APP_ROOT "/hui", 0777);
+	if (hui::save::write_atomic(fpsPath, show ? "on\n" : "off\n").empty()) {
+		chmod(fpsPath, 0666);
+	}
+}

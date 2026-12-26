@@ -9,8 +9,9 @@ use crate::{
     input::{Input, button},
     metrics::Pass,
     rays::{Tracer, size},
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use ps5_vulkan::{
     Binding, DescriptorLayout, DescriptorSet, RayGroups, Recording, Role, Slot, Stage, vk,
 };
@@ -114,6 +115,15 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Soft {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("A lamp with a size", &mut self.soft);
+        let counts = RAYS.map(|count| format!("{count}"));
+        rows.choice("Rays", &mut self.rays, &counts);
+        let sizes = LAMPS.map(|size| format!("{size:.2} m"));
+        rows.choice("Size", &mut self.lamp, &sizes);
+        rows.switch("Show shadows alone", &mut self.alone);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.soft ^= input.pressed(button::CROSS);
         if input.pressed(button::SQUARE) {

@@ -25,15 +25,15 @@ samples in the rest of this repository stay under the MIT License.
 
 `assets/NOTICES.txt` lists the models, textures, fonts and sounds by file.
 
-## Source of version 1.5.0
+## Source of version 1.5.1
 
-The title's own source is this repository at the tag `rust-v1.5.0`. It links:
+The title's own source is this repository at the tag `rust-v1.5.1`. It links:
 
 | Part | Revision |
 | --- | --- |
-| [PS5_Vulkan](https://github.com/renan-marcel/PS5_Vulkan), startup, link recipe and `libc.prx` | `cb669a2b682895bac7cf967c71ea1f2ca52da416` |
+| [PS5_Vulkan](https://github.com/renan-marcel/PS5_Vulkan), startup, link recipe and `libc.prx` | `c7c9f500ccef8c1cfb9511827efe41e118b98fa6` |
 | [PS5_Vulkan](https://github.com/renan-marcel/PS5_Vulkan), the `ps5-vulkan` crate | `675639157d5baffec6535c0076365dad257dd6f0` |
 | [PS5_Mesa](https://github.com/renan-marcel/PS5_Mesa), RADV without assertions | `1ba9874f478657ccf6da72ce55f0260164cc0bd0` |
-| [PS5_PayloadSDK](https://github.com/renan-marcel/PS5_PayloadSDK), v1.7.1 | `6283b8bdb73b3c3ba10a923955ea14b83b93235e` |
+| [PS5_PayloadSDK](https://github.com/renan-marcel/PS5_PayloadSDK), v1.7.2 | `fc91ce9d47caa3c80de6a2d09633ea865b774138` |
 
 `Cargo.lock` pins the Rust crates, and `README.md` has the build commands.

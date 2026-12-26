@@ -13,8 +13,9 @@ use crate::{
     mirror::extent,
     model::{Model, floats},
     random::Random,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::Vec3;
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Place, Recording,
@@ -303,6 +304,18 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Occlusion {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Leave out what is hidden", &mut self.hide);
+        let mut kept = self.kept.is_some();
+        if rows.switch("Keep the choice", &mut kept) {
+            self.kept = kept.then_some(self.camera);
+        }
+        let names = SHOWN.map(|level| format!("level {level}"));
+        let mut choices = Vec::from([(None, "no")]);
+        choices.extend((0..).zip(&names).map(|(at, name)| (Some(at), &**name)));
+        rows.pick("Show the depths", &mut self.shown, &choices);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.hide ^= input.pressed(button::CROSS);
         if input.pressed(button::SQUARE) {

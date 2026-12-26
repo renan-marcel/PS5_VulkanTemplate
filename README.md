@@ -322,7 +322,13 @@ Vulkan Template. It renders at 3840 x 2160 through the same RADV, with the kit's
 music, rumble and light bar, and its pictures are compared with the C++ samples'. Code
 in that folder is GPL-3.0-or-later.
 
-<img src="rust/screenshots/menu.jpg" alt="The menu of Vulkan Rust Samples on the console: three pages, the list of samples and the chosen one's controls">
+<img src="rust/screenshots/menu.jpg" alt="The start screen of Vulkan Rust Samples on the console: Samples, Designs and Themes, and the buttons Settings and Quit">
+
+It opens on the same start screen (here in the Candy theme), its samples have the same
+kind of settings window, and **Show FPS** in either puts the frame rate in the corner of
+every screen.
+
+<img src="rust/screenshots/window.jpg" alt="The orbital station on the console with its settings window: quality, light, what to show, effects, two buttons and Show FPS">
 
 Both titles, ready to copy to the console, are in the
 [latest release](https://github.com/renan-marcel/PS5_VulkanTemplate/releases/latest). The

@@ -9,6 +9,7 @@ use crate::{
     input::Input,
     lab::{Ask, Buttons, LEFT, Page},
     watch::{STORIES, Step, Verdict, Watch},
+    window::{Corner, Rows},
 };
 use alloc::{boxed::Box, format, rc::Rc, string::String, vec::Vec};
 use ps5_vulkan::Recording;
@@ -155,6 +156,16 @@ impl Lab {
 }
 
 impl Sample for Lab {
+    fn settings(&mut self, rows: &mut Rows) {
+        let loads = LIMITS.map(|limit| format!("limit of {} s", limit / SECOND));
+        let ask = self.buttons.settings(rows, false, &loads);
+        self.asked = ask.or(self.asked.take());
+    }
+
+    fn corner(&self) -> Corner {
+        Corner::BottomRight
+    }
+
     fn step(&mut self, input: &Input, _: f32) {
         if let Some(ask) = self.buttons.step(input, false) {
             self.asked = Some(ask);

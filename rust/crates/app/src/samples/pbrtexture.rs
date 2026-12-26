@@ -9,6 +9,7 @@ use crate::{
     gpu::{self, Shape, shader},
     input::{Input, button},
     model::floats,
+    window::Rows,
 };
 use alloc::{boxed::Box, format, vec::Vec};
 use core::f32::consts::{FRAC_PI_2, TAU};
@@ -233,6 +234,11 @@ impl PbrTexture {
 }
 
 impl Sample for PbrTexture {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.number("Exposure", &mut self.exposure, [0.5, 12.0], 0.5);
+        rows.switch("Skybox", &mut self.show_sky);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.show_sky ^= input.pressed(button::CROSS);
         if input.pressed(button::TRIANGLE) {

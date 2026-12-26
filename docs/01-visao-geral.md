@@ -14,7 +14,7 @@ Eles têm IDs diferentes e podem ficar instalados juntos.
 
 | Projeto | Papel |
 | --- | --- |
-| PS5_PayloadSDK | Compiladores e a camada de plataforma: memória, libc, log |
+| PS5_PayloadSDK (v1.7.2) | Compiladores e a camada de plataforma: memória, libc, log |
 | PS5_Mesa | RADV com a parte do PS5: memória da GPU e saída de vídeo |
 | PS5_Vulkan | Compila o RADV, liga e empacota o título; em `rust/vulkan`, as crates `ps5-vulkan` (camada Vulkan segura) e `mock-driver` (driver simulado dos testes) |
 | PS5_VKHomebrewUI | O kit de interfaces original, em C++ |
@@ -45,7 +45,7 @@ As revisões usadas ficam presas: em `rust/Cargo.toml` as das crates, em
 | --- | --- |
 | `rust.yml` | Em cada pull request: `lint`, `test`, `host` (imagens) e `release` do título em Rust |
 | `rust-release.yml` | Em uma tag `rust-v*`: compila os dois títulos e prepara a versão como rascunho |
-| `pages.yml` | Atualiza a página do projeto a partir da `main` e das versões |
+| `pages.yml` | Atualiza a página do projeto a partir da `main`. A própria página pergunta ao GitHub qual é a última versão |
 | `build.yml` | A compilação para PC dos exemplos originais. Só roda na branch `master`, que este fork não usa |
 
 ## Licenças

@@ -801,6 +801,17 @@ void VulkanExampleBase::updateOverlay()
 		ui.update(currentBuffer);
 		return;
 	}
+	// A test run's pictures are compared, so its window has no such setting
+	const bool fpsSetting = ps5.frameBudget == 0;
+	bool showFps = fpsSetting && ps5ShowFps();
+	if (showFps && !ui.visible) {
+		// The frame rate alone
+		ImGui::NewFrame();
+		ps5DrawFps();
+		ImGui::Render();
+		ui.update(currentBuffer);
+		return;
+	}
 #endif
 
 	ImGui::NewFrame();
@@ -817,12 +828,22 @@ void VulkanExampleBase::updateOverlay()
 #endif
 	ImGui::PushItemWidth(110.0f * ui.scale);
 	OnUpdateUIOverlay(&ui);
+#if defined(VK_EXAMPLE_PS5)
+	if (fpsSetting && ImGui::Checkbox("Show FPS", &showFps)) {
+		ps5SetShowFps(showFps);
+	}
+#endif
 	ImGui::PopItemWidth();
 #if defined(VK_USE_PLATFORM_ANDROID_KHR)
 	ImGui::PopStyleVar();
 #endif
 	ImGui::End();
 	ImGui::PopStyleVar();
+#if defined(VK_EXAMPLE_PS5)
+	if (showFps) {
+		ps5DrawFps();
+	}
+#endif
 	ImGui::Render();
 
 	ui.update(currentBuffer);
@@ -834,9 +855,25 @@ void VulkanExampleBase::updateOverlay()
 #endif
 }
 
+#if defined(VK_EXAMPLE_PS5)
+void VulkanExampleBase::ps5DrawFps()
+{
+	ImGui::SetNextWindowPos(ImVec2(width - 10.0f * ui.scale, 10.0f * ui.scale), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
+	ImGui::Begin("FPS", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+		ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+		ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+	ImGui::Text("%u FPS", lastFPS);
+	ImGui::End();
+}
+#endif
+
 void VulkanExampleBase::drawUI(const VkCommandBuffer commandBuffer)
 {
-	if (settings.overlay && ui.visible) {
+	bool visible = ui.visible;
+#if defined(VK_EXAMPLE_PS5)
+	visible |= ps5.frameBudget == 0 && !ps5.ownOverlay && ps5ShowFps();
+#endif
+	if (settings.overlay && visible) {
 		const VkViewport viewport{ .width = (float)width, .height = (float)height, .minDepth = 0.0f, .maxDepth = 1.0f};
 		const VkRect2D scissor{ .extent = {.width = width, .height = height } };
 		vkCmdSetViewport(commandBuffer, 0, 1, &viewport);

@@ -12,8 +12,9 @@ use crate::{
     metrics::Pass,
     model::{Model, floats},
     occlusion::{Occlusion, Settings, lens},
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::{Mat4, Vec3, Vec4};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Recording, Slot,
@@ -196,6 +197,15 @@ impl Ssao {
 }
 
 impl Sample for Ssao {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Dark corners", &mut self.on);
+        let counts = COUNTS.map(|count| format!("{count}"));
+        rows.choice("Points", &mut self.count, &counts);
+        rows.number("Reach", &mut self.radius, [0.1, 1.5], 0.05);
+        rows.switch("Show them alone", &mut self.alone);
+        rows.switch("Quarter resolution", &mut self.low);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.on ^= input.pressed(button::CROSS);
         self.alone ^= input.pressed(button::TRIANGLE);

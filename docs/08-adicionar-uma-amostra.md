@@ -14,7 +14,9 @@ Exemplo para o título em Rust, com o nome `minhaamostra`.
 4. **Código.** Crie `crates/app/src/samples/minhaamostra.rs` com a `ENTRY`, a função `create` e o
    trait `Sample`. Registre o módulo e a entrada em `samples/mod.rs`. `needs` diz o que a GPU
    precisa ter.
-5. **Controles.** L1, R1, Options e R3 são do programa. Círculo volta a câmera ao começo.
+5. **Controles.** L1, R1, Options, R3 e o touchpad são do programa. Círculo volta a câmera ao começo.
+   Descreva em `settings` os ajustes da [janela](02-arquitetura-rust.md#a-janela-e-o-menu): tudo o que
+   um botão muda deve estar nela. `corner` a tira de cima de um texto.
 6. **Medições.** Devolva em `passes` um nome único por passe, até 31 no total, e chame `mark` ao
    gravar o fim de cada um.
 7. **Variantes.** Uma variante (`minhaamostra.outra`) abre a amostra em outro modo e ganha a própria

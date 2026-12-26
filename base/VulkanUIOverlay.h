@@ -30,6 +30,10 @@
 // defines both; without it ps5/src/example_ps5.cpp's weak ones keep upstream's look.
 void ps5StyleOverlay(ImGuiStyle &style);
 bool ps5OverlayFont(std::string &path, float &size);
+// PS5: the frame rate in the screen's corner, also while the settings are hidden. The
+// UI module keeps the choice after the title ends.
+bool ps5ShowFps();
+void ps5SetShowFps(bool show);
 #endif
 
 #if defined(__ANDROID__)

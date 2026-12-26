@@ -68,10 +68,10 @@ for pair in "PS5_Vulkan $vulkan" "PS5_Mesa $mesa" "PS5_PayloadSDK $sdk_fork"; do
     if [[ -d $path/.git ]]; then
         ok "$name ($path, $(git -C "$path" rev-parse --short HEAD))"
     elif $check; then
-        todo "$name: git clone https://github.com/mihawk-99/$name.git $path"
+        todo "$name: git clone https://github.com/renan-marcel/$name.git $path"
     else
         echo "  cloning $name into $path"
-        git clone -q "https://github.com/mihawk-99/$name.git" "$path"
+        git clone -q "https://github.com/renan-marcel/$name.git" "$path"
         ok "$name"
     fi
 done
