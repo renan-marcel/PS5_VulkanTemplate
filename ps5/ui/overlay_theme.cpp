@@ -12,10 +12,6 @@
  */
 
 #include "kit.hpp"
-#include "ps5_samples.h"
-#include "core/save_file.hpp"
-
-#include <sys/stat.h>
 
 namespace {
 
@@ -120,6 +116,10 @@ bool ps5OverlayFont(std::string &path, float &size)
 	}
 	return true;
 }
+
+#if !defined(PS5_APP_ROOT)
+#define PS5_APP_ROOT "/app0"
+#endif
 
 namespace {
 
