@@ -13,6 +13,8 @@
 ## Limites atuais
 
 - PS5 Slim e PS5 Pro nunca foram medidos.
+- Os títulos só foram testados no firmware 13.60. O PS5_PayloadSDK v1.7.2 acrescenta os firmwares
+  14.23, 14.40 e 14.42 para payloads. Os títulos não usam essa tabela e não foram testados em 14.x.
 - Os controles das amostras mais novas, da `computecloth` em diante, só passaram por testes
   automáticos. Ninguém os testou à mão no console.
 - `terraintessellation.density` difere 1,74 em 255 da referência no PS5. São as linhas finas da malha.
