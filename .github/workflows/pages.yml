@@ -20,6 +20,9 @@ jobs:
   build:
     if: github.repository == 'renan-marcel/PS5_VulkanTemplate'
     runs-on: ubuntu-24.04
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact_id }}
+      tag: ${{ steps.latest.outputs.tag }}
     steps:
       # A release runs on its tag, which may have an older page.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -27,13 +30,16 @@ jobs:
           ref: main
           persist-credentials: false
       - name: Name the latest release
+        id: latest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq \
             '{tag: .tag_name, files: [.assets[] | {name, size, url: .browser_download_url}]}' > site/release.json
           jq -e '.files | length > 0' site/release.json
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+          echo "tag=$(jq -r .tag site/release.json)" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
 
@@ -47,5 +53,33 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
+      # actions/deploy-pages names a deployment by its commit, and Pages ignores a
+      # second one with the same name. A release is of the commit that main has
+      # already published, so its page stayed with the links of the release before.
       - id: publish
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: ${{ needs.build.outputs.artifact }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set -o pipefail
+          pages=repos/$GITHUB_REPOSITORY/pages
+          version=$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT
+          token=$(curl -fsS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL" | jq -r .value)
+          echo "::add-mask::$token"
+          jq -n --argjson artifact "$ARTIFACT" --arg version "$version" --arg token "$token" \
+            '{artifact_id: $artifact, pages_build_version: $version, oidc_token: $token, environment: "github-pages"}' |
+            gh api -X POST "$pages/deployments" --input - > deployment.json
+          url=$(jq -r .page_url deployment.json)
+          id=$(jq -r --arg version "$version" '.id // $version' deployment.json)
+          echo "page_url=$url" >> "$GITHUB_OUTPUT"
+          # What counts is what people get.
+          for _ in $(seq 40); do
+            live=$(curl -fsS "${url%/}/release.json?run=$version" | jq -r .tag || true)
+            echo "$(gh api "$pages/deployments/$id" --jq .status || true): $live"
+            [ "$live" != "$TAG" ] || exit 0
+            sleep 15
+          done
+          echo "::error::the page still names $live, not $TAG"
+          exit 1

@@ -3,7 +3,7 @@
 #
 #   ps5/tools/setup-sdk.sh       install it into .deps/native/ps5-payload-sdk (once a revision)
 #
-# The SDK is my fork, ../PS5_PayloadSDK: the upstream release with the PS5
+# The SDK is the fork in ../PS5_PayloadSDK: the upstream release with the PS5
 # platform layer (libps5platform.a, include/ps5platform) installed over it. The
 # pinned revision is exported with git archive, so a build never depends on the
 # fork's working tree, and the SDK directory records it, as PS5 RetroArch and
@@ -17,9 +17,9 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cache="$root/.deps/native"
 sdk="$cache/ps5-payload-sdk"
 sdk_fork="${PS5_PAYLOAD_SDK_FORK:-$root/../PS5_PayloadSDK}"
-# 611893f: /data through the Lapy daemon (ps5platform/elevation.h), an opt-in no sample calls.
+# fc91ce9: v1.7.2 of https://github.com/renan-marcel/PS5_PayloadSDK, the same as the Rust title and RADV.
 # Never older than 6b63a2a, the platform layer's localeconv in the C locale (ps5_localeconv).
-sdk_revision=611893fc25ef3e138f5bc2c90d829d8b58174cd2
+sdk_revision=fc91ce9d47caa3c80de6a2d09633ea865b774138
 
 if [[ ! -f $sdk/.ps5-sdk-revision || $(<"$sdk/.ps5-sdk-revision") != "$sdk_revision" ]]; then
     git -C "$sdk_fork" cat-file -e "$sdk_revision^{commit}" 2>/dev/null || {

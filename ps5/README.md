@@ -99,9 +99,9 @@ In the menu, the D-pad chooses and CROSS starts. In a sample:
 The title builds against my PS5 stack, checked out beside this repository:
 [PS5_Vulkan](https://github.com/mihawk-99/PS5_Vulkan) (its RADV release archive, its
 link recipe, its native tool and `libc.prx`), the Mesa fork it builds RADV from, and
-my [payload SDK fork](https://github.com/mihawk-99/PS5_PayloadSDK), which
-`tools/setup-sdk.sh` installs into `.deps/` at the revision it pins (611893f, which
-adds the platform layer's `/data` client; a pin is never older than 6b63a2a, the first
+a [payload SDK fork](https://github.com/renan-marcel/PS5_PayloadSDK), which
+`tools/setup-sdk.sh` installs into `.deps/` at the revision it pins (fc91ce9, its
+v1.7.2; a pin is never older than 6b63a2a, the first
 with its C-locale `localeconv`). The assets need Python with numpy and Pillow, and download their
 CC0 sources once (into `build/ps5/downloads/`, checked against pinned hashes).
 

@@ -135,7 +135,7 @@ def main():
                 sname = f'{p["id"]}-sdk-{src["built_with_sdk"][:12]}'
                 archive(sdk, src["built_with_sdk"], sname, out / "source" / f"{sname}.tar.gz")
                 sources.append((f"{sname}.tar.gz", "the payload SDK fork the RADV archive was built against",
-                                f'https://github.com/mihawk-99/PS5_PayloadSDK at {src["built_with_sdk"]}'))
+                                f'https://github.com/renan-marcel/PS5_PayloadSDK at {src["built_with_sdk"]}'))
         else:
             sources.append(("(not attached)", p["name"], f'{src["revision"]}: {src["url"]}'))
     with open(out / "source/SOURCES.txt", "w") as f:
