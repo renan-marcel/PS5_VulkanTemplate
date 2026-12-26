@@ -10,6 +10,7 @@ use crate::{
     metrics::Pass,
     mirror::{self, FORMAT, HEIGHTS, Mirror},
     model::{Model, floats},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use core::f32::consts::TAU;
@@ -247,6 +248,12 @@ impl Reflections {
 }
 
 impl Sample for Reflections {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Mirror", &mut self.on);
+        rows.switch("Half resolution", &mut self.low);
+        rows.switch("Show its picture", &mut self.show_mirror);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.on ^= input.pressed(button::CROSS);
         self.low ^= input.pressed(button::SQUARE);

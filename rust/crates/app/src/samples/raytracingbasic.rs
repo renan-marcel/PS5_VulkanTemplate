@@ -9,8 +9,9 @@ use crate::{
     metrics::Pass,
     model::{Model, Vertex},
     rays::{self, Canvases, Copied, Shape, Tracer, closest, size},
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::{Mat4, Vec3};
 use ps5_vulkan::{AccelerationStructure, Binding, RayGroups, Recording, Stage, vk};
 
@@ -136,6 +137,14 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Basic {
+    fn settings(&mut self, rows: &mut Rows) {
+        let scenes = [(false, "triangle"), (true, "three balls")];
+        rows.pick("Scene", &mut self.balls, &scenes);
+        let names = SIZES.map(|size| format!("{} lines", size.height));
+        rows.choice("Resolution", &mut self.size, &names);
+        rows.switch("Show the hits", &mut self.mask);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.balls ^= input.pressed(button::CROSS);
         self.mask ^= input.pressed(button::TRIANGLE);

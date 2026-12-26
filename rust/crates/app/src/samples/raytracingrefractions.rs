@@ -9,8 +9,9 @@ use crate::{
     metrics::Pass,
     model::Model,
     rays::{self, Canvases, Material, Object, Tracer, World, closest, size},
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::{Mat4, Vec3};
 use ps5_vulkan::{RayGroups, Recording, Stage, vk};
 
@@ -220,6 +221,17 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Refractions {
+    fn settings(&mut self, rows: &mut Rows) {
+        let objects = ["both", "ball", "prism"];
+        rows.choice("Objects", &mut self.objects, &objects);
+        rows.choice("Material", &mut self.glass, &GLASS.map(|glass| glass.0));
+        rows.switch("Count the surfaces", &mut self.count);
+        let names = SIZES.map(|size| format!("{} lines", size.height));
+        rows.choice("Resolution", &mut self.size, &names);
+        let limits = LIMITS.map(|limit| format!("{limit}"));
+        rows.choice("Most rays", &mut self.limit, &limits);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             // Always with glass.

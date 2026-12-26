@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Display and controller only: a square that follows the left stick.
 use super::{Entry, Group};
-use crate::{Result, Sample, input::Input, input::button};
+use crate::{Result, Sample, input::Input, input::button, window::Rows};
 use alloc::boxed::Box;
 use ps5_vulkan::{Recording, vk};
 
@@ -57,6 +57,11 @@ impl Foundation {
 }
 
 impl Sample for Foundation {
+    fn settings(&mut self, rows: &mut Rows) {
+        let names = ["orange", "blue", "green", "pink"];
+        rows.choice("Color", &mut self.color, &names);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         for (at, stick) in self.position.iter_mut().zip(input.left) {
             *at = (*at + stick * seconds * 0.8).clamp(0.0, 1.0);

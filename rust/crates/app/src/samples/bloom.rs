@@ -11,6 +11,7 @@ use crate::{
     input::{Input, button},
     metrics::Pass,
     model::floats,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat3, Mat4, Vec3};
@@ -196,6 +197,11 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Bloom {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Bloom", &mut self.on);
+        rows.number("Width", &mut self.width, [0.25, 4.0], 0.25);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.on ^= input.pressed(button::CROSS);
         if input.pressed(button::TRIANGLE) {

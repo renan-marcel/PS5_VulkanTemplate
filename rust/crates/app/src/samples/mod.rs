@@ -240,6 +240,17 @@ fn variants(entry: &Entry) -> &'static [&'static str] {
     }
 }
 
+/// The screen of the menu that this name means, which is empty for the first.
+pub fn menu_screen(name: &str) -> Option<&'static str> {
+    if name == menu::ENTRY.name {
+        return Some("");
+    }
+    let (_, screen) = name
+        .split_once('.')
+        .filter(|(menu, _)| *menu == menu::ENTRY.name)?;
+    menu::VARIANTS.iter().copied().find(|own| *own == screen)
+}
+
 /// Everything that a list of samples can show.
 pub fn choices(list: &[&'static Entry]) -> impl Iterator<Item = Choice> {
     list.iter().enumerate().flat_map(|(at, entry)| {

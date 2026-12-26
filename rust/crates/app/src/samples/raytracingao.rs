@@ -14,8 +14,9 @@ use crate::{
     occlusion::{self, Occlusion, lens},
     openness::{self, Openness},
     rays::size,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::Vec3;
 use ps5_vulkan::{Binding, DescriptorSet, Recording, vk};
 
@@ -167,6 +168,13 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Corners {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.pick("Dark corners", &mut self.way, &WAYS);
+        let names = RADII.map(|radius| format!("{radius:.1} m"));
+        rows.choice("Reach", &mut self.radius, &names);
+        rows.switch("Show it alone", &mut self.alone);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             let at = WAYS.iter().position(|&(way, _)| way == self.way);

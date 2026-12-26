@@ -11,6 +11,7 @@ use crate::{
     model::Model,
     radiance::{Radiance, Settings, Way},
     rays::size,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3};
@@ -152,6 +153,20 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Bounces {
+    fn settings(&mut self, rows: &mut Rows) {
+        let bounces = [(1, "1"), (2, "2")];
+        let mut again = rows.pick("Bounces", &mut self.bounces, &bounces);
+        let names = WAYS.map(|way| way.1);
+        rows.choice("Against noise", &mut self.way, &names);
+        let lights = [(0, "all light"), (1, "direct"), (2, "bounced")];
+        rows.pick("Show", &mut self.shown, &lights);
+        again |= rows.switch("Lamp", &mut self.lamp);
+        again |= rows.switch("Swap the walls", &mut self.swapped);
+        if again {
+            self.light.reset();
+        }
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         let before = (self.bounces, self.swapped, self.lamp);
         if input.pressed(button::CROSS) {

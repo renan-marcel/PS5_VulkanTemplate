@@ -7,7 +7,9 @@ use crate::{
     metrics::{Hud, Meter, Pass, Timing},
     picture, samples,
     scenarios::{self, Scenario},
+    title::Title,
     watch::{Step, Verdict, Watch},
+    window::{Corner, Rows, Window},
 };
 use alloc::{format, rc::Rc, string::ToString, vec::Vec};
 use core::cell::Cell;
@@ -88,9 +90,11 @@ pub struct Context<'a> {
     /// The samples that this GPU can run.
     pub choices: &'a [&'static samples::Entry],
     /// Place of the last one that ran.
-    pub last: Cell<usize>,
-    /// The page of the menu that it was chosen on.
-    pub group: Cell<samples::Group>,
+    pub last: Cell<Option<usize>>,
+    /// The screen that the menu opens on.
+    pub place: Rc<Cell<samples::menu::Place>>,
+    /// What the user chose for the whole title.
+    pub title: Rc<Cell<Title>>,
     /// What the sample shows, if it has a choice.
     pub variant: Cell<&'static str>,
 }
@@ -128,10 +132,18 @@ pub trait Sample {
     /// the motors of the controller, files. Only runs with a user call it.
     fn act(&mut self, _: &dyn Platform) {}
 
-    /// The page and the place of the sample that the user chose, if this is the
-    /// menu.
-    fn opened(&self) -> Option<(samples::Group, usize)> {
+    /// The place of the sample that the user chose, if this is the menu.
+    fn opened(&self) -> Option<usize> {
         None
+    }
+
+    /// Describe the settings for the window over the sample. They may change at
+    /// once, right before [`Sample::step`]. Only runs with a window call it.
+    fn settings(&mut self, _: &mut Rows) {}
+
+    /// Where that window covers nothing important.
+    fn corner(&self) -> Corner {
+        Corner::TopLeft
     }
 
     /// Whether the user left a sample that has the whole controller.
@@ -576,8 +588,15 @@ impl Screen {
         }
     }
 
-    /// Draw the measurements over the finished picture.
-    fn cover(&self, frame: &mut Recording, index: usize, hud: &Hud, slot: usize) {
+    /// Draw the measurements and the window over the finished picture.
+    fn cover(
+        &self,
+        frame: &mut Recording,
+        index: usize,
+        slot: usize,
+        hud: Option<&Hud>,
+        window: Option<&Window>,
+    ) {
         let color = [vk::RenderingAttachmentInfo::default()
             .image_view(self.views[index].raw())
             .image_layout(vk::ImageLayout::COLOR_ATTACHMENT_OPTIMAL)
@@ -593,7 +612,12 @@ impl Screen {
             let (api, commands) = frame.raw();
             api.cmd_begin_rendering(commands, &info);
             view_all(frame, self.extent);
-            hud.draw(frame, slot);
+            if let Some(hud) = hud {
+                hud.draw(frame, slot);
+            }
+            if let Some(window) = window {
+                window.draw(frame, slot);
+            }
             let (api, commands) = frame.raw();
             api.cmd_end_rendering(commands);
         }
@@ -612,7 +636,8 @@ impl Screen {
         copy: bool,
         context: &Context<'_>,
         meter: Option<&mut Meter>,
-        hud: Option<&mut Hud>,
+        mut hud: Option<&mut Hud>,
+        window: Option<&mut Window>,
     ) -> Result<Pending> {
         let now = || context.platform.now();
         let watch = &context.watch;
@@ -638,9 +663,17 @@ impl Screen {
             let (api, commands) = frame.raw();
             api.cmd_end_rendering(commands);
             frame.mark();
-            if let (Some(hud), Some(meter)) = (hud, &meter) {
+            if let (Some(hud), Some(meter)) = (&mut hud, &meter) {
                 hud.prepare(&mut frame, slot, context, meter)?;
-                self.cover(&mut frame, index, hud, slot);
+            }
+            let title = context.title.get();
+            let mut window = window.filter(|window| window.visible(&title));
+            if let Some(window) = &mut window {
+                window.prepare(&mut frame, slot, &title)?;
+            }
+            let hud = hud.as_deref().filter(|_| meter.is_some());
+            if hud.is_some() || window.is_some() {
+                self.cover(&mut frame, index, slot, hud, window.as_deref());
             }
             if copy {
                 let region = vk::BufferImageCopy::default()
@@ -716,7 +749,7 @@ enum End {
     /// The user wants the sample this many places ahead.
     Move(usize),
     /// The user chose the sample at this place.
-    Open(samples::Group, usize),
+    Open(usize),
     Leave,
 }
 
@@ -736,6 +769,7 @@ fn play(
     entry: &samples::Entry,
     settings: &Settings,
     document: Option<&mut bench::Document>,
+    window: &mut Option<Window>,
 ) -> Result<End> {
     let (device, platform) = (context.device, context.platform);
     let name = samples::full_name(entry, context.variant.get());
@@ -769,6 +803,14 @@ fn play(
         false => None,
     };
     let mut shown = hud.is_some();
+    if window.is_none() && (context.live || settings.window.is_some()) {
+        *window = Some(Window::new(context)?);
+    }
+    let mut window = window.as_mut();
+    if let Some(window) = &mut window {
+        let corner = (!entry.whole_pad).then(|| sample.corner());
+        window.open(entry.title, corner, &context.title.get());
+    }
 
     let start = platform.now();
     let loading = start.saturating_sub(created) / 1_000_000;
@@ -797,8 +839,7 @@ fn play(
             end = End::Leave;
             break;
         }
-        let menu = entry.name == samples::menu::ENTRY.name;
-        if limit.is_none() && !owned && !menu && input.pressed(button::L1 | button::R1) {
+        if limit.is_none() && !owned && input.pressed(button::L1 | button::R1) {
             end = End::Move(match input.pressed(button::R1) {
                 true => 1,
                 false => context.choices.len() - 1,
@@ -834,12 +875,20 @@ fn play(
         }
         let passed = (now.saturating_sub(last) as f32 / 1e9).min(LONGEST_STEP);
         last = now;
-        match limit {
-            Some(_) => sample.step(&STILL, STEP),
-            None => {
-                sample.step(&input, passed);
-                sample.act(platform);
+        let (mut own, passed) = match limit {
+            Some(_) => (STILL, STEP),
+            None => (input, passed),
+        };
+        if let Some(window) = &mut window {
+            let mut title = context.title.get();
+            own = window.step(&own, passed, &mut *sample, &mut title);
+            if title != context.title.replace(title) {
+                title.save(platform);
             }
+        }
+        sample.step(&own, passed);
+        if limit.is_none() {
+            sample.act(platform);
         }
         if sample.left() {
             platform.log(format_args!("the user leaves"));
@@ -847,9 +896,9 @@ fn play(
             end = End::Leave;
             break;
         }
-        if let Some((group, at)) = sample.opened() {
+        if let Some(at) = sample.opened() {
             slots[slot] = Some(Slot::Rest(frame));
-            end = End::Open(group, at);
+            end = End::Open(at);
             break;
         }
         let draw = !settings.brief || steps.is_multiple_of(BRIEF);
@@ -870,6 +919,7 @@ fn play(
             context,
             meter.as_mut(),
             hud,
+            window.as_deref_mut(),
         )?;
         slots[slot] = Some(Slot::Busy(pending));
         frames += 1;
@@ -918,6 +968,7 @@ fn play(
                 // Only for the numbers: nobody reads this frame's times.
                 meter.as_mut().filter(|_| settings.overlay),
                 hud.as_mut(),
+                window.filter(|_| settings.window.is_some()),
             )?
             .wait(WAIT_NS)
             .map_err(Error::from)?;
@@ -957,7 +1008,14 @@ fn benchmark(
     document.save(context)?;
     let mut end = Ok(End::Counted);
     for _ in 0..protocol.repeats {
-        end = play(context, screen, entry, settings, Some(&mut document));
+        end = play(
+            context,
+            screen,
+            entry,
+            settings,
+            Some(&mut document),
+            &mut None,
+        );
         if !matches!(end, Ok(End::Counted)) {
             break;
         }
@@ -1017,7 +1075,7 @@ pub unsafe fn run(
             .collect::<Result<_>>()?,
         Some(_) if !all && !left_out.is_empty() => Vec::new(),
         _ if all => samples::choices(&list).collect(),
-        Some(name) if name != samples::menu::ENTRY.name => [samples::find(&list, name)?].into(),
+        Some(name) if samples::menu_screen(name).is_none() => [samples::find(&list, name)?].into(),
         _ => Vec::new(),
     };
     let mut plan = (plan.into_iter()).filter(|&(at, variant)| !measured(list[at], variant));
@@ -1048,8 +1106,12 @@ pub unsafe fn run(
         reference: settings.reference,
         live: !settings.counted(),
         choices: &list,
-        last: Cell::new(0),
-        group: Cell::new(samples::Group::Graphics),
+        last: Cell::new(None),
+        place: Rc::default(),
+        title: Rc::new(Cell::new(match settings.counted() {
+            true => Title::default(),
+            false => Title::load(platform),
+        })),
         variant: Cell::new(""),
     };
     platform.log(format_args!(
@@ -1066,13 +1128,21 @@ pub unsafe fn run(
     if settings.check {
         checks::run(&context)?;
     }
+    if let Some(theme) = &settings.window {
+        context.title.set(Title::shown(theme));
+    }
+    // The screen of the menu that a test run names. It is only the first one.
+    let first = settings.sample.as_deref().and_then(samples::menu_screen);
+    let mut first = first.unwrap_or("");
+    let mut window = None;
     // Checks and benchmarks do not end in the menu.
     let menu = settings.benchmark.is_none() && !settings.check;
     while menu || now.is_some() {
-        let (entry, variant) = now.map_or((&samples::menu::ENTRY, ""), |(at, v)| (list[at], v));
-        context
-            .last
-            .set(now.map_or(context.last.get(), |(at, _)| at));
+        let screen_name = core::mem::take(&mut first);
+        let menu = (&samples::menu::ENTRY, screen_name);
+        let (entry, variant) = now.map_or(menu, |(at, v)| (list[at], v));
+        let last = now.map(|(at, _)| at);
+        context.last.set(last.or(context.last.get()));
         context.variant.set(variant);
         let end = match settings.benchmark {
             Some(usual) => {
@@ -1083,7 +1153,7 @@ pub unsafe fn run(
                     .map_or(usual, |s| s.protocol(usual));
                 benchmark(&context, &screen, entry, settings, protocol)
             }
-            None => play(&context, &screen, entry, settings, None),
+            None => play(&context, &screen, entry, settings, None, &mut window),
         };
         // What did the program do when a wait took too long?
         let end = end.inspect_err(|error| {
@@ -1092,10 +1162,7 @@ pub unsafe fn run(
             }
         })?;
         now = match (end, now) {
-            (End::Open(group, next), _) => {
-                context.group.set(group);
-                Some((next, ""))
-            }
+            (End::Open(next), _) => Some((next, "")),
             (End::Move(places), Some((at, _))) => Some(((at + places) % list.len(), "")),
             (End::Counted, _) => match plan.next() {
                 None => break,
@@ -1105,7 +1172,7 @@ pub unsafe fn run(
             _ => break,
         };
     }
-    drop(screen);
+    drop((window, screen));
     // Releasing the swapchain waits for the GPU again, and cannot fail aloud.
     if device.retained() {
         return Err(Error::Data("the GPU did not finish"));

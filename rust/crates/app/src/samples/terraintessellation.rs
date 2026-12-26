@@ -10,8 +10,9 @@ use crate::{
     gpu::{self, Shape, shader},
     input::{Input, button},
     model::floats,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::{boxed::Box, format, vec, vec::Vec};
 use glam::{Vec2, Vec3};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Image, Pipeline, PipelineLayout, Place,
@@ -414,6 +415,16 @@ impl Terrain {
 }
 
 impl Sample for Terrain {
+    fn settings(&mut self, rows: &mut Rows) {
+        if self.patches.is_some() {
+            let ways = [(false, "tessellation"), (true, "fixed meshes")];
+            rows.pick("Ground", &mut self.fixed, &ways);
+        }
+        let details = TARGETS.map(|pixels| format!("{pixels:.0} pixels an edge"));
+        rows.choice("Detail", &mut self.detail, &details);
+        rows.switch("Show the density", &mut self.density);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.fixed ^= input.pressed(button::CROSS);
         self.fixed |= self.patches.is_none();

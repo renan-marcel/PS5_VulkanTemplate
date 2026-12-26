@@ -34,6 +34,26 @@ O laço de `run.rs` faz, para a amostra aberta:
 
 L1, R1 e Options são do programa: trocam de amostra e abrem o menu. R3 mostra as medições.
 
+## A janela e o menu
+
+`window.rs` desenha sobre a imagem pronta a janela de cada amostra e os quadros por segundo. A amostra só
+descreve os ajustes, em `settings`, uma linha para cada um:
+
+```rust
+fn settings(&mut self, rows: &mut Rows) {
+    rows.switch("Bloom", &mut self.on);
+    rows.number("Width", &mut self.width, [0.25, 4.0], 0.25);
+}
+```
+
+`Rows` também tem `choice` (um nome de uma lista), `pick` (um valor com nome), `action` (um botão) e
+`fact` (só leitura). Cada uma diz se mudou. `corner` escolhe o canto da janela. O programa chama
+`settings` antes de `step`, e só quando há uma janela: testes com número de quadros não a mostram,
+para que as imagens continuem comparáveis.
+
+O menu (`samples/menu.rs` e a pasta `menu`) usa os componentes do kit, como o do título em C++.
+`title.rs` guarda o que vale para o título inteiro: o tema, os quadros por segundo e a janela.
+
 ## Quadros
 
 - **Dois quadros em voo** (`SLOTS`). O que a CPU escreve por quadro existe em dobro.

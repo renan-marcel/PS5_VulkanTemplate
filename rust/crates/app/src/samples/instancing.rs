@@ -10,8 +10,9 @@ use crate::{
     input::{Input, button},
     model::floats,
     random::Random,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::{boxed::Box, format, vec, vec::Vec};
 use core::f32::consts::{PI, TAU};
 use glam::{Vec2, Vec3, Vec4};
 use ps5_vulkan::{
@@ -182,6 +183,11 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Instancing {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Stop the rocks", &mut self.paused);
+        rows.fact("Instances", &format!("{COPIES}"));
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.paused ^= input.pressed(button::CROSS);
         if input.pressed(button::CIRCLE) {

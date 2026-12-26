@@ -94,6 +94,10 @@ In the menu, the D-pad chooses and CROSS starts. In a sample:
 | TOUCH PAD | hide or show the settings |
 | OPTIONS | back to the menu |
 
+Each settings window ends with **Show FPS**: the frame rate in the screen's corner, in
+every sample with such a window, also while the settings are hidden. The title keeps the
+choice in `/app0/hui/fps.txt`. Test runs never show it.
+
 ## Building and running
 
 The title builds against my PS5 stack, checked out beside this repository:

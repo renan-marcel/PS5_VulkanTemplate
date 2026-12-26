@@ -14,6 +14,7 @@ use crate::{
     lab::{Ask, Buttons, LEFT, Page, Preview, RIGHT},
     metrics::{Pass, Summary, Timing, milliseconds},
     random::Random,
+    window::{Corner, Rows},
 };
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use core::{
@@ -493,6 +494,16 @@ impl Lab {
 }
 
 impl Sample for Lab {
+    fn settings(&mut self, rows: &mut Rows) {
+        let loads = LOADS.map(|count| format!("{count} draws"));
+        let ask = self.buttons.settings(rows, self.run.is_some(), &loads);
+        self.asked = ask.or(self.asked.take());
+    }
+
+    fn corner(&self) -> Corner {
+        Corner::BottomRight
+    }
+
     fn step(&mut self, input: &Input, _: f32) {
         if let Some(ask) = self.buttons.step(input, self.run.is_some()) {
             self.asked = Some(ask);

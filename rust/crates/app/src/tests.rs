@@ -124,7 +124,6 @@ impl Platform for Desk {
                 None if path.contains("robot") => include_bytes!("../fixtures/arm.gltf"),
                 None => include_bytes!("../fixtures/small.gltf"),
             },
-            "bin" if path.contains("font") => include_bytes!("../fixtures/font.bin"),
             "bin" => include_bytes!("../fixtures/small.bin"),
             "ktx" if path.contains("blocks") => return Some(blocks(path)),
             "ktx" if path.contains("array") => include_bytes!("../fixtures/small-array.ktx"),
@@ -383,6 +382,132 @@ fn every_button_is_safe() {
     }
 }
 
+/// Choose each row of a window, and change it in every way.
+const ROWS: [u32; 40] = {
+    let mut rows = [button::DOWN; 40];
+    let mut at = 0;
+    while at < rows.len() {
+        rows[at + 1] = button::RIGHT;
+        rows[at + 2] = button::LEFT;
+        rows[at + 3] = button::CROSS;
+        at += 4;
+    }
+    rows
+};
+
+/// Each setting in the window of each sample. Two of them hide it until the user
+/// presses the touchpad.
+#[test]
+fn every_setting_is_safe() {
+    for entry in samples::ALL.iter().filter(|entry| !entry.whole_pad) {
+        let desk = Desk {
+            first: &ROWS,
+            leave: Some(4 * ROWS.len() as u32),
+            ..Desk::default()
+        };
+        let settings = Settings {
+            sample: Some(entry.name.into()),
+            ..Settings::default()
+        };
+        let result = go(Plan::default(), &desk, Output::Display, &settings);
+        assert_eq!(result, Ok(()), "{}", entry.name);
+        clean(entry.name);
+        // Every window ends with a setting of the title, which is stored.
+        let files = desk.files.borrow();
+        let saved = files.iter().any(|(path, _)| path == "title-settings.txt");
+        let hidden = ["framepacing", "texturecompression"].contains(&entry.name);
+        assert_eq!(saved, !hidden, "{}", entry.name);
+    }
+}
+
+/// The touchpad shows a window that was hidden.
+#[test]
+fn the_touchpad_shows_the_window() {
+    let run = |first| {
+        let desk = Desk {
+            first,
+            leave: Some(12),
+            ..Desk::default()
+        };
+        let settings = Settings {
+            sample: Some("framepacing".into()),
+            ..Settings::default()
+        };
+        let result = go(Plan::default(), &desk, Output::Display, &settings);
+        assert_eq!(result, Ok(()));
+        !desk.files.borrow().is_empty()
+    };
+    // The last row is the title's.
+    assert!(run(&[button::TOUCHPAD, button::UP, button::CROSS]));
+    assert!(!run(&[button::R3, button::UP, button::CROSS]));
+}
+
+/// Test runs show the window only if they ask for it, and change nothing.
+#[test]
+fn counted_runs_can_show_the_window() {
+    let calls = |text: &[u8]| {
+        let desk = Desk::default();
+        let settings = Settings::parse(text).unwrap();
+        let result = go(Plan::default(), &desk, Output::Display, &settings);
+        assert_eq!(result, Ok(()));
+        clean("window");
+        assert_eq!(desk.files.borrow().len(), 1);
+        report().calls.len()
+    };
+    let plain = calls(b"sample starter\nframes 7\nscreenshot");
+    let window = calls(b"sample starter\nframes 7\nscreenshot\nwindow");
+    assert!(window > plain);
+    assert!(Settings::parse(b"sample starter\nwindow").is_err());
+}
+
+/// A test run may name a screen of the menu.
+#[test]
+fn screens_of_the_menu_have_names() {
+    for screen in samples::menu::VARIANTS {
+        let desk = Desk::default();
+        let name = format!("menu.{screen}");
+        let settings = counted(&name, 7, true);
+        let result = go(Plan::default(), &desk, Output::Display, &settings);
+        assert_eq!(result, Ok(()));
+        clean(&name);
+        assert_eq!(desk.files.borrow()[0].0, format!("screenshots/{name}.ppm"));
+    }
+}
+
+/// What the user chooses in the menu is stored.
+#[test]
+fn the_menu_stores_the_settings() {
+    for (first, stored) in [
+        // Down to the buttons, open the settings, and change the first.
+        (&[button::DOWN, button::CROSS, button::CROSS][..], true),
+        // Right to the themes, and use the one after.
+        (
+            &[
+                button::RIGHT,
+                button::RIGHT,
+                button::CROSS,
+                button::DOWN,
+                button::CROSS,
+            ],
+            true,
+        ),
+        (&[button::DOWN, button::CROSS, button::CIRCLE], false),
+    ] {
+        let desk = Desk {
+            first,
+            leave: Some(4 * first.len() as u32),
+            ..Desk::default()
+        };
+        let settings = Settings::default();
+        let result = go(Plan::default(), &desk, Output::Display, &settings);
+        assert_eq!(result, Ok(()));
+        clean("settings");
+        let files = desk.files.borrow();
+        let saved = files.iter().any(|(path, _)| path == "title-settings.txt");
+        assert_eq!(saved, stored);
+    }
+}
+
 /// The interfaces sound and light the controller, and are quiet after they end.
 #[test]
 fn interfaces_are_heard_and_felt() {
@@ -434,12 +559,13 @@ fn a_hit_is_felt() {
     assert_eq!(heard.motors, [[63, 178], [0, 0]]);
 }
 
-/// Cross opens the first sample, and Options goes back and then leaves.
+/// Cross opens the list and then its first sample. Options goes back each time, and
+/// leaves from the start.
 #[test]
 fn the_menu_opens_samples() {
     let desk = Desk {
         often: button::CROSS,
-        leave: Some(6),
+        leave: Some(10),
         ..Desk::default()
     };
     let result = go(
@@ -461,8 +587,8 @@ fn the_menu_opens_samples() {
 #[test]
 fn the_menu_remembers_the_page() {
     let desk = Desk {
-        first: &[button::R1, button::UP, button::CROSS],
-        leave: Some(16),
+        first: &[button::CROSS, button::R1, button::UP, button::CROSS],
+        leave: Some(20),
         ..Desk::default()
     };
     let result = go(
@@ -483,13 +609,14 @@ fn the_menu_remembers_the_page() {
     // Cross opens the shortcut again after Options came back.
     let desk = Desk {
         first: &[
+            button::CROSS,
             button::R1,
             button::UP,
             button::CROSS,
             button::OPTIONS,
             button::CROSS,
         ],
-        leave: Some(24),
+        leave: Some(28),
         ..Desk::default()
     };
     let result = go(

@@ -8,6 +8,7 @@ use crate::{
     input::{Input, button},
     metrics::Pass,
     random::Random,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use core::f32::consts::TAU;
@@ -150,6 +151,10 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for ComputeParticles {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Follow the left stick", &mut self.by_hand);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.by_hand ^= input.pressed(button::CROSS);
         // The first frame of the original advances one second.

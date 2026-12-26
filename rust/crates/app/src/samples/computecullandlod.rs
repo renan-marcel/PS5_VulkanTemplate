@@ -12,8 +12,9 @@ use crate::{
     metrics::Pass,
     model::{Model, Part, floats},
     random::Random,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::{boxed::Box, format, vec, vec::Vec};
 use core::f32::consts::TAU;
 use glam::{Mat4, Vec2, Vec3, Vec4};
 use ps5_vulkan::{
@@ -307,6 +308,13 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for CullAndLod {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Leave out what is not seen", &mut self.test);
+        let counts = COUNTS.map(|count| format!("{count}"));
+        rows.choice("Rocks", &mut self.count, &counts);
+        rows.switch("Color the levels", &mut self.paint);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.test ^= input.pressed(button::CROSS);
         self.paint ^= input.pressed(button::TRIANGLE);

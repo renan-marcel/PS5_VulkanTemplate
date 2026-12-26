@@ -14,6 +14,7 @@ use crate::{
     metrics::{Pass, Summary, Timing, milliseconds},
     model::Picture,
     random::Random,
+    window::{Corner, Rows},
 };
 use alloc::{boxed::Box, format, vec, vec::Vec};
 use ps5_vulkan::{
@@ -860,6 +861,21 @@ impl Lab {
 }
 
 impl Sample for Lab {
+    fn settings(&mut self, rows: &mut Rows) {
+        let loads = LOADS.map(|count| format!("{count} draws"));
+        let ask = self.buttons.settings(rows, self.run.is_some(), &loads);
+        self.asked = ask.or(self.asked.take());
+        let mut again = self.again;
+        if self.run.is_none() && rows.switch("Write in each frame", &mut again) {
+            self.again = again;
+            self.found = [None; WAYS.len()];
+        }
+    }
+
+    fn corner(&self) -> Corner {
+        Corner::BottomRight
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.time += seconds * 0.5;
         if let Some(ask) = self.buttons.step(input, self.run.is_some()) {

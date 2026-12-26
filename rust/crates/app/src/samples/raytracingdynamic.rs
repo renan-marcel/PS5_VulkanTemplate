@@ -11,8 +11,9 @@ use crate::{
     metrics::Pass,
     model::Model,
     rays::{self, Canvases, Material, Object, Tracer, closest, size},
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use core::f32::consts::TAU;
 use glam::{Mat4, Quat, Vec2, Vec3};
 use ps5_vulkan::{RayGroups, Recording, Stage, vk};
@@ -208,6 +209,15 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Dynamic {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Stop the time", &mut self.stopped);
+        let ways = [(false, "made again"), (true, "updated")];
+        rows.pick("Scene", &mut self.update, &ways);
+        let counts = COUNTS.map(|count| format!("{count}"));
+        rows.choice("Objects", &mut self.count, &counts);
+        rows.switch("Show what moves", &mut self.moving);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.stopped ^= input.pressed(button::CROSS);
         self.update ^= input.pressed(button::SQUARE);

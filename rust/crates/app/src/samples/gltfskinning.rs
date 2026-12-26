@@ -10,6 +10,7 @@ use crate::{
     input::{Input, button},
     metrics::Pass,
     model::{Model, Pose, Rig, floats},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Vec3, Vec4};
@@ -208,15 +209,30 @@ impl Skinning {
     }
 }
 
+impl Skinning {
+    /// Go over to another movement.
+    fn change(&mut self, clip: usize) {
+        self.before = self.poses();
+        (self.since, self.clip, self.time) = (0.0, clip, 0.0);
+    }
+}
+
 impl Sample for Skinning {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Stop the time", &mut self.stopped);
+        let names: Vec<_> = self.rig.clips.iter().map(|clip| &*clip.name).collect();
+        let mut clip = self.clip;
+        if rows.choice("Movement", &mut clip, &names) {
+            self.change(clip);
+        }
+        rows.switch("Show the bones", &mut self.show_bones);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.stopped ^= input.pressed(button::CROSS);
         self.show_bones ^= input.pressed(button::TRIANGLE);
         if input.pressed(button::SQUARE) {
-            self.before = self.poses();
-            self.since = 0.0;
-            self.clip = (self.clip + 1) % self.rig.clips.len();
-            self.time = 0.0;
+            self.change((self.clip + 1) % self.rig.clips.len());
         }
         if input.pressed(button::CIRCLE) {
             self.camera = CAMERA;

@@ -55,10 +55,11 @@ mod station;
 mod temporal;
 #[cfg(test)]
 mod tests;
-mod text;
+mod title;
 mod traced;
 mod ui;
 mod watch;
+mod window;
 
 use alloc::{boxed::Box, string::String, vec::Vec};
 use core::fmt;

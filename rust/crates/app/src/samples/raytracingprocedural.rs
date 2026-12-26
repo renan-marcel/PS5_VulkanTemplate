@@ -11,8 +11,9 @@ use crate::{
     random::Random,
     rays::{self, Canvases, Copied, Material, Object, Tracer, World, closest, size},
     run::WAIT_NS,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec, vec::Vec};
+use alloc::{boxed::Box, format, vec, vec::Vec};
 use glam::{DMat4, DVec3, Mat4, Quat, Vec3};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Hit, PipelineLayout, Place, RayGroups,
@@ -210,6 +211,16 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Balls {
+    fn settings(&mut self, rows: &mut Rows) {
+        let ways = [(false, "formulas"), (true, "triangles")];
+        rows.pick("Shapes", &mut self.triangles, &ways);
+        let counts = SIDES.map(|side| format!("{}", side.pow(3)));
+        rows.choice("Objects", &mut self.side, &counts);
+        rows.switch("Show normals", &mut self.normals);
+        let names = SIZES.map(|size| format!("{} lines", size.height));
+        rows.choice("Resolution", &mut self.size, &names);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.triangles ^= input.pressed(button::CROSS);
         if input.pressed(button::SQUARE) {

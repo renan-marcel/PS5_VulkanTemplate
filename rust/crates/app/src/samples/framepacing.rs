@@ -10,6 +10,7 @@ use crate::{
     lab::{Ask, Buttons, LEFT, Page, RIGHT},
     metrics::Timing,
     pace::{BUCKETS, Pace, Rhythm, cadence, made_up},
+    window::{Corner, Rows},
 };
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use kit::gfx::draw_list::{Color, Rect};
@@ -368,6 +369,21 @@ impl Lab {
 }
 
 impl Sample for Lab {
+    fn settings(&mut self, rows: &mut Rows) {
+        let loads = LOADS.each_ref().map(|load| String::from(load.title));
+        let ask = self.buttons.settings(rows, self.run.is_some(), &loads);
+        self.asked = ask.or(self.asked.take());
+        let mut rate = self.rate;
+        let names = RATES.map(|rate| format!("{rate}"));
+        if self.run.is_none() && rows.choice("Frames in a second", &mut rate, &names) {
+            self.choose(rate);
+        }
+    }
+
+    fn corner(&self) -> Corner {
+        Corner::Hidden
+    }
+
     fn step(&mut self, input: &Input, _: f32) {
         if self.reference {
             self.steps += u64::from(STEPS / 60);

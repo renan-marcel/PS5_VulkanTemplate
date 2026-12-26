@@ -9,8 +9,9 @@ use crate::{
     input::{Input, button},
     model::floats,
     random::Random,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use core::f32::consts::{PI, TAU};
 use glam::{Vec2, Vec3};
 use ps5_vulkan::{
@@ -180,6 +181,11 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for IndirectDraw {
+    fn settings(&mut self, rows: &mut Rows) {
+        let kinds = self.commands.size() / size_of::<Command>();
+        rows.fact("Objects", &format!("{}", kinds * COPIES as usize));
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CIRCLE) {
             self.camera = CAMERA;

@@ -9,6 +9,7 @@ use crate::{
     gpu::{self, shader},
     input::{Input, button},
     model::{Model, floats},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Vec3, Vec4};
@@ -113,6 +114,10 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for GltfLoading {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Wireframe", &mut self.show_lines);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.show_lines ^= input.pressed(button::TRIANGLE);
         if input.pressed(button::CIRCLE) {

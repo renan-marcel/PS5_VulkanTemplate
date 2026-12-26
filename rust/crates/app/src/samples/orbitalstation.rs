@@ -2,7 +2,7 @@
 //! A walk through a station in orbit, with everything that the other samples
 //! show one by one. Small frames add up to a 4K picture, and the interface is
 //! drawn over it. Three of its six qualities also ask rays.
-use super::{Entry, Group};
+use super::{Entry, Group, menu::Place};
 use crate::{
     Context, Platform, Result, Sample,
     air::{self, Air},
@@ -21,6 +21,7 @@ use crate::{
     temporal::Upscaler,
     traced::{Answers, Ask, Mirrors, Solid, Starts, Sun, Wish},
     ui::{GLASS, Kit, Layer},
+    window::Rows,
 };
 use alloc::{boxed::Box, string::String, vec::Vec};
 use glam::{Vec2, Vec3, Vec4};
@@ -560,6 +561,8 @@ struct Walk {
     lighting: usize,
     effects: usize,
     shown: usize,
+    /// Buttons that the window pressed.
+    asked: u32,
 }
 
 fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
@@ -639,7 +642,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
     let variant = context.variant.get();
     let rays = Solid::possible(context);
     // The page about rays starts with them.
-    let from_rays = context.live && context.group.get() == Group::Rays;
+    let from_rays = context.live && context.place.get() == Place::Samples(Group::Rays);
     let quality = match variant {
         "economy" => 0,
         "high" => 2,
@@ -719,6 +722,7 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
         },
         lighting: usize::from(variant == "alarm"),
         effects: if variant == "plain" { 0 } else { EFFECTS.len() },
+        asked: 0,
         shown: if variant == "ways" { 4 } else { 0 },
     };
     walk.restart();
@@ -778,7 +782,36 @@ impl Walk {
 }
 
 impl Sample for Walk {
+    fn settings(&mut self, rows: &mut Rows) {
+        let count = if self.rays { QUALITIES.len() } else { TRACED };
+        let names: Vec<_> = QUALITIES[..count].iter().map(|q| q.title).collect();
+        rows.choice("Quality", &mut self.quality, &names);
+        let names = LIGHTING.each_ref().map(|light| light.title);
+        rows.choice("Light", &mut self.lighting, &names);
+        rows.choice("Show", &mut self.shown, &VIEWS);
+        let own = self.quality().effects;
+        let effects = (1..).zip(EFFECTS).filter(|(_, (bit, _))| own & bit != 0);
+        let mut names = Vec::from([(0, "none")]);
+        names.extend(effects.map(|(at, (_, name))| (at, name)));
+        // All of them count, even those that this quality does not have.
+        let last = names.last().map_or(0, |last| last.0);
+        let mut effect = self.effects.min(last);
+        if rows.pick("Effects up to", &mut effect, &names) {
+            self.effects = effect;
+        }
+        if rows.action("Open or close the door") {
+            self.asked |= button::CROSS;
+        }
+        if rows.action("Start again") {
+            self.asked |= button::CIRCLE;
+        }
+    }
+
     fn step(&mut self, pad: &Input, seconds: f32) {
+        let pad = &Input {
+            pressed: pad.pressed | core::mem::take(&mut self.asked),
+            ..*pad
+        };
         let (_, seconds) = self.kit.step(pad, seconds);
         self.feedback.clear();
         self.time += seconds;

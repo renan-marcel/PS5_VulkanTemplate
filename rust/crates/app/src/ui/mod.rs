@@ -28,7 +28,7 @@ use kit::{
 
 use effects::Effects;
 pub use kit::gfx::layer::Layer;
-pub use paint::{GLASS, Paint};
+pub use paint::{Drawing, GLASS, Paint};
 
 /// In the order of [`Fonts`].
 const FACES: [&str; 6] = [
@@ -86,7 +86,34 @@ pub struct Kit {
 }
 
 impl Kit {
+    /// Everything, for the designs.
     pub fn new(context: &Context<'_>) -> Result<Self> {
+        let (faces, fonts) = Self::fonts(context)?;
+        let mut catalog = Catalog::default();
+        let covers: Vec<_> = (0..catalog.size())
+            .map(|index| {
+                let list = DrawList::default();
+                let backdrop = catalog.draw_cover(index, &fonts, &list);
+                Drawing { backdrop, list }
+            })
+            .collect();
+        for index in 0..covers.len() {
+            // The name 0 is no picture.
+            catalog.set_cover(index, index as u32 + 1);
+        }
+        let size = [Catalog::COVER_SIZE; 2];
+        let paint = Self::paint(context, &faces, size, &covers)?;
+        Ok(Self::with(context, paint, fonts, catalog, true))
+    }
+
+    /// Only the fonts, the sounds of the buttons, and pictures of its own.
+    pub fn plain(context: &Context<'_>, size: [u32; 2], pictures: &[Drawing]) -> Result<Self> {
+        let (faces, fonts) = Self::fonts(context)?;
+        let paint = Self::paint(context, &faces, size, pictures)?;
+        Ok(Self::with(context, paint, fonts, Catalog::default(), false))
+    }
+
+    fn fonts(context: &Context<'_>) -> Result<([Rc<Font>; 6], Fonts)> {
         let faces = faces(context)?;
         let [regular, semibold, display, mono, pixel, hand] = array::from_fn(|i| FontRef {
             font: faces[i].clone(),
@@ -100,27 +127,27 @@ impl Kit {
             pixel,
             hand,
         };
-        let mut catalog = Catalog::default();
-        let covers: Vec<_> = (0..catalog.size())
-            .map(|index| {
-                let list = DrawList::default();
-                let backdrop = catalog.draw_cover(index, &fonts, &list);
-                paint::Drawing { backdrop, list }
-            })
-            .collect();
-        for index in 0..covers.len() {
-            // The name 0 is no picture.
-            catalog.set_cover(index, index as u32 + 1);
-        }
+        Ok((faces, fonts))
+    }
+
+    fn paint(
+        context: &Context<'_>,
+        faces: &[Rc<Font>; 6],
+        size: [u32; 2],
+        pictures: &[Drawing],
+    ) -> Result<Paint> {
         let faces = faces.each_ref().map(Rc::as_ref);
-        let paint = Paint::new(
-            context,
-            context.depth,
-            &faces,
-            [Catalog::COVER_SIZE; 2],
-            &covers,
-        )?;
-        Ok(Self {
+        Paint::new(context, context.depth, &faces, size, pictures)
+    }
+
+    fn with(
+        context: &Context<'_>,
+        paint: Paint,
+        fonts: Fonts,
+        catalog: Catalog,
+        music: bool,
+    ) -> Self {
+        Self {
             paint,
             context: concept::Context {
                 fonts: Rc::new(fonts),
@@ -128,7 +155,7 @@ impl Kit {
                 settings: Rc::new(Cell::new(Settings::default())),
                 ..Default::default()
             },
-            effects: Effects::new(context),
+            effects: Effects::new(context, music),
             tracker: InputTracker::default(),
             held: None,
             time: 0.0,
@@ -136,7 +163,7 @@ impl Kit {
             rate: (0.0, 0),
             fixed: context.reference,
             steps: 0,
-        })
+        }
     }
 
     /// Move the time and the controller, and return them for the kit.

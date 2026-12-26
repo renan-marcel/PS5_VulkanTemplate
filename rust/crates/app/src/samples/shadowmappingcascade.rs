@@ -11,8 +11,9 @@ use crate::{
     metrics::Pass,
     model::{Model, floats},
     random::Random,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use core::f32::consts::TAU;
 use glam::{Mat4, Vec3, Vec4};
 use ps5_vulkan::{
@@ -240,6 +241,20 @@ impl Cascaded {
 }
 
 impl Sample for Cascaded {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Shadows", &mut self.on);
+        let counts: Vec<_> = (2..=MOST)
+            .map(|count| (count, format!("{count}")))
+            .collect();
+        let counts: Vec<_> = counts
+            .iter()
+            .map(|(count, name)| (*count, &**name))
+            .collect();
+        rows.pick("Maps", &mut self.count, &counts);
+        rows.switch("Color the maps", &mut self.paint);
+        rows.switch("Half resolution", &mut self.low);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.on ^= input.pressed(button::CROSS);
         self.paint ^= input.pressed(button::TRIANGLE);

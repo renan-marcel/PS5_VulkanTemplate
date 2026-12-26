@@ -13,6 +13,7 @@ use crate::{
     metrics::Pass,
     mirror::{self, HEIGHTS, Mirror},
     model::{Model, floats},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use core::f32::consts::TAU;
@@ -429,6 +430,16 @@ impl Water {
 }
 
 impl Sample for Water {
+    fn settings(&mut self, rows: &mut Rows) {
+        if rows.action("Throw a ball") {
+            self.throw();
+        }
+        let names = ["calm", "normal", "rough"];
+        rows.choice("Waves", &mut self.strength, &names);
+        rows.switch("Show its pictures", &mut self.show);
+        rows.switch("Half resolution", &mut self.low);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.show ^= input.pressed(button::TRIANGLE);
         self.low = match self.low {

@@ -11,6 +11,7 @@ use crate::{
     input::{Input, button},
     model::{Model, Picture, floats},
     random::Random,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Vec2, Vec3};
@@ -300,6 +301,13 @@ impl Parallax {
 }
 
 impl Sample for Parallax {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Compare all", &mut self.split);
+        rows.choice("Method", &mut self.method, &METHODS);
+        rows.switch("Shadows", &mut self.shadow);
+        rows.number("Relief", &mut self.relief, [0.0, MOST_RELIEF], 0.01);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             // The first press leaves the comparison.

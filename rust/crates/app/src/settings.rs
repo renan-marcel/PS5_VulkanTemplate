@@ -22,6 +22,9 @@ pub struct Settings {
     pub measure: bool,
     /// Also show the measurements over the picture. Never for comparisons.
     pub overlay: bool,
+    /// Also show the window and the frames in a second, in this theme of the kit or
+    /// in the usual one. Never for comparisons.
+    pub window: Option<String>,
     /// Measure each sample like this, and save the times of every frame.
     pub benchmark: Option<Protocol>,
     /// Leave out what already has a file of results, even one of a failure.
@@ -62,7 +65,7 @@ impl Settings {
     pub const PATIENCE: u32 = 2;
 
     /// Read a `test-run.txt`: one `sample NAME`, `frames N`, `screenshot`,
-    /// `reference`, `brief`, `large`, `measure`, `overlay`, `check`,
+    /// `reference`, `brief`, `large`, `measure`, `overlay`, `window`, `check`,
     /// `resume`, `console MODEL FIRMWARE`, `watch SECONDS` or
     /// `benchmark [WARMUP FRAMES REPEATS]` per line. Lines that start with `#` are
     /// comments.
@@ -94,6 +97,7 @@ impl Settings {
                     console => settings.console = console,
                 },
                 ("overlay", "") => settings.overlay = true,
+                ("window", theme) => settings.window = Some(theme.into()),
                 ("watch", seconds) => match seconds.trim().parse() {
                     Ok(seconds) if seconds > 0 => settings.watch = Some(seconds),
                     _ => return Err(Error::Data("seconds of the watch")),
@@ -124,6 +128,9 @@ impl Settings {
         }
         if settings.measure && !settings.counted() {
             return Err(Error::Data("measure without an end"));
+        }
+        if settings.window.is_some() && !settings.counted() {
+            return Err(Error::Data("window without an end"));
         }
         if settings.overlay && !settings.measure {
             return Err(Error::Data("overlay without measure"));

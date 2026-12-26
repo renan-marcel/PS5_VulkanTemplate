@@ -9,6 +9,7 @@ use crate::{
     input::{Input, button},
     model::{Model, Vertex, floats},
     rays::{self, Copied, Shape},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use core::f32::consts::TAU;
@@ -108,6 +109,10 @@ impl RayQuery {
 }
 
 impl Sample for RayQuery {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Stop the light", &mut self.stop);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.stop ^= input.pressed(button::CROSS);
         if input.pressed(button::CIRCLE) {

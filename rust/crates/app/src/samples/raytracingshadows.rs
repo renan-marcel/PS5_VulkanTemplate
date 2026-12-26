@@ -10,6 +10,7 @@ use crate::{
     input::{Input, button},
     metrics::Pass,
     rays::{Tracer, size},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use ps5_vulkan::{
@@ -183,6 +184,16 @@ impl Shadows {
 }
 
 impl Sample for Shadows {
+    fn settings(&mut self, rows: &mut Rows) {
+        let known = |way: &(Way, &str)| way.0 != Way::Query || self.query.is_some();
+        let ways: Vec<_> = WAYS.into_iter().filter(known).collect();
+        rows.pick("Shadows", &mut self.way, &ways);
+        let lamps = ["high", "low", "at the side"];
+        rows.choice("Lamp", &mut self.lamp, &lamps);
+        rows.switch("Show them alone", &mut self.alone);
+        rows.switch("Half resolution", &mut self.low);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             let at = WAYS.iter().position(|&(way, _)| way == self.way);

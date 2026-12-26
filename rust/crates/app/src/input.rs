@@ -27,6 +27,8 @@ pub mod button {
     pub const SQUARE: u32 = 0x8000;
     /// Triangle.
     pub const TRIANGLE: u32 = 0x1000;
+    /// Pressing the touchpad. Shows and hides the window with the settings.
+    pub const TOUCHPAD: u32 = 0x10_0000;
     /// The system took the controller, and the other bits mean nothing.
     pub const INTERCEPTED: u32 = 0x8000_0000;
 }

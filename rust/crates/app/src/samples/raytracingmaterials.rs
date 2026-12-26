@@ -10,6 +10,7 @@ use crate::{
     metrics::Pass,
     model::Model,
     rays::{self, Canvases, Material, Object, Tracer, World, closest, size},
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3};
@@ -199,6 +200,19 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for Materials {
+    fn settings(&mut self, rows: &mut Rows) {
+        let turns = ["as they are", "one further", "two further"];
+        rows.choice("Materials", &mut self.turn, &turns);
+        let objects = [
+            (0, "all"),
+            (1, "the first"),
+            (2, "the second"),
+            (3, "the third"),
+        ];
+        rows.pick("Objects", &mut self.alone, &objects);
+        rows.switch("Show their numbers", &mut self.ids);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             self.turn = (self.turn + 1) % 3;

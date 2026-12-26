@@ -11,6 +11,7 @@ use crate::{
     input::{Input, button},
     metrics::Pass,
     model::floats,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3, Vec4};
@@ -218,6 +219,17 @@ fn lights(clock: &Clock) -> [(Vec3, Vec3, f32); LIGHTS] {
 }
 
 impl Sample for Deferred {
+    fn settings(&mut self, rows: &mut Rows) {
+        let views = [
+            (0, "final picture"),
+            (1, "positions"),
+            (2, "normals"),
+            (3, "colors"),
+            (4, "reflections"),
+        ];
+        rows.pick("Show", &mut self.view, &views);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             self.view = (self.view + 1) % VIEWS;

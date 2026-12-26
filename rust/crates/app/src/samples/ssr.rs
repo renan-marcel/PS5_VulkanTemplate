@@ -15,8 +15,9 @@ use crate::{
     occlusion::lens,
     reflections::{Reflections, Settings},
     run::WAIT_NS,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::{Mat4, Vec3};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Recording, Role,
@@ -311,6 +312,19 @@ impl Ssr {
 }
 
 impl Sample for Ssr {
+    fn settings(&mut self, rows: &mut Rows) {
+        let ways = [
+            (Way::Sky, "the sky alone"),
+            (Way::Flat, "a flat mirror"),
+            (Way::Picture, "the picture"),
+        ];
+        rows.pick("Reflections", &mut self.way, &ways);
+        let counts = COUNTS.map(|count| format!("{count}"));
+        rows.choice("Steps", &mut self.count, &counts);
+        rows.switch("Where there is an answer", &mut self.sure);
+        rows.switch("Half resolution", &mut self.low);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             self.way = match self.way {

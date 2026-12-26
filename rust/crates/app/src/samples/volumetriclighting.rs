@@ -14,8 +14,9 @@ use crate::{
     model::{Model, floats},
     occlusion::lens,
     run::WAIT_NS,
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::{Mat4, Vec2, Vec3};
 use ps5_vulkan::{
     Binding, Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Recording, Role,
@@ -330,6 +331,16 @@ impl Volumetric {
 }
 
 impl Sample for Volumetric {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Dust", &mut self.on);
+        let names = ["none", "a little", "normal", "much"];
+        rows.choice("How much", &mut self.density, &names);
+        rows.switch("Show its light alone", &mut self.alone);
+        let steps = STEPS.map(|count| format!("{count}"));
+        rows.choice("Steps", &mut self.steps, &steps);
+        rows.switch("Quarter resolution", &mut self.low);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.on ^= input.pressed(button::CROSS);
         self.alone ^= input.pressed(button::TRIANGLE);

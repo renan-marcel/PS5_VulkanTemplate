@@ -10,6 +10,7 @@ use crate::{
     input::{Input, button},
     metrics::Pass,
     model::floats,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3};
@@ -163,6 +164,13 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for ShadowMapping {
+    fn settings(&mut self, rows: &mut Rows) {
+        let scenes = ["columns and a knot", "shapes on a floor"];
+        rows.choice("Scene", &mut self.scene, &scenes);
+        rows.switch("Show the light's depth", &mut self.show_depth);
+        rows.switch("PCF filtering", &mut self.smooth);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             self.scene = 1 - self.scene;

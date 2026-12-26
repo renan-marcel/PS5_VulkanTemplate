@@ -14,6 +14,7 @@ use crate::{
     metrics::Pass,
     model::Model,
     rays::{Tracer, closest, size},
+    window::Rows,
 };
 use alloc::{boxed::Box, format, vec::Vec};
 use glam::{Mat4, Vec3};
@@ -205,6 +206,16 @@ impl Paths {
 }
 
 impl Sample for Paths {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Stop", &mut self.stopped);
+        let bounces = BOUNCES.map(|count| format!("{count}"));
+        rows.choice("Bounces", &mut self.bounces, &bounces);
+        rows.choice("In the box", &mut self.scene, &["balls", "blocks"]);
+        if rows.action("Start again") {
+            self.key = None;
+        }
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.steps += 1;
         self.stopped ^= input.pressed(button::CROSS);

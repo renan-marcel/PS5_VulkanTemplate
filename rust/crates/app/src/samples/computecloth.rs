@@ -11,8 +11,9 @@ use crate::{
     input::{Input, button},
     metrics::Pass,
     model::{Model, floats},
+    window::Rows,
 };
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, format, vec::Vec};
 use glam::{Mat4, Vec2, Vec3, Vec4};
 use ps5_vulkan::{
     Buffer, DescriptorLayout, DescriptorSet, Pipeline, PipelineLayout, Recording, Slot, Stage, vk,
@@ -279,6 +280,16 @@ impl ComputeCloth {
 }
 
 impl Sample for ComputeCloth {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.switch("Stop the time", &mut self.stopped);
+        rows.choice("Wind", &mut self.wind, &["calm", "fresh", "strong"]);
+        let sides = SIDES.map(|side| format!("{side} x {side}"));
+        let other = rows.choice("Points", &mut self.fineness, &sides);
+        if rows.action("Start again") || other {
+            self.again();
+        }
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         self.stopped ^= input.pressed(button::CROSS);
         if input.pressed(button::SQUARE) {

@@ -9,6 +9,7 @@ use crate::{
     gpu::{self, shader},
     input::{Input, button},
     model::floats,
+    window::Rows,
 };
 use alloc::{boxed::Box, vec::Vec};
 use glam::{Mat4, Vec3};
@@ -105,6 +106,16 @@ fn create(context: &Context<'_>) -> Result<Box<dyn Sample>> {
 }
 
 impl Sample for TextureMipmapGen {
+    fn settings(&mut self, rows: &mut Rows) {
+        rows.number("LOD bias", &mut self.bias, [0.0, self.levels as f32], 1.0);
+        let filters = [
+            (0, "no mipmaps"),
+            (1, "mipmaps"),
+            (2, "mipmaps, anisotropic"),
+        ];
+        rows.pick("Sampler", &mut self.filter, &filters);
+    }
+
     fn step(&mut self, input: &Input, seconds: f32) {
         if input.pressed(button::CROSS) {
             self.filter = (self.filter + 1) % FILTERS;
